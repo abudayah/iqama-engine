@@ -10,6 +10,7 @@ import { IsNumber, IsOptional, IsString, Matches, Max, Min, MinLength } from 'cl
 import { AdminSessionGuard } from '../auth/admin-session.guard';
 import type { AuthenticatedRequest } from '../auth/auth.types';
 import { PrismaService } from '../prisma/prisma.service';
+import { Throttle } from '@nestjs/throttler';
 import { DEFAULT_RULE_SET } from '../iqama-rules/iqama-rules.seed';
 
 class CreateMasjidOnboardingDto {
@@ -28,6 +29,7 @@ export class OnboardingController {
   constructor(private readonly prisma: PrismaService) {}
 
   @Post('masjid')
+  @Throttle({ default: { limit: 3, ttl: 300_000 } })
   async createMasjid(
     @Body() dto: CreateMasjidOnboardingDto,
     @Req() req: AuthenticatedRequest,
