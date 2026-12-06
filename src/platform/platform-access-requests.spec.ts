@@ -129,6 +129,61 @@ describe('PlatformService access requests', () => {
     );
   });
 
+  it('approves a pending request as PLATFORM_ADMIN with masjidId=null', async () => {
+    const tx = makeTx();
+    tx.accessRequest.update.mockResolvedValueOnce({
+      id: 5,
+      status: 'APPROVED',
+      message: 'Imam requesting super admin access',
+      requestedMasjidId: 1,
+      requestedMasjidName: null,
+      requestedMasjid: {
+        id: 1,
+        name: 'Masjid Al-Hidayah',
+        slug: 'masjid-al-hidayah',
+      },
+      reviewNote: null,
+      reviewedAt: new Date(),
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      adminAccount: {
+        id: 11,
+        email: 'imam@example.com',
+        displayName: 'Imam',
+        avatarUrl: null,
+        role: 'PLATFORM_ADMIN',
+        masjidId: null,
+        isActive: true,
+      },
+    });
+    const prisma: any = {
+      $transaction: vi.fn((fn: (c: typeof tx) => unknown) => fn(tx)),
+    };
+    const service = new PlatformService(prisma);
+    const result = await service.approveAccessRequest(
+      5,
+      { role: 'PLATFORM_ADMIN' },
+      1,
+    );
+    expect(result.applicant.role).toBe('PLATFORM_ADMIN');
+    expect(result.applicant.masjidId).toBeNull();
+    expect(tx.adminAccount.updateMany).toHaveBeenCalledWith({
+      where: { id: 11, role: 'PENDING_USER', masjidId: null },
+      data: { role: 'PLATFORM_ADMIN', masjidId: null, isActive: true },
+    });
+  });
+
+  it('requires masjidId when approving a non-platform masjid role', async () => {
+    const tx = makeTx();
+    const prisma: any = {
+      $transaction: vi.fn((fn: (c: typeof tx) => unknown) => fn(tx)),
+    };
+    const service = new PlatformService(prisma);
+    await expect(
+      service.approveAccessRequest(5, { role: 'MASJID_ADMIN' }, 1),
+    ).rejects.toThrow(BadRequestException);
+  });
+
   it('rejects approving suspended masjid, missing request, or already-reviewed request', async () => {
     const tx = makeTx();
     const prisma: any = {
