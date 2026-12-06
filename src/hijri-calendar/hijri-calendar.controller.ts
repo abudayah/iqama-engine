@@ -46,6 +46,15 @@ export class HijriCalendarController {
     if (!masjid || !masjid.isActive || masjid.status !== 'ACTIVE') {
       throw new NotFoundException('Hijri calendar not found');
     }
+    return masjid;
+  }
+
+  private async primaryTimezone(): Promise<string> {
+    const masjid = await this.prisma.masjid.findUnique({
+      where: { id: 1 },
+      select: { timezone: true },
+    });
+    return masjid?.timezone ?? 'America/Vancouver';
   }
 
   /**
@@ -55,8 +64,8 @@ export class HijriCalendarController {
    */
   @Get('status')
   async getStatus(): Promise<HijriCalendarStatusDto> {
-    await this.assertPrimaryMasjidActive();
-    return this.calendarOverrideService.getStatus();
+    const masjid = await this.assertPrimaryMasjidActive();
+    return this.calendarOverrideService.getStatus(masjid.timezone);
   }
 
   /**
@@ -81,7 +90,10 @@ export class HijriCalendarController {
   @UseGuards(ApiKeyGuard)
   @HttpCode(HttpStatus.NO_CONTENT)
   async deleteOverride(): Promise<void> {
-    const { year: hijriYear, month: hijriMonth } = getHijriComponents(dayjs());
+    const tz = await this.primaryTimezone();
+    const { year: hijriYear, month: hijriMonth } = getHijriComponents(
+      dayjs().tz(tz),
+    );
     await this.calendarOverrideService.deleteCalendarOverride(
       hijriYear,
       hijriMonth,
@@ -103,12 +115,17 @@ export class HijriCalendarController {
     @Query('date') date?: string,
     @Query('admin') admin?: string,
   ): Promise<EidPrayerRecordDto[]> {
-    await this.assertPrimaryMasjidActive();
+    const masjid = await this.assertPrimaryMasjidActive();
     const today =
       date && /^\d{4}-\d{2}-\d{2}$/.test(date)
         ? date
-        : dayjs().format('YYYY-MM-DD');
-    return this.calendarOverrideService.getEidPrayers(today, admin === 'true');
+        : dayjs().tz(masjid.timezone).format('YYYY-MM-DD');
+    return this.calendarOverrideService.getEidPrayers(
+      today,
+      admin === 'true',
+      1,
+      masjid.timezone,
+    );
   }
 
   /**
@@ -120,8 +137,8 @@ export class HijriCalendarController {
     hijri_year: number;
     start_time: string;
   } | null> {
-    await this.assertPrimaryMasjidActive();
-    const { year: hijriYear } = getHijriComponents(dayjs());
+    const masjid = await this.assertPrimaryMasjidActive();
+    const { year: hijriYear } = getHijriComponents(dayjs().tz(masjid.timezone));
     return this.qiyamConfigService.getForYear(hijriYear);
   }
 
@@ -133,7 +150,8 @@ export class HijriCalendarController {
   @UseGuards(ApiKeyGuard)
   @HttpCode(HttpStatus.CREATED)
   async saveQiyamConfig(@Body() dto: QiyamConfigDto): Promise<void> {
-    const { year: hijriYear } = getHijriComponents(dayjs());
+    const tz = await this.primaryTimezone();
+    const { year: hijriYear } = getHijriComponents(dayjs().tz(tz));
     await this.qiyamConfigService.upsert(hijriYear, dto.start_time);
 
     // Invalidate cache for Ramadan months (month 9)

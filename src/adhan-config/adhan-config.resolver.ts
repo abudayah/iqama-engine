@@ -29,6 +29,20 @@ const PRAYER_KEYS: PrayerKey[] = [
   'isha',
 ];
 
+const parsedSettingsCache = new Map<string, unknown>();
+
+function parseCachedJson<T>(raw: string): T {
+  let parsed = parsedSettingsCache.get(raw);
+  if (parsed === undefined) {
+    parsed = JSON.parse(raw);
+    if (parsedSettingsCache.size >= 500) {
+      parsedSettingsCache.clear();
+    }
+    parsedSettingsCache.set(raw, parsed);
+  }
+  return parsed as T;
+}
+
 /**
  * Resolve the effective AdhanSettings for a given date.
  *
@@ -61,9 +75,9 @@ export function resolveAdhanSettings(
     );
   }
 
-  const base: AdhanSettings = JSON.parse(
+  const base: AdhanSettings = parseCachedJson<AdhanSettings>(
     activeVersion.settings,
-  ) as AdhanSettings;
+  );
 
   // 2. Find active periods (non-deleted, date in range)
   const activePeriods = periods.filter(
@@ -87,9 +101,9 @@ export function resolveAdhanSettings(
   );
 
   for (const period of sortedPeriods) {
-    const partial: PartialAdhanSettings = JSON.parse(
+    const partial: PartialAdhanSettings = parseCachedJson<PartialAdhanSettings>(
       period.settings,
-    ) as PartialAdhanSettings;
+    );
 
     // Merge general fields
     if (partial.general) {

@@ -141,10 +141,9 @@ describe('ScheduleBuilderService', () => {
       expect(firstDay.hijri_date).toBeDefined();
 
       // Verify all days were processed.
-      // Weekly context is cached per ISO week (Fri→Thu), so getPrayerTimes is called
-      // once per day + 7 times per unique week. June 2026 has 5 distinct weeks.
-      // 5 weeks × 7 days + 30 per-day calls = 65 total.
-      expect(adhanAdapter.getPrayerTimes).toHaveBeenCalledTimes(65);
+      // Per-day raw Azan memoization computes each unique date across the month
+      // and its flanking Fri–Thu windows once (35 unique dates for June 2026).
+      expect(adhanAdapter.getPrayerTimes).toHaveBeenCalledTimes(35);
       expect(overrideService.getOverridesForRange).toHaveBeenCalledTimes(1);
     });
 
@@ -478,7 +477,9 @@ describe('ScheduleBuilderService', () => {
       await service.getMonth('2027-01', 2);
       expect(build).toHaveBeenNthCalledWith(1, '2027-01', { masjidId: 1 });
       expect(build).toHaveBeenNthCalledWith(2, '2027-01', { masjidId: 2 });
-      const keys = (service as any).cacheManager.get.mock.calls.map((call: unknown[]) => call[0]);
+      const keys = (service as any).cacheManager.get.mock.calls.map(
+        (call: unknown[]) => call[0],
+      );
       expect(keys[0]).not.toBe(keys[1]);
       expect(keys[0]).toContain('schedule:1:');
       expect(keys[1]).toContain('schedule:2:');
@@ -491,7 +492,9 @@ describe('ScheduleBuilderService', () => {
       await service.getMonth('2027-02', 1);
       await service.getMonth('2027-02', 2);
       expect(build).toHaveBeenCalledTimes(4);
-      const keys = (service as any).cacheManager.get.mock.calls.map((call: unknown[]) => call[0]);
+      const keys = (service as any).cacheManager.get.mock.calls.map(
+        (call: unknown[]) => call[0],
+      );
       expect(keys[0]).not.toBe(keys[2]);
       expect(keys[1]).toBe(keys[3]);
     });

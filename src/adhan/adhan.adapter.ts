@@ -213,7 +213,7 @@ export class AdhanAdapter {
     const params = CalculationMethod.NorthAmerica();
     params.madhab = Madhab.Shafi;
 
-    const month = date.getMonth() + 1;
+    const month = dayjs(date).tz(location.timezone).month() + 1;
     if (month >= 5 && month <= 7) {
       params.methodAdjustments.isha = -6;
     }
@@ -294,15 +294,20 @@ export class AdhanAdapter {
       }
     }
 
-    // A second calculation changes only the Asr madhab, reusing the resolved
-    // method, angles, offsets and other calculation parameters.
+    // Reuse Asr when the resolved Asr madhab is already Hanafi; otherwise
+    // compute Hanafi Asr with the same method, angles, and offsets.
     const asrParams = resolved.perPrayer.asr;
-    const hanafiParams = buildParams(asrParams.method, {
-      ...asrParams,
-      madhab: 'hanafi',
-    });
-    const hanafiPt = new PrayerTimes(coordinates, date, hanafiParams);
-    let asrHanafi = dayjs(hanafiPt.asr).tz(location.timezone);
+    let asrHanafi: Dayjs;
+    if (asrParams.madhab === 'hanafi') {
+      asrHanafi = result.asr!;
+    } else {
+      const hanafiParams = buildParams(asrParams.method, {
+        ...asrParams,
+        madhab: 'hanafi',
+      });
+      const hanafiPt = new PrayerTimes(coordinates, date, hanafiParams);
+      asrHanafi = dayjs(hanafiPt.asr).tz(location.timezone);
+    }
 
     // Derive the local prayer calendar date from solar noon (dhuhr), which
     // never crosses midnight even when callers pass a UTC-midnight Date or

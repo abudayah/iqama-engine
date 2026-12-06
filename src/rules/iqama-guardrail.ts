@@ -12,8 +12,10 @@ export const toMin = (hhmm: string): number => {
   const [h, m] = hhmm.split(':').map(Number);
   return h * 60 + m;
 };
-export const toHHmm = (min: number): string =>
-  `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
+export const toHHmm = (min: number): string => {
+  const wrapped = ((min % 1440) + 1440) % 1440;
+  return `${String(Math.floor(wrapped / 60)).padStart(2, '0')}:${String(wrapped % 60).padStart(2, '0')}`;
+};
 
 const ceilStep = (v: number) => Math.ceil(v / IQAMA_STEP_MIN) * IQAMA_STEP_MIN;
 const floorStep = (v: number) =>
@@ -40,7 +42,12 @@ export function guardrailMinutes(
   if (sunriseMin !== undefined) {
     v = Math.min(v, floorStep(sunriseMin - FAJR_SUNRISE_BUFFER_MIN));
   }
-  return Math.max(v, ceilStep(azanMin + MIN_IQAMA_GAP_MIN));
+  const minAllowed = ceilStep(azanMin + MIN_IQAMA_GAP_MIN);
+  // Keep same-day times within 23:55 when Azan itself doesn't force a midnight wrap.
+  if (minAllowed <= 1435 && v > 1435) {
+    v = 1435;
+  }
+  return Math.max(v, minAllowed);
 }
 
 /** Returns the (possibly adjusted) Iqama and whether the guardrail moved it. */

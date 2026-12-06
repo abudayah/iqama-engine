@@ -69,10 +69,21 @@ export class IqamaRulesService {
   }
 
   private async today(masjidId = 1): Promise<string> {
-    const prismaWithMasjid = this.prisma as unknown as { masjid?: { findUnique?: (args: { where: { id: number } }) => Promise<{ timezone: string; isActive: boolean } | null> } };
-    const masjid = await prismaWithMasjid.masjid?.findUnique?.({ where: { id: masjidId } });
-    if (prismaWithMasjid.masjid?.findUnique && (!masjid || !masjid.isActive)) throw new BadRequestException('Masjid is missing or inactive');
-    return new Date().toLocaleDateString('sv-SE', { timeZone: masjid?.timezone ?? this.timezone });
+    const prismaWithMasjid = this.prisma as unknown as {
+      masjid?: {
+        findUnique?: (args: {
+          where: { id: number };
+        }) => Promise<{ timezone: string; isActive: boolean } | null>;
+      };
+    };
+    const masjid = await prismaWithMasjid.masjid?.findUnique?.({
+      where: { id: masjidId },
+    });
+    if (prismaWithMasjid.masjid?.findUnique && (!masjid || !masjid.isActive))
+      throw new BadRequestException('Masjid is missing or inactive');
+    return new Date().toLocaleDateString('sv-SE', {
+      timeZone: masjid?.timezone ?? this.timezone,
+    });
   }
 
   private allVersions(masjidId = 1): Promise<IqamaRuleVersionRecord[]> {
@@ -149,7 +160,10 @@ export class IqamaRulesService {
       );
     }
     if (token.masjidId !== masjidId) {
-      throw fail('IQAMA_PREVIEW_MISMATCH', 'Preview token belongs to another masjid.');
+      throw fail(
+        'IQAMA_PREVIEW_MISMATCH',
+        'Preview token belongs to another masjid.',
+      );
     }
     if (token.requestHash !== requestHash) {
       throw fail(
@@ -176,7 +190,11 @@ export class IqamaRulesService {
 
   // ── shared validation (preview and save use the same checks) ───────────────
 
-  private async validateDraft(settingsJson: string, requestedFrom?: string, masjidId = 1) {
+  private async validateDraft(
+    settingsJson: string,
+    requestedFrom?: string,
+    masjidId = 1,
+  ) {
     let rules: RuleSet;
     try {
       rules = JSON.parse(settingsJson) as RuleSet;
@@ -230,7 +248,9 @@ export class IqamaRulesService {
 
   async getConfig(masjidId = 1) {
     const today = await this.today(masjidId);
-    const masjid = await this.prisma.masjid?.findUnique?.({ where: { id: masjidId } });
+    const masjid = await this.prisma.masjid?.findUnique?.({
+      where: { id: masjidId },
+    });
     const [versions, currentRevision] = await Promise.all([
       this.allVersions(masjidId),
       this.latestVersionId(masjidId),
@@ -316,7 +336,7 @@ export class IqamaRulesService {
 
     const to = addDays(effectiveFrom, SCAN_DAYS - 1);
     const months: string[] = [];
-    for (let m = effectiveFrom.slice(0, 7); m <= to.slice(0, 7); ) {
+    for (let m = effectiveFrom.slice(0, 7); m <= to.slice(0, 7);) {
       months.push(m);
       const [y, mo] = m.split('-').map(Number);
       m = mo === 12 ? `${y + 1}-01` : `${y}-${String(mo + 1).padStart(2, '0')}`;
@@ -325,14 +345,17 @@ export class IqamaRulesService {
       d.date >= effectiveFrom && d.date <= to;
     const current: DailySchedule[] = [];
     const proposed: DailySchedule[] = [];
+    const sharedRawCache = new Map();
     for (const m of months) {
       const cur = await this.scheduleBuilder.buildMonth(m, {
         rules: currentRules,
         masjidId,
+        rawTimesCache: sharedRawCache,
       });
       const prop = await this.scheduleBuilder.buildMonth(m, {
         rules: proposedRules,
         masjidId,
+        rawTimesCache: sharedRawCache,
       });
       current.push(...cur.filter(inRange));
       proposed.push(...prop.filter(inRange));
@@ -444,7 +467,11 @@ export class IqamaRulesService {
 
   // ── PUT /base ──────────────────────────────────────────────────────────────
 
-  async createVersion(dto: CreateIqamaRulesVersionDto, actor: string, masjidId = 1) {
+  async createVersion(
+    dto: CreateIqamaRulesVersionDto,
+    actor: string,
+    masjidId = 1,
+  ) {
     const currentRevision = await this.latestVersionId(masjidId);
     if (dto.expectedRevision !== currentRevision) {
       throw new ConflictException(
@@ -483,7 +510,11 @@ export class IqamaRulesService {
     });
 
     const endOfNextYear = `${new Date().getFullYear() + 1}-12-31`;
-    await this.scheduleBuilder.invalidateCache(effectiveFrom, endOfNextYear, masjidId);
+    await this.scheduleBuilder.invalidateCache(
+      effectiveFrom,
+      endOfNextYear,
+      masjidId,
+    );
     return version;
   }
 }

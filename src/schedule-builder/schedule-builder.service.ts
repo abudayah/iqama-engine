@@ -12,6 +12,7 @@ import {
   getHijriComponents,
   formatHijriDate,
 } from '../hijri-calendar/hijri-utils';
+import { hijriToGregorian } from '../hijri-calendar/calendar-override.service';
 import { isDstActive } from './is-dst';
 import { formatHHmm } from '../rules/time-utils';
 import {
@@ -38,33 +39,105 @@ import type {
   AdhanConfigPeriodRecord,
 } from '../adhan-config/adhan-config.types';
 
-/** Placeholder Eid prayer times used when no SpecialPrayer record has been saved */
-const FALLBACK_EID_PRAYER_1 = '07:00';
-const FALLBACK_EID_PRAYER_2 = '08:30';
+const HIJRI_MONTH_NAMES = [
+  'Muharram',
+  'Safar',
+  "Rabi' al-Awwal",
+  "Rabi' al-Thani",
+  'Jumada al-Ula',
+  'Jumada al-Akhirah',
+  'Rajab',
+  "Sha'ban",
+  'Ramadan',
+  'Shawwal',
+  'Dhu al-Qidah',
+  'Dhu al-Hijjah',
+];
 
-/**
- * Returns true when the given date falls on a Qiyam night:
- * Hijri month = 9 (Ramadan) and Hijri day ∈ {20, 21, …, 29}.
- * Day 30 is excluded — it is the last night of Ramadan and Eid eve,
- * not a Qiyam night.
- */
-function isQiyamNight(date: Dayjs): boolean {
-  const { month, day } = getHijriComponents(date);
-  return month === 9 && day >= 20 && day <= 29;
+interface CalendarOverrideRow {
+  hijri_year: number;
+  hijri_month: number;
+  length: number;
 }
 
 /**
- * Returns true if the given Gregorian date is an Eid day according to the
- * astronomical Hijri calendar.
- * - Eid al-Fitr:  1st–3rd of Shawwal (month 10, days 1–3)
- * - Eid al-Adha: 10th–13th of Dhul-Hijjah (month 12, days 10–13)
+ * Resolve effective Hijri (year, month, day, label) by applying any unified
+ * platform CalendarOverride to the astronomical Hijri date.
  */
-function isAstronomicalEidDay(date: Dayjs): boolean {
-  const { month, day } = getHijriComponents(date);
-  return (
-    (month === 10 && day >= 1 && day <= 3) ||
-    (month === 12 && day >= 10 && day <= 13)
-  );
+function resolveEffectiveHijri(
+  dateStr: string,
+  dateDayjs: Dayjs,
+  overrides: Map<string, CalendarOverrideRow>,
+): { year: number; month: number; day: number; label: string } {
+  const astro = getHijriComponents(dateDayjs);
+  if (overrides.size === 0) {
+    return { ...astro, label: formatHijriDate(dateDayjs) };
+  }
+
+  // 1. If the current astronomical month has a 29-day override, day 30 belongs to the next month.
+  const currentOverride = overrides.get(`${astro.year}:${astro.month}`);
+  if (currentOverride && currentOverride.length === 29 && astro.day === 30) {
+    const nextMonth = astro.month === 12 ? 1 : astro.month + 1;
+    const nextYear = astro.month === 12 ? astro.year + 1 : astro.year;
+    return {
+      year: nextYear,
+      month: nextMonth,
+      day: 1,
+      label: `${HIJRI_MONTH_NAMES[nextMonth - 1]} 1, ${nextYear}`,
+    };
+  }
+
+  // 2. If the preceding Hijri month has an override, shift days of the current month accordingly.
+  const prevMonth = astro.month === 1 ? 12 : astro.month - 1;
+  const prevYear = astro.month === 1 ? astro.year - 1 : astro.year;
+  const prevOverride = overrides.get(`${prevYear}:${prevMonth}`);
+  if (prevOverride) {
+    const expectedStart = dayjs(hijriToGregorian(prevYear, prevMonth, 1)).add(
+      prevOverride.length,
+      'day',
+    );
+    const diff = dayjs(dateStr).diff(expectedStart, 'day');
+    if (diff === -1) {
+      return {
+        year: prevYear,
+        month: prevMonth,
+        day: prevOverride.length,
+        label: `${HIJRI_MONTH_NAMES[prevMonth - 1]} ${prevOverride.length}, ${prevYear}`,
+      };
+    }
+    if (diff >= 0 && diff < 30 && diff + 1 !== astro.day) {
+      const shiftedDay = diff + 1;
+      return {
+        year: astro.year,
+        month: astro.month,
+        day: shiftedDay,
+        label: `${HIJRI_MONTH_NAMES[astro.month - 1]} ${shiftedDay}, ${astro.year}`,
+      };
+    }
+  }
+
+  return { ...astro, label: formatHijriDate(dateDayjs) };
+}
+
+/**
+ * Returns true when the effective Hijri date falls on a Qiyam night:
+ * Ramadan (month 9), nights 20..29 (excluding the final night / Eid eve when
+ * Ramadan has a 29-day override).
+ */
+function isQiyamNight(
+  hijri: { year: number; month: number; day: number },
+  overrides: Map<string, CalendarOverrideRow>,
+): boolean {
+  if (hijri.month !== 9) return false;
+  const ramadanLength = overrides.get(`${hijri.year}:9`)?.length ?? 30;
+  return hijri.day >= 20 && hijri.day < ramadanLength;
+}
+
+/** Cached raw Azan resolution for one YYYY-MM-DD date. */
+export interface ResolvedRawDay {
+  raw: RawPrayerTimes;
+  effectiveMethod: string;
+  azanCustomized: Partial<Record<string, boolean>>;
 }
 
 /** YYYY-MM-DD of an override boundary (Date from Prisma raw, or ISO string). */
@@ -80,6 +153,8 @@ export interface BuildOptions {
   rules?: IqamaRuleVersionRecord[];
   /** Tenant selected by a trusted credential; defaults to the migrated primary masjid. */
   masjidId?: number;
+  /** Optional shared per-day raw Azan cache (used by preview to avoid recomputing Azan twice). */
+  rawTimesCache?: Map<string, ResolvedRawDay>;
 }
 
 @Injectable()
@@ -219,11 +294,11 @@ export class ScheduleBuilderService {
     const specialPrayers = await this.prisma.specialPrayer.findMany({
       where: { masjidId, date: { gte: monthStart, lte: monthEnd } },
     });
-    // Build a map: date → { prayer1, prayer2 } for O(1) lookup.
-    // Each SpecialPrayer record is stored against the first day of each Eid.
-    // We also populate the subsequent Eid days (days 2–3 for Eid al-Fitr,
-    // days 11–13 for Eid al-Adha) so they share the same admin-configured times.
-    const eidByDate = new Map<string, { prayer1: string; prayer2: string }>();
+    // Build a map: date → { prayer1, prayer2? } for O(1) lookup on Eid Day 1 only.
+    // Salat al-Eid is only performed on Day 1 (1st Shawwal / 10th Dhul-Hijjah).
+    // Saved dates are authoritative (not gated by astronomical Eid calculation),
+    // and unconfigured Eid days omit placeholder times rather than publishing fake values.
+    const eidByDate = new Map<string, { prayer1: string; prayer2?: string }>();
     for (const sp of specialPrayers) {
       const prayers = JSON.parse(sp.prayers) as {
         label: string;
@@ -231,26 +306,28 @@ export class ScheduleBuilderService {
       }[];
       const p1 =
         prayers.find((p) => p.label === '1st Eid Prayer')?.time ??
-        FALLBACK_EID_PRAYER_1;
+        prayers[0]?.time;
       const p2 =
         prayers.find((p) => p.label === '2nd Eid Prayer')?.time ??
-        FALLBACK_EID_PRAYER_2;
-      const entry = { prayer1: p1, prayer2: p2 };
-
-      // Day 1 (the stored date)
-      eidByDate.set(sp.date, entry);
-
-      // Propagate to remaining Eid days:
-      // Eid al-Fitr (type EID_AL_FITR): days 1–3 → +1, +2
-      // Eid al-Adha (type EID_AL_ADHA): days 10–13 → +1, +2, +3
-      const extraDays = sp.type === 'EID_AL_ADHA' ? 3 : 2;
-      for (let offset = 1; offset <= extraDays; offset++) {
-        eidByDate.set(
-          dayjs(sp.date).add(offset, 'day').format('YYYY-MM-DD'),
-          entry,
-        );
+        prayers[1]?.time;
+      if (p1) {
+        eidByDate.set(sp.date, { prayer1: p1, ...(p2 ? { prayer2: p2 } : {}) });
       }
     }
+
+    // Load unified platform CalendarOverride records for Hijri year(s) overlapping this month.
+    const firstDay = dayjs.tz(`${yearMonth}-01`, tz);
+    const hijriYear = getHijriComponents(firstDay).year;
+    const calendarOverrideRows: CalendarOverrideRow[] =
+      (await this.prisma.calendarOverride?.findMany({
+        where: {
+          hijri_year: { in: [hijriYear - 1, hijriYear, hijriYear + 1] },
+        },
+        select: { hijri_year: true, hijri_month: true, length: true },
+      })) ?? [];
+    const calendarOverrides = new Map<string, CalendarOverrideRow>(
+      calendarOverrideRows.map((o) => [`${o.hijri_year}:${o.hijri_month}`, o]),
+    );
 
     // One overrides query per month (not per day), already ordered createdAt DESC.
     const monthOverrides = await this.overrideService.getOverridesForRange(
@@ -261,13 +338,21 @@ export class ScheduleBuilderService {
 
     const schedules: DailySchedule[] = [];
 
-    // Derive the Hijri year from the first day of the month and fetch qiyam config once
-    const firstDay = dayjs.tz(`${yearMonth}-01`, tz);
-    const hijriYear = getHijriComponents(firstDay).year;
     const qiyamConfig = await this.qiyamConfigService.getForYear(
       hijriYear,
       masjidId,
     );
+
+    // Memoize resolveRawTimes per YYYY-MM-DD so each day in the month + flanking
+    // Fri–Thu weekly window is calculated once instead of twice.
+    const rawCache = opts?.rawTimesCache ?? new Map<string, ResolvedRawDay>();
+    const getRawTimes = (date: string): ResolvedRawDay => {
+      const cached = rawCache.get(date);
+      if (cached) return cached;
+      const computed = this.resolveRawTimes(date, tz, adhanConfig, location);
+      rawCache.set(date, computed);
+      return computed;
+    };
 
     // Pre-compute weekly contexts once per ISO week rather than once per day.
     // Days in the same week share the same Friday→Thursday window, so computing
@@ -286,7 +371,13 @@ export class ScheduleBuilderService {
       const cached = weeklyCtxCache.get(weekFridayKey);
       if (cached) return cached;
 
-      const ctx = this.buildWeeklyContext(date, tz, adhanConfig, location);
+      const ctx = this.buildWeeklyContext(
+        date,
+        tz,
+        adhanConfig,
+        location,
+        rawCache,
+      );
       weeklyCtxCache.set(weekFridayKey, ctx);
       return ctx;
     };
@@ -295,12 +386,7 @@ export class ScheduleBuilderService {
       const date = `${yearMonth}-${String(day).padStart(2, '0')}`;
 
       // (a) Get raw prayer times for this day (config-resolved when configured).
-      const { raw, effectiveMethod, azanCustomized } = this.resolveRawTimes(
-        date,
-        tz,
-        adhanConfig,
-        location,
-      );
+      const { raw, effectiveMethod, azanCustomized } = getRawTimes(date);
 
       // (b) Overrides covering this day (fetched once per month above)
       const overrides = monthOverrides.filter(
@@ -349,20 +435,21 @@ export class ScheduleBuilderService {
 
       // (f) Build the DailySchedule object
       const dateDayjs = dayjs.tz(date, tz);
-      const hijriDate = formatHijriDate(dateDayjs);
+      const effectiveHijri = resolveEffectiveHijri(
+        date,
+        dateDayjs,
+        calendarOverrides,
+      );
 
-      // Only inject Eid prayers on the actual Eid day (astronomical check)
-      const isEidDay = isAstronomicalEidDay(dateDayjs);
-      const eidEntry = isEidDay
-        ? (eidByDate.get(date) ?? {
-            prayer1: FALLBACK_EID_PRAYER_1,
-            prayer2: FALLBACK_EID_PRAYER_2,
-          })
-        : undefined;
+      // Saved SpecialPrayer dates are authoritative (Day 1 only, no placeholders).
+      const eidEntry = eidByDate.get(date);
 
       const schedule: DailySchedule = {
         date,
-        hijri_date: hijriDate,
+        timezone: tz,
+        hijri_date: effectiveHijri.label,
+        hijri_day: effectiveHijri.day,
+        hijri_month: effectiveHijri.month,
         day_of_week: dateDayjs.format('dddd'),
         is_dst: isDstActive(date, tz),
         ...(fajrConflict ? { iqama_conflict: true } : {}),
@@ -400,9 +487,12 @@ export class ScheduleBuilderService {
           ...(clamped['isha'] ? { iqama_clamped: true } : {}),
         },
         ...(eidEntry
-          ? { eid_prayer_1: eidEntry.prayer1, eid_prayer_2: eidEntry.prayer2 }
+          ? {
+              eid_prayer_1: eidEntry.prayer1,
+              ...(eidEntry.prayer2 ? { eid_prayer_2: eidEntry.prayer2 } : {}),
+            }
           : {}),
-        ...(qiyamConfig && isQiyamNight(dateDayjs)
+        ...(qiyamConfig && isQiyamNight(effectiveHijri, calendarOverrides)
           ? { qiyam_time: qiyamConfig.start_time }
           : {}),
         metadata: {
@@ -490,6 +580,7 @@ export class ScheduleBuilderService {
       periods: AdhanConfigPeriodRecord[];
     },
     location: { latitude: number; longitude: number; timezone: string },
+    rawCache?: Map<string, ResolvedRawDay>,
   ): WeekWindow {
     const d = dayjs.tz(date, tz);
 
@@ -506,13 +597,12 @@ export class ScheduleBuilderService {
       const weekDate = weekStart.add(i, 'day');
       // Use the same pattern as the main calculation to ensure timezone consistency
       const weekDateStr = weekDate.format('YYYY-MM-DD');
-      const { raw: weekRaw } = this.resolveRawTimes(
-        weekDateStr,
-        tz,
-        adhanConfig,
-        location,
-      );
-      rawWeek.push({ date: weekDateStr, raw: weekRaw });
+      let resolved = rawCache?.get(weekDateStr);
+      if (!resolved) {
+        resolved = this.resolveRawTimes(weekDateStr, tz, adhanConfig, location);
+        rawCache?.set(weekDateStr, resolved);
+      }
+      rawWeek.push({ date: weekDateStr, raw: resolved.raw });
     }
 
     return rawWeek;
