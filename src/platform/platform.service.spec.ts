@@ -1,0 +1,94 @@
+import { describe, expect, it, vi } from 'vitest';
+import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
+import { PlatformService } from './platform.service';
+
+function setup() {
+  const masjid = { id: 4, slug: 'east-masjid', name: 'East Masjid', isActive: true, latitude: 49, longitude: -123, timezone: 'America/Vancouver' };
+  const admin = { id: 8, username: 'east-admin', role: 'MASJID_ADMIN', masjidId: 4, isActive: true };
+  const credential = { id: 9, name: 'display', masjidId: 4, keyPrefix: 'abc', revokedAt: null };
+  const tx: any = {
+    masjid: { create: vi.fn().mockResolvedValue(masjid) },
+    adminAccount: { create: vi.fn().mockResolvedValue(admin) },
+    iqamaRuleVersion: { create: vi.fn().mockResolvedValue({ id: 1 }) },
+    apiCredential: { create: vi.fn().mockResolvedValue(credential) },
+    auditLog: { create: vi.fn().mockResolvedValue({ id: 1 }) },
+  };
+  const prisma: any = {
+    $transaction: vi.fn(async (fn: any) => typeof fn === 'function' ? fn(tx) : Promise.all(fn)),
+    masjid: { findUnique: vi.fn().mockResolvedValue(masjid), findMany: vi.fn().mockResolvedValue([masjid]), update: vi.fn().mockResolvedValue(masjid) },
+    adminAccount: { findUnique: vi.fn().mockResolvedValue(null), findMany: vi.fn().mockResolvedValue([admin]), create: vi.fn().mockResolvedValue(admin), findFirst: vi.fn().mockResolvedValue(admin), update: vi.fn().mockResolvedValue(admin) },
+    adminSession: { deleteMany: vi.fn().mockResolvedValue({ count: 1 }) },
+    apiCredential: { create: vi.fn().mockResolvedValue(credential), findMany: vi.fn().mockResolvedValue([credential]), findFirst: vi.fn().mockResolvedValue(credential), update: vi.fn().mockResolvedValue({ ...credential, revokedAt: new Date() }) },
+    auditLog: { create: vi.fn().mockResolvedValue({ id: 1 }) },
+  };
+  return { service: new PlatformService(prisma), prisma, tx, masjid, admin, credential };
+}
+describe('PlatformService', () => {
+  it('provisions a tenant, its first admin, defaults, API key and audit record atomically', async () => {
+    const { service, tx } = setup();
+    const result = await service.provision({
+      name: 'East Masjid', slug: 'east-masjid', latitude: 49, longitude: -123,
+      timezone: 'America/Vancouver', adminUsername: 'EAST-ADMIN',
+      adminPassword: 'long-partner-password', apiKeyName: 'display',
+    }, 1);
+    expect(result.masjid.id).toBe(4);
+    expect(result.admin.username).toBe('east-admin');
+    expect(result.apiCredential.key).toMatch(/^iqm_/);
+    expect(tx.iqamaRuleVersion.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ masjidId: 4 }) }));
+    expect(tx.auditLog.create).toHaveBeenCalled();
+  });
+  it('validates timezone and password length before provisioning', async () => {
+    const { service, prisma } = setup();
+    await expect(service.provision({ name:'x',slug:'x',latitude:0,longitude:0,timezone:'Not/AZone',adminUsername:'admin',adminPassword:'long-password' },1)).rejects.toBeInstanceOf(BadRequestException);
+    await expect(service.provision({ name:'x',slug:'x',latitude:0,longitude:0,timezone:'UTC',adminUsername:'admin',adminPassword:'short' },1)).rejects.toBeInstanceOf(BadRequestException);
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+  it('converts unique conflicts into a safe conflict response', async () => {
+    const { service, prisma } = setup();
+    prisma.$transaction.mockRejectedValue(new Error('Unique constraint failed'));
+    await expect(service.provision({ name:'x',slug:'x',latitude:0,longitude:0,timezone:'UTC',adminUsername:'admin',adminPassword:'long-password' },1)).rejects.toBeInstanceOf(ConflictException);
+  });
+  it('lists tenants without exposing sensitive account data', async () => {
+    const { service, prisma } = setup();
+    await expect(service.list()).resolves.toEqual([expect.objectContaining({ slug:'east-masjid' })]);
+    expect(prisma.masjid.findMany).toHaveBeenCalledWith(expect.objectContaining({ orderBy:{name:'asc'} }));
+  });
+  it('updates tenant metadata and records before/after audit data', async () => {
+    const { service, prisma } = setup();
+    await service.update(4,{name:'East Masjid Updated',timezone:'UTC',isActive:false},1);
+    expect(prisma.masjid.update).toHaveBeenCalledWith({where:{id:4},data:{name:'East Masjid Updated',timezone:'UTC',isActive:false}});
+    expect(prisma.auditLog.create).toHaveBeenCalled();
+    prisma.masjid.findUnique.mockResolvedValue(null);
+    await expect(service.update(99,{name:'missing'},1)).rejects.toBeInstanceOf(NotFoundException);
+  });
+  it('creates and lists masjid administrators, enforcing password policy', async () => {
+    const { service, prisma } = setup();
+    await expect(service.createAdmin(4,'NEW-ADMIN','short',1)).rejects.toBeInstanceOf(BadRequestException);
+    await service.createAdmin(4,'NEW-ADMIN','a-long-password',1);
+    expect(prisma.adminAccount.create).toHaveBeenCalledWith(expect.objectContaining({data:expect.objectContaining({masjidId:4,role:'MASJID_ADMIN'})}));
+    await service.listAdmins(4);
+    expect(prisma.adminAccount.findMany).toHaveBeenCalled();
+  });
+  it('resets or disables only a masjid admin and revokes sessions on deactivation', async () => {
+    const { service, prisma } = setup();
+    await service.updateAdmin(4,8,1,{password:'a-new-long-password',isActive:false});
+    expect(prisma.adminSession.deleteMany).toHaveBeenCalledWith({where:{adminId:8}});
+    prisma.adminAccount.findFirst.mockResolvedValue(null);
+    await expect(service.updateAdmin(4,99,1,{isActive:false})).rejects.toBeInstanceOf(NotFoundException);
+  });
+  it('issues only supported read-only API scopes and lists credentials without keys', async () => {
+    const { service, prisma } = setup();
+    await expect(service.createCredential(4,'display',['admin:write'],1)).rejects.toBeInstanceOf(BadRequestException);
+    const key = await service.createCredential(4,'display',['schedule:read','hijri:read'],1);
+    expect(key.key).toMatch(/^iqm_/);
+    await service.listCredentials(4);
+    expect(prisma.apiCredential.findMany).toHaveBeenCalledWith(expect.objectContaining({select:expect.not.objectContaining({keyHash:true})}));
+  });
+  it('revokes a credential only within its tenant', async () => {
+    const { service, prisma } = setup();
+    await service.revokeCredential(9,1,4);
+    expect(prisma.apiCredential.findFirst).toHaveBeenCalledWith({where:{id:9,masjidId:4}});
+    prisma.apiCredential.findFirst.mockResolvedValue(null);
+    await expect(service.revokeCredential(9,1,99)).rejects.toBeInstanceOf(NotFoundException);
+  });
+});
