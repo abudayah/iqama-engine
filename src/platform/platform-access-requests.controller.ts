@@ -27,12 +27,13 @@ import type { AuthenticatedRequest } from '../auth/auth.types';
 import { PlatformService } from './platform.service';
 
 class ApproveAccessRequestDto {
+  @IsOptional()
   @IsInt()
   @Min(1)
-  masjidId!: number;
+  masjidId?: number;
 
-  @IsIn(['MASJID_OWNER', 'MASJID_ADMIN', 'MASJID_EDITOR'])
-  role!: 'MASJID_OWNER' | 'MASJID_ADMIN' | 'MASJID_EDITOR';
+  @IsIn(['PLATFORM_ADMIN', 'MASJID_OWNER', 'MASJID_ADMIN', 'MASJID_EDITOR'])
+  role!: 'PLATFORM_ADMIN' | 'MASJID_OWNER' | 'MASJID_ADMIN' | 'MASJID_EDITOR';
 
   @IsOptional()
   @IsString()
