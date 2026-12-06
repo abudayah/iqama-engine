@@ -5,6 +5,7 @@ import { appConfig } from './config/app.config';
 import { ScheduleModule } from './schedule/schedule.module';
 import { AuthModule } from './auth/auth.module';
 import { PlatformModule } from './platform/platform.module';
+import { OnboardingModule } from './onboarding/onboarding.module';
 import { AdminModule } from './admin/admin.module';
 import { HealthModule } from './health/health.module';
 import { HijriCalendarModule } from './hijri-calendar/hijri-calendar.module';
@@ -33,6 +34,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     ThrottlerModule.forRoot(THROTTLER_OPTIONS),
     AuthModule,
     PlatformModule,
+    OnboardingModule,
     ScheduleModule,
     AdminModule,
     HealthModule,
