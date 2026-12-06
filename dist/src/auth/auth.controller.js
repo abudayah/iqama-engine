@@ -17,6 +17,7 @@ const common_1 = require("@nestjs/common");
 const class_validator_1 = require("class-validator");
 const throttler_1 = require("@nestjs/throttler");
 const auth_service_1 = require("./auth.service");
+const google_auth_service_1 = require("./google-auth.service");
 const admin_session_guard_1 = require("./admin-session.guard");
 const auth_crypto_1 = require("./auth.crypto");
 class LoginDto {
@@ -32,10 +33,20 @@ __decorate([
     (0, class_validator_1.MinLength)(1),
     __metadata("design:type", String)
 ], LoginDto.prototype, "password", void 0);
+class GoogleLoginDto {
+    idToken;
+}
+__decorate([
+    (0, class_validator_1.IsString)(),
+    (0, class_validator_1.MinLength)(20),
+    __metadata("design:type", String)
+], GoogleLoginDto.prototype, "idToken", void 0);
 let AuthController = class AuthController {
     auth;
-    constructor(auth) {
+    googleAuth;
+    constructor(auth, googleAuth) {
         this.auth = auth;
+        this.googleAuth = googleAuth;
     }
     async login(dto, res) {
         const result = await this.auth.login(dto.username, dto.password);
@@ -45,6 +56,15 @@ let AuthController = class AuthController {
             `iqama_csrf=${encodeURIComponent(result.csrf)}; Path=/; SameSite=Strict; Max-Age=604800${secure}`,
         ]);
         return { account: result.account, expiresAt: result.expiresAt };
+    }
+    async google(dto, res) {
+        const result = await this.googleAuth.signIn(dto.idToken);
+        const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
+        res.setHeader('Set-Cookie', [
+            `iqama_session=${encodeURIComponent(result.token)}; Path=/api/v1; HttpOnly; SameSite=Strict; Max-Age=604800${secure}`,
+            `iqama_csrf=${encodeURIComponent(result.csrf)}; Path=/; SameSite=Strict; Max-Age=604800${secure}`,
+        ]);
+        return { account: result.account, expiresAt: result.expiresAt, onboardingRequired: result.onboardingRequired };
     }
     async logout(req, res) {
         const token = (0, auth_crypto_1.parseCookie)(req.headers.cookie, 'iqama_session');
@@ -74,6 +94,16 @@ __decorate([
     __metadata("design:returntype", Promise)
 ], AuthController.prototype, "login", null);
 __decorate([
+    (0, common_1.Post)('google'),
+    (0, throttler_1.Throttle)({ default: { limit: 10, ttl: 60_000 } }),
+    (0, common_1.HttpCode)(common_1.HttpStatus.OK),
+    __param(0, (0, common_1.Body)()),
+    __param(1, (0, common_1.Res)({ passthrough: true })),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [GoogleLoginDto, Object]),
+    __metadata("design:returntype", Promise)
+], AuthController.prototype, "google", null);
+__decorate([
     (0, common_1.Post)('logout'),
     (0, common_1.UseGuards)(admin_session_guard_1.AdminSessionGuard),
     (0, common_1.HttpCode)(common_1.HttpStatus.NO_CONTENT),
@@ -93,6 +123,6 @@ __decorate([
 ], AuthController.prototype, "me", null);
 exports.AuthController = AuthController = __decorate([
     (0, common_1.Controller)('api/v1/auth'),
-    __metadata("design:paramtypes", [auth_service_1.AuthService])
+    __metadata("design:paramtypes", [auth_service_1.AuthService, google_auth_service_1.GoogleAuthService])
 ], AuthController);
 //# sourceMappingURL=auth.controller.js.map

@@ -17,6 +17,8 @@ const common_1 = require("@nestjs/common");
 const class_validator_1 = require("class-validator");
 const admin_session_guard_1 = require("../auth/admin-session.guard");
 const roles_guard_1 = require("../auth/roles.guard");
+const permissions_guard_1 = require("../auth/permissions.guard");
+const permissions_decorator_1 = require("../auth/permissions.decorator");
 const roles_decorator_1 = require("../auth/roles.decorator");
 const common_2 = require("@nestjs/common");
 const platform_service_1 = require("./platform.service");
@@ -119,6 +121,7 @@ __decorate([
 class UpdateAdminDto {
     password;
     isActive;
+    status;
 }
 __decorate([
     (0, class_validator_1.IsOptional)(),
@@ -131,6 +134,11 @@ __decorate([
     (0, class_validator_1.IsBoolean)(),
     __metadata("design:type", Boolean)
 ], UpdateAdminDto.prototype, "isActive", void 0);
+__decorate([
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsIn)(['ACTIVE', 'PENDING_APPROVAL', 'SUSPENDED']),
+    __metadata("design:type", String)
+], UpdateAdminDto.prototype, "status", void 0);
 class UpdateMasjidDto {
     name;
     address;
@@ -293,8 +301,9 @@ __decorate([
 ], PlatformController.prototype, "revokeCredential", null);
 exports.PlatformController = PlatformController = __decorate([
     (0, common_1.Controller)('api/v1/platform/masjids'),
-    (0, common_1.UseGuards)(admin_session_guard_1.AdminSessionGuard, roles_guard_1.RolesGuard),
+    (0, common_1.UseGuards)(admin_session_guard_1.AdminSessionGuard, roles_guard_1.RolesGuard, permissions_guard_1.PermissionsGuard),
     (0, roles_decorator_1.Roles)('PLATFORM_ADMIN'),
+    (0, permissions_decorator_1.Permissions)('platform:masjids:manage'),
     __metadata("design:paramtypes", [platform_service_1.PlatformService])
 ], PlatformController);
 //# sourceMappingURL=platform.controller.js.map

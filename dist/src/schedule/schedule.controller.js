@@ -22,13 +22,23 @@ const partner_scopes_decorator_1 = require("../auth/partner-scopes.decorator");
 const schedule_service_1 = require("./schedule.service");
 const schedule_query_dto_1 = require("./dto/schedule-query.dto");
 const dayjs_1 = __importDefault(require("../dayjs"));
+const prisma_service_1 = require("../prisma/prisma.service");
 const MAX_RANGE_DAYS = 366;
 let ScheduleController = class ScheduleController {
     scheduleService;
-    constructor(scheduleService) {
+    prisma;
+    constructor(scheduleService, prisma) {
         this.scheduleService = scheduleService;
+        this.prisma = prisma;
+    }
+    async assertPublicMasjidActive() {
+        const masjid = await this.prisma.masjid.findUnique({ where: { id: 1 } });
+        if (!masjid || !masjid.isActive || masjid.status !== 'ACTIVE') {
+            throw new common_1.NotFoundException('Schedule not found');
+        }
     }
     async getSchedule(query) {
+        await this.assertPublicMasjidActive();
         const { date, start_date, end_date } = query;
         if (date && (start_date || end_date)) {
             throw new common_1.BadRequestException("Cannot use 'date' together with 'start_date' or 'end_date'");
@@ -96,6 +106,6 @@ __decorate([
 ], ScheduleController.prototype, "getPartnerSchedule", null);
 exports.ScheduleController = ScheduleController = __decorate([
     (0, common_1.Controller)('api/v1/schedule'),
-    __metadata("design:paramtypes", [schedule_service_1.ScheduleService])
+    __metadata("design:paramtypes", [schedule_service_1.ScheduleService, prisma_service_1.PrismaService])
 ], ScheduleController);
 //# sourceMappingURL=schedule.controller.js.map

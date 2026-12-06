@@ -5,11 +5,14 @@ import { SubmitOverrideDto } from './dto/submit-override.dto';
 import { HijriCalendarStatusDto } from './dto/hijri-calendar-status.dto';
 import { EidPrayerRecordDto } from './dto/eid-prayer-record.dto';
 import { QiyamConfigDto } from './dto/qiyam-config.dto';
+import { PrismaService } from '../prisma/prisma.service';
 export declare class HijriCalendarController {
     private readonly calendarOverrideService;
     private readonly qiyamConfigService;
     private readonly scheduleBuilder;
-    constructor(calendarOverrideService: CalendarOverrideService, qiyamConfigService: QiyamConfigService, scheduleBuilder: ScheduleBuilderService);
+    private readonly prisma;
+    constructor(calendarOverrideService: CalendarOverrideService, qiyamConfigService: QiyamConfigService, scheduleBuilder: ScheduleBuilderService, prisma: PrismaService);
+    private assertPrimaryMasjidActive;
     getStatus(): Promise<HijriCalendarStatusDto>;
     submitOverride(dto: SubmitOverrideDto): Promise<void>;
     deleteOverride(): Promise<void>;

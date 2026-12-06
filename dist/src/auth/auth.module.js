@@ -14,6 +14,8 @@ const auth_controller_1 = require("./auth.controller");
 const admin_session_guard_1 = require("./admin-session.guard");
 const roles_guard_1 = require("./roles.guard");
 const partner_api_key_guard_1 = require("./partner-api-key.guard");
+const permissions_guard_1 = require("./permissions.guard");
+const google_auth_service_1 = require("./google-auth.service");
 let AuthModule = class AuthModule {
 };
 exports.AuthModule = AuthModule;
@@ -21,8 +23,8 @@ exports.AuthModule = AuthModule = __decorate([
     (0, common_1.Module)({
         imports: [prisma_module_1.PrismaModule],
         controllers: [auth_controller_1.AuthController],
-        providers: [auth_service_1.AuthService, admin_session_guard_1.AdminSessionGuard, roles_guard_1.RolesGuard, partner_api_key_guard_1.PartnerApiKeyGuard],
-        exports: [auth_service_1.AuthService, admin_session_guard_1.AdminSessionGuard, roles_guard_1.RolesGuard, partner_api_key_guard_1.PartnerApiKeyGuard],
+        providers: [auth_service_1.AuthService, admin_session_guard_1.AdminSessionGuard, roles_guard_1.RolesGuard, partner_api_key_guard_1.PartnerApiKeyGuard, permissions_guard_1.PermissionsGuard, google_auth_service_1.GoogleAuthService],
+        exports: [auth_service_1.AuthService, admin_session_guard_1.AdminSessionGuard, roles_guard_1.RolesGuard, partner_api_key_guard_1.PartnerApiKeyGuard, permissions_guard_1.PermissionsGuard, google_auth_service_1.GoogleAuthService],
     })
 ], AuthModule);
 //# sourceMappingURL=auth.module.js.map

@@ -52,6 +52,10 @@ export declare class PartnerAdminController {
         longitude: number;
         timezone: string;
         themeColor: string | null;
+        status: string;
+        logoUrl: string | null;
+        logoMimeType: string | null;
+        logoUpdatedAt: Date | null;
         isActive: boolean;
         createdAt: Date;
         updatedAt: Date;
@@ -65,6 +69,10 @@ export declare class PartnerAdminController {
         longitude: number;
         timezone: string;
         themeColor: string | null;
+        status: string;
+        logoUrl: string | null;
+        logoMimeType: string | null;
+        logoUpdatedAt: Date | null;
         isActive: boolean;
         createdAt: Date;
         updatedAt: Date;

@@ -25,16 +25,26 @@ const hijri_utils_1 = require("./hijri-utils");
 const submit_override_dto_1 = require("./dto/submit-override.dto");
 const qiyam_config_dto_1 = require("./dto/qiyam-config.dto");
 const dayjs_1 = __importDefault(require("../dayjs"));
+const prisma_service_1 = require("../prisma/prisma.service");
 let HijriCalendarController = class HijriCalendarController {
     calendarOverrideService;
     qiyamConfigService;
     scheduleBuilder;
-    constructor(calendarOverrideService, qiyamConfigService, scheduleBuilder) {
+    prisma;
+    constructor(calendarOverrideService, qiyamConfigService, scheduleBuilder, prisma) {
         this.calendarOverrideService = calendarOverrideService;
         this.qiyamConfigService = qiyamConfigService;
         this.scheduleBuilder = scheduleBuilder;
+        this.prisma = prisma;
+    }
+    async assertPrimaryMasjidActive() {
+        const masjid = await this.prisma.masjid.findUnique({ where: { id: 1 } });
+        if (!masjid || !masjid.isActive || masjid.status !== 'ACTIVE') {
+            throw new common_1.NotFoundException('Hijri calendar not found');
+        }
     }
     async getStatus() {
+        await this.assertPrimaryMasjidActive();
         return this.calendarOverrideService.getStatus();
     }
     async submitOverride(dto) {
@@ -47,12 +57,14 @@ let HijriCalendarController = class HijriCalendarController {
         await this.scheduleBuilder.invalidateCache(undefined, undefined, 0);
     }
     async getEidPrayers(date, admin) {
+        await this.assertPrimaryMasjidActive();
         const today = date && /^\d{4}-\d{2}-\d{2}$/.test(date)
             ? date
             : (0, dayjs_1.default)().format('YYYY-MM-DD');
         return this.calendarOverrideService.getEidPrayers(today, admin === 'true');
     }
     async getQiyamConfig() {
+        await this.assertPrimaryMasjidActive();
         const { year: hijriYear } = (0, hijri_utils_1.getHijriComponents)((0, dayjs_1.default)());
         return this.qiyamConfigService.getForYear(hijriYear);
     }
@@ -116,6 +128,6 @@ exports.HijriCalendarController = HijriCalendarController = __decorate([
         whitelist: true,
         exceptionFactory: (errors) => new common_1.UnprocessableEntityException(errors),
     })),
-    __metadata("design:paramtypes", [calendar_override_service_1.CalendarOverrideService, qiyam_config_service_1.QiyamConfigService, schedule_builder_service_1.ScheduleBuilderService])
+    __metadata("design:paramtypes", [calendar_override_service_1.CalendarOverrideService, qiyam_config_service_1.QiyamConfigService, schedule_builder_service_1.ScheduleBuilderService, prisma_service_1.PrismaService])
 ], HijriCalendarController);
 //# sourceMappingURL=hijri-calendar.controller.js.map

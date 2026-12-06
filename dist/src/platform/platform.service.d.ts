@@ -23,6 +23,11 @@ export declare class PlatformService {
             longitude: number;
             timezone: string;
             themeColor: string | null;
+            status: string;
+            logoKey: string | null;
+            logoUrl: string | null;
+            logoMimeType: string | null;
+            logoUpdatedAt: Date | null;
             isActive: boolean;
             createdAt: Date;
             updatedAt: Date;
@@ -48,9 +53,12 @@ export declare class PlatformService {
         id: number;
         isActive: boolean;
         latitude: number;
+        logoUpdatedAt: Date | null;
+        logoUrl: string | null;
         longitude: number;
         name: string;
         slug: string;
+        status: string;
         themeColor: string | null;
         timezone: string;
         updatedAt: Date;
@@ -63,6 +71,7 @@ export declare class PlatformService {
         timezone?: string;
         themeColor?: string;
         isActive?: boolean;
+        status?: string;
     }, actorId: number): Promise<{
         id: number;
         slug: string;
@@ -72,6 +81,10 @@ export declare class PlatformService {
         longitude: number;
         timezone: string;
         themeColor: string | null;
+        status: string;
+        logoUrl: string | null;
+        logoMimeType: string | null;
+        logoUpdatedAt: Date | null;
         isActive: boolean;
         createdAt: Date;
         updatedAt: Date;
@@ -82,7 +95,7 @@ export declare class PlatformService {
         role: any;
         masjidId: number;
     }>;
-    createCredential(masjidId: number, name: string, scopes: string[], actorId: number): Promise<{
+    createCredential(masjidId: number, name: string, scopes: string[], actorId: number, actorRole?: string): Promise<{
         id: number;
         name: string;
         keyPrefix: string;
@@ -114,7 +127,7 @@ export declare class PlatformService {
         revokedAt: Date | null;
         scopes: string;
     }[]>;
-    revokeCredential(id: number, actorId: number, masjidId: number): Promise<{
+    revokeCredential(id: number, actorId: number, masjidId: number, actorRole?: string): Promise<{
         id: number;
         revokedAt: Date | null;
     }>;

@@ -29,6 +29,8 @@ const adhan_config_service_1 = require("../adhan-config/adhan-config.service");
 const admin_session_guard_1 = require("../auth/admin-session.guard");
 const roles_guard_1 = require("../auth/roles.guard");
 const roles_decorator_1 = require("../auth/roles.decorator");
+const permissions_guard_1 = require("../auth/permissions.guard");
+const permissions_decorator_1 = require("../auth/permissions.decorator");
 const create_override_dto_1 = require("../admin/dto/create-override.dto");
 const update_override_dto_1 = require("../admin/dto/update-override.dto");
 const preview_iqama_rules_dto_1 = require("../iqama-rules/dto/preview-iqama-rules.dto");
@@ -153,7 +155,8 @@ let PartnerAdminController = class PartnerAdminController {
         this.adhan = adhan;
     }
     tenant(req, header) {
-        if (req.principal?.role === 'MASJID_ADMIN' && req.principal.masjidId) {
+        if (['MASJID_OWNER', 'MASJID_ADMIN', 'MASJID_EDITOR'].includes(req.principal?.role ?? '') &&
+            req.principal?.masjidId) {
             return req.principal.masjidId;
         }
         if (req.principal?.role === 'PLATFORM_ADMIN' &&
@@ -173,7 +176,9 @@ let PartnerAdminController = class PartnerAdminController {
         return masjid;
     }
     async getMasjid(req, id) {
-        return this.requireMasjid(this.tenant(req, id));
+        const masjid = await this.requireMasjid(this.tenant(req, id));
+        const { logoKey: _logoKey, ...safeMasjid } = masjid;
+        return safeMasjid;
     }
     async updateMasjid(dto, req, id) {
         const masjidId = this.tenant(req, id);
@@ -202,7 +207,8 @@ let PartnerAdminController = class PartnerAdminController {
                 afterJson: JSON.stringify(dto),
             },
         });
-        return updated;
+        const { logoKey: _logoKey, ...safeUpdated } = updated;
+        return safeUpdated;
     }
     async listOverrides(req, id) {
         const masjidId = this.tenant(req, id);
@@ -414,6 +420,7 @@ __decorate([
     __metadata("design:returntype", Promise)
 ], PartnerAdminController.prototype, "getMasjid", null);
 __decorate([
+    (0, permissions_decorator_1.Permissions)('masjid:profile:write'),
     (0, common_1.Patch)('masjid'),
     __param(0, (0, common_1.Body)()),
     __param(1, (0, common_1.Req)()),
@@ -431,6 +438,7 @@ __decorate([
     __metadata("design:returntype", Promise)
 ], PartnerAdminController.prototype, "listOverrides", null);
 __decorate([
+    (0, permissions_decorator_1.Permissions)('masjid:overrides:write'),
     (0, common_1.Post)('overrides'),
     __param(0, (0, common_1.Body)()),
     __param(1, (0, common_1.Req)()),
@@ -440,6 +448,7 @@ __decorate([
     __metadata("design:returntype", Promise)
 ], PartnerAdminController.prototype, "createOverride", null);
 __decorate([
+    (0, permissions_decorator_1.Permissions)('masjid:overrides:write'),
     (0, common_1.Patch)('overrides/:id'),
     __param(0, (0, common_1.Param)('id', common_1.ParseIntPipe)),
     __param(1, (0, common_1.Body)()),
@@ -450,6 +459,7 @@ __decorate([
     __metadata("design:returntype", Promise)
 ], PartnerAdminController.prototype, "updateOverride", null);
 __decorate([
+    (0, permissions_decorator_1.Permissions)('masjid:overrides:write'),
     (0, common_1.Post)('overrides/:id/delete'),
     __param(0, (0, common_1.Param)('id', common_1.ParseIntPipe)),
     __param(1, (0, common_1.Req)()),
@@ -473,6 +483,7 @@ __decorate([
     __metadata("design:returntype", void 0)
 ], PartnerAdminController.prototype, "getIqamaCatalog", null);
 __decorate([
+    (0, permissions_decorator_1.Permissions)('masjid:iqama:write'),
     (0, common_1.Post)('iqama-rules/preview'),
     __param(0, (0, common_1.Body)()),
     __param(1, (0, common_1.Req)()),
@@ -482,6 +493,7 @@ __decorate([
     __metadata("design:returntype", Promise)
 ], PartnerAdminController.prototype, "previewIqama", null);
 __decorate([
+    (0, permissions_decorator_1.Permissions)('masjid:iqama:write'),
     (0, common_1.Put)('iqama-rules/base'),
     __param(0, (0, common_1.Body)()),
     __param(1, (0, common_1.Req)()),
@@ -499,6 +511,7 @@ __decorate([
     __metadata("design:returntype", Promise)
 ], PartnerAdminController.prototype, "getEid", null);
 __decorate([
+    (0, permissions_decorator_1.Permissions)('masjid:overrides:write'),
     (0, common_1.Post)('eid-prayers'),
     __param(0, (0, common_1.Body)()),
     __param(1, (0, common_1.Req)()),
@@ -516,6 +529,7 @@ __decorate([
     __metadata("design:returntype", Promise)
 ], PartnerAdminController.prototype, "getQiyam", null);
 __decorate([
+    (0, permissions_decorator_1.Permissions)('masjid:overrides:write'),
     (0, common_1.Put)('qiyam-config'),
     __param(0, (0, common_1.Body)()),
     __param(1, (0, common_1.Req)()),
@@ -532,8 +546,8 @@ __decorate([
 ], PartnerAdminController.prototype, "getAdhanReadOnly", null);
 exports.PartnerAdminController = PartnerAdminController = __decorate([
     (0, common_1.Controller)('api/v1/partner/admin'),
-    (0, common_1.UseGuards)(admin_session_guard_1.AdminSessionGuard, roles_guard_1.RolesGuard),
-    (0, roles_decorator_1.Roles)('MASJID_ADMIN', 'PLATFORM_ADMIN'),
+    (0, common_1.UseGuards)(admin_session_guard_1.AdminSessionGuard, roles_guard_1.RolesGuard, permissions_guard_1.PermissionsGuard),
+    (0, roles_decorator_1.Roles)('PLATFORM_ADMIN', 'MASJID_OWNER', 'MASJID_ADMIN', 'MASJID_EDITOR'),
     __metadata("design:paramtypes", [prisma_service_1.PrismaService, schedule_builder_service_1.ScheduleBuilderService, override_service_1.OverrideService, iqama_rules_service_1.IqamaRulesService, calendar_override_service_1.CalendarOverrideService, qiyam_config_service_1.QiyamConfigService, adhan_config_service_1.AdhanConfigService])
 ], PartnerAdminController);
 //# sourceMappingURL=partner-admin.controller.js.map

@@ -23,6 +23,7 @@ declare class CreateCredentialDto {
 declare class UpdateAdminDto {
     password?: string;
     isActive?: boolean;
+    status?: string;
 }
 declare class UpdateMasjidDto {
     name?: string;
@@ -46,6 +47,11 @@ export declare class PlatformController {
             longitude: number;
             timezone: string;
             themeColor: string | null;
+            status: string;
+            logoKey: string | null;
+            logoUrl: string | null;
+            logoMimeType: string | null;
+            logoUpdatedAt: Date | null;
             isActive: boolean;
             createdAt: Date;
             updatedAt: Date;
@@ -71,9 +77,12 @@ export declare class PlatformController {
         id: number;
         isActive: boolean;
         latitude: number;
+        logoUpdatedAt: Date | null;
+        logoUrl: string | null;
         longitude: number;
         name: string;
         slug: string;
+        status: string;
         themeColor: string | null;
         timezone: string;
         updatedAt: Date;
@@ -87,6 +96,10 @@ export declare class PlatformController {
         longitude: number;
         timezone: string;
         themeColor: string | null;
+        status: string;
+        logoUrl: string | null;
+        logoMimeType: string | null;
+        logoUpdatedAt: Date | null;
         isActive: boolean;
         createdAt: Date;
         updatedAt: Date;

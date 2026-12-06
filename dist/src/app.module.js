@@ -14,6 +14,7 @@ const app_config_1 = require("./config/app.config");
 const schedule_module_1 = require("./schedule/schedule.module");
 const auth_module_1 = require("./auth/auth.module");
 const platform_module_1 = require("./platform/platform.module");
+const onboarding_module_1 = require("./onboarding/onboarding.module");
 const admin_module_1 = require("./admin/admin.module");
 const health_module_1 = require("./health/health.module");
 const hijri_calendar_module_1 = require("./hijri-calendar/hijri-calendar.module");
@@ -44,6 +45,7 @@ exports.AppModule = AppModule = __decorate([
             throttler_1.ThrottlerModule.forRoot(throttle_config_1.THROTTLER_OPTIONS),
             auth_module_1.AuthModule,
             platform_module_1.PlatformModule,
+            onboarding_module_1.OnboardingModule,
             schedule_module_1.ScheduleModule,
             admin_module_1.AdminModule,
             health_module_1.HealthModule,

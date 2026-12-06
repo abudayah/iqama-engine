@@ -55,7 +55,7 @@ let PlatformService = class PlatformService {
                     data: {
                         username: dto.adminUsername.trim().toLowerCase(),
                         passwordHash: (0, auth_crypto_1.hashPassword)(dto.adminPassword),
-                        role: 'MASJID_ADMIN',
+                        role: 'MASJID_OWNER',
                         masjidId: masjid.id,
                     },
                 });
@@ -125,6 +125,9 @@ let PlatformService = class PlatformService {
                 timezone: true,
                 themeColor: true,
                 isActive: true,
+                status: true,
+                logoUrl: true,
+                logoUpdatedAt: true,
                 createdAt: true,
                 updatedAt: true,
                 _count: { select: { admins: true, apiCredentials: true } },
@@ -139,7 +142,11 @@ let PlatformService = class PlatformService {
             validateTimezone(dto.timezone);
         const updated = await this.prisma.masjid.update({
             where: { id },
-            data: dto,
+            data: {
+                ...dto,
+                ...(dto.status === 'SUSPENDED' ? { isActive: false } : {}),
+                ...(dto.status === 'ACTIVE' ? { isActive: true } : {}),
+            },
         });
         await this.prisma.auditLog.create({
             data: {
@@ -153,7 +160,8 @@ let PlatformService = class PlatformService {
                 afterJson: JSON.stringify(updated),
             },
         });
-        return updated;
+        const { logoKey: _logoKey, ...safeUpdated } = updated;
+        return safeUpdated;
     }
     async createAdmin(masjidId, username, password, actorId) {
         if (password.length < 11) {
@@ -200,9 +208,16 @@ let PlatformService = class PlatformService {
             masjidId,
         };
     }
-    async createCredential(masjidId, name, scopes, actorId) {
-        if (!(await this.prisma.masjid.findUnique({ where: { id: masjidId } }))) {
+    async createCredential(masjidId, name, scopes, actorId, actorRole = 'PLATFORM_ADMIN') {
+        const masjid = await this.prisma.masjid.findUnique({
+            where: { id: masjidId },
+        });
+        if (!masjid) {
             throw new common_1.NotFoundException('Masjid not found');
+        }
+        if (actorRole !== 'PLATFORM_ADMIN' &&
+            (!masjid.isActive || masjid.status !== 'ACTIVE')) {
+            throw new common_1.BadRequestException('API credentials can only be created after masjid approval');
         }
         const allowed = new Set(['schedule:read', 'hijri:read']);
         if (!scopes.length || scopes.some((scope) => !allowed.has(scope))) {
@@ -222,7 +237,7 @@ let PlatformService = class PlatformService {
         await this.prisma.auditLog.create({
             data: {
                 actorId,
-                actorRole: 'PLATFORM_ADMIN',
+                actorRole,
                 masjidId,
                 action: 'API_CREDENTIAL_CREATED',
                 resourceType: 'ApiCredential',
@@ -240,7 +255,10 @@ let PlatformService = class PlatformService {
     }
     async listAdmins(masjidId) {
         return this.prisma.adminAccount.findMany({
-            where: { masjidId, role: 'MASJID_ADMIN' },
+            where: {
+                masjidId,
+                role: { in: ['MASJID_OWNER', 'MASJID_ADMIN', 'MASJID_EDITOR'] },
+            },
             select: {
                 id: true,
                 username: true,
@@ -252,7 +270,11 @@ let PlatformService = class PlatformService {
     }
     async updateAdmin(masjidId, adminId, actorId, input) {
         const existing = await this.prisma.adminAccount.findFirst({
-            where: { id: adminId, masjidId, role: 'MASJID_ADMIN' },
+            where: {
+                id: adminId,
+                masjidId,
+                role: { in: ['MASJID_OWNER', 'MASJID_ADMIN', 'MASJID_EDITOR'] },
+            },
         });
         if (!existing) {
             throw new common_1.NotFoundException('Masjid administrator not found');
@@ -311,7 +333,7 @@ let PlatformService = class PlatformService {
             orderBy: { createdAt: 'desc' },
         });
     }
-    async revokeCredential(id, actorId, masjidId) {
+    async revokeCredential(id, actorId, masjidId, actorRole = 'PLATFORM_ADMIN') {
         const existing = await this.prisma.apiCredential.findFirst({
             where: { id, masjidId },
         });
@@ -324,7 +346,7 @@ let PlatformService = class PlatformService {
         await this.prisma.auditLog.create({
             data: {
                 actorId,
-                actorRole: 'PLATFORM_ADMIN',
+                actorRole,
                 masjidId: existing.masjidId,
                 action: 'API_CREDENTIAL_REVOKED',
                 resourceType: 'ApiCredential',
