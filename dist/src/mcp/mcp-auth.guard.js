@@ -8,12 +8,16 @@ var __decorate = (this && this.__decorate) || function (decorators, target, key,
 var __metadata = (this && this.__metadata) || function (k, v) {
     if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
 };
+var __param = (this && this.__param) || function (paramIndex, decorator) {
+    return function (target, key) { decorator(target, key, paramIndex); }
+};
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.McpAuthGuard = exports.MIN_MCP_TOKEN_LENGTH = void 0;
 exports.getMcpTokenConfigStatus = getMcpTokenConfigStatus;
 const common_1 = require("@nestjs/common");
 const config_1 = require("@nestjs/config");
 const crypto_1 = require("crypto");
+const mcp_oauth_service_1 = require("./mcp-oauth.service");
 exports.MIN_MCP_TOKEN_LENGTH = 32;
 function safeCompare(a, b) {
     const ha = (0, crypto_1.createHash)('sha256').update(a).digest();
@@ -59,36 +63,71 @@ function getMcpTokenConfigStatus(configService) {
 }
 let McpAuthGuard = class McpAuthGuard {
     configService;
-    constructor(configService) {
+    oauthService;
+    constructor(configService, oauthService) {
         this.configService = configService;
+        this.oauthService = oauthService;
     }
-    canActivate(context) {
-        const request = context.switchToHttp().getRequest();
+    rejectWithChallenge(request, response, message) {
+        if (response && typeof response.setHeader === 'function') {
+            const origin = (0, mcp_oauth_service_1.resolvePublicOrigin)(request);
+            response.setHeader('WWW-Authenticate', `Bearer realm="iqama-engine", resource_metadata="${origin}/api/v1/mcp/.well-known/oauth-protected-resource"`);
+        }
+        throw new common_1.UnauthorizedException(message);
+    }
+    async canActivate(context) {
+        const http = context.switchToHttp();
+        const request = http.getRequest();
+        const response = typeof http.getResponse === 'function'
+            ? http.getResponse()
+            : undefined;
         const { status } = getMcpTokenConfigStatus(this.configService);
-        if (status === 'unconfigured') {
-            throw new common_1.UnauthorizedException('MCP superadmin token is not configured on the server');
-        }
-        if (status === 'too_short') {
-            throw new common_1.UnauthorizedException(`MCP superadmin token must be at least ${exports.MIN_MCP_TOKEN_LENGTH} characters`);
-        }
-        if (status === 'matches_admin_password') {
-            throw new common_1.UnauthorizedException('MCP superadmin token must be distinct from ADMIN_PASSWORD');
-        }
-        const configuredToken = this.configService.get('MCP_SUPERADMIN_TOKEN') ??
-            this.configService.get('app.mcpSuperadminToken');
         const incomingToken = extractIncomingToken(request);
         if (!incomingToken) {
-            throw new common_1.UnauthorizedException('MCP authentication token is required');
+            if (!this.oauthService) {
+                if (status === 'unconfigured') {
+                    this.rejectWithChallenge(request, response, 'MCP superadmin token is not configured on the server');
+                }
+                if (status === 'too_short') {
+                    this.rejectWithChallenge(request, response, `MCP superadmin token must be at least ${exports.MIN_MCP_TOKEN_LENGTH} characters`);
+                }
+                if (status === 'matches_admin_password') {
+                    this.rejectWithChallenge(request, response, 'MCP superadmin token must be distinct from ADMIN_PASSWORD');
+                }
+            }
+            this.rejectWithChallenge(request, response, 'MCP authentication token is required');
         }
-        if (!configuredToken || !safeCompare(incomingToken, configuredToken)) {
-            throw new common_1.UnauthorizedException('Invalid MCP authentication token');
+        if (status === 'ready') {
+            const configuredToken = this.configService.get('MCP_SUPERADMIN_TOKEN') ??
+                this.configService.get('app.mcpSuperadminToken');
+            if (configuredToken && safeCompare(incomingToken, configuredToken)) {
+                return true;
+            }
         }
-        return true;
+        if (this.oauthService) {
+            const verified = await this.oauthService.verifyAccessToken(incomingToken);
+            if (verified) {
+                return true;
+            }
+        }
+        else {
+            if (status === 'unconfigured') {
+                this.rejectWithChallenge(request, response, 'MCP superadmin token is not configured on the server');
+            }
+            if (status === 'too_short') {
+                this.rejectWithChallenge(request, response, `MCP superadmin token must be at least ${exports.MIN_MCP_TOKEN_LENGTH} characters`);
+            }
+            if (status === 'matches_admin_password') {
+                this.rejectWithChallenge(request, response, 'MCP superadmin token must be distinct from ADMIN_PASSWORD');
+            }
+        }
+        this.rejectWithChallenge(request, response, 'Invalid MCP authentication token');
     }
 };
 exports.McpAuthGuard = McpAuthGuard;
 exports.McpAuthGuard = McpAuthGuard = __decorate([
     (0, common_1.Injectable)(),
-    __metadata("design:paramtypes", [config_1.ConfigService])
+    __param(1, (0, common_1.Optional)()),
+    __metadata("design:paramtypes", [config_1.ConfigService, mcp_oauth_service_1.McpOAuthService])
 ], McpAuthGuard);
 //# sourceMappingURL=mcp-auth.guard.js.map

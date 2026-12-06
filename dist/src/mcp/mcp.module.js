@@ -18,6 +18,8 @@ const schedule_builder_module_1 = require("../schedule-builder/schedule-builder.
 const schedule_module_1 = require("../schedule/schedule.module");
 const mcp_auth_guard_1 = require("./mcp-auth.guard");
 const mcp_controller_1 = require("./mcp.controller");
+const mcp_oauth_controller_1 = require("./mcp-oauth.controller");
+const mcp_oauth_service_1 = require("./mcp-oauth.service");
 const mcp_tools_service_1 = require("./mcp-tools.service");
 const platform_mcp_controller_1 = require("./platform-mcp.controller");
 let McpModule = class McpModule {
@@ -35,8 +37,13 @@ exports.McpModule = McpModule = __decorate([
             platform_module_1.PlatformModule,
             prisma_module_1.PrismaModule,
         ],
-        controllers: [mcp_controller_1.McpController, platform_mcp_controller_1.PlatformMcpController],
-        providers: [mcp_auth_guard_1.McpAuthGuard, mcp_tools_service_1.McpToolsService],
+        controllers: [
+            mcp_controller_1.McpController,
+            mcp_oauth_controller_1.McpOAuthController,
+            mcp_oauth_controller_1.McpDiscoveryController,
+            platform_mcp_controller_1.PlatformMcpController,
+        ],
+        providers: [mcp_auth_guard_1.McpAuthGuard, mcp_oauth_service_1.McpOAuthService, mcp_tools_service_1.McpToolsService],
     })
 ], McpModule);
 //# sourceMappingURL=mcp.module.js.map
