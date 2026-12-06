@@ -506,7 +506,6 @@ Partner schedule access is GET /api/v1/schedule/partner with x-api-key. Session-
 
 Run npx prisma migrate deploy, npx prisma generate and npx prisma db seed after backing up the database. Configure an explicit CORS_ORIGIN for cross-origin browser clients; wildcard CORS is rejected for cookie sessions.
 
-
 ## Google sign-in, onboarding and masjid branding
 
 Google Identity Services ID tokens are accepted by `POST /api/v1/auth/google` as `{ "idToken": "..." }`. Configure `GOOGLE_CLIENT_ID`; the API verifies the RS256 signature against Google's published keys, audience, issuer, expiry and verified email before resolving the Google `sub` identity. Existing verified-email accounts can be linked; new accounts are disabled unless `ALLOW_GOOGLE_SIGNUP=true`.
@@ -520,3 +519,7 @@ Masjid logos are uploaded as multipart field `file` to `POST /api/v1/partner/adm
 New environment variables are documented in `.env.example`. After updating dependencies and schema, run `npm install`, `npx prisma generate`, `npx prisma migrate deploy`, then the project verification commands in `AGENTS.md`.
 
 Masjid owners can list, create and revoke their own read-only API credentials under `/api/v1/partner/admin/api-credentials` (GET, POST, and POST `/:id/revoke`). A newly created key is returned once; only its prefix and hash are retained afterward.
+
+## Remote MCP server (Superadmin)
+
+A stateless Streamable HTTP MCP endpoint is mounted at `POST /api/v1/mcp` for superadmin schedule, Iqama rule, override, Hijri moon-sighting, Qiyam, and Eid management via Claude Code or Claude Desktop (`mcp-remote`). Authenticate with `MCP_SUPERADMIN_TOKEN` (minimum 32 characters, distinct from `ADMIN_PASSWORD`). Superadmins can also query `GET /api/v1/platform/mcp/setup` for configuration status, available tools/prompts, and copy-paste setup snippets. See [docs/remote-mcp-setup.md](docs/remote-mcp-setup.md).

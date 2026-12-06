@@ -5,27 +5,35 @@ import { AppModule } from './../src/app.module';
 import { PrismaService } from './../src/prisma/prisma.service';
 import { DEFAULT_RULE_SET } from './../src/iqama-rules/iqama-rules.seed';
 
+const mockMasjid1 = {
+  id: 1,
+  slug: 'masjid-al-hidayah',
+  name: 'Masjid al-Hidayah',
+  address: '2626 Kingsway Ave, Port Coquitlam, BC',
+  isActive: true,
+  status: 'ACTIVE',
+  latitude: 49.2652047,
+  longitude: -122.7878735,
+  timezone: 'America/Vancouver',
+};
+
 /**
  * Mock PrismaService — returns empty overrides so no DB connection is needed.
  */
 const mockPrismaService = {
   masjid: {
-    findUnique: vi.fn().mockResolvedValue({
-      id: 1,
-      slug: 'masjid-al-hidayah',
-      name: 'Masjid al-Hidayah',
-      isActive: true,
-      status: 'ACTIVE',
-      latitude: 49.2652047,
-      longitude: -122.7878735,
-      timezone: 'America/Vancouver',
-    }),
+    findUnique: vi.fn().mockResolvedValue(mockMasjid1),
+    findMany: vi.fn().mockResolvedValue([mockMasjid1]),
   },
   override: {
     findMany: vi.fn().mockResolvedValue([]),
   },
   $queryRaw: vi.fn().mockResolvedValue([]),
   specialPrayer: { findMany: vi.fn().mockResolvedValue([]) },
+  calendarOverride: {
+    findMany: vi.fn().mockResolvedValue([]),
+    findUnique: vi.fn().mockResolvedValue(null),
+  },
   adhanConfigVersion: { findMany: vi.fn().mockResolvedValue([]) },
   adhanConfigPeriod: { findMany: vi.fn().mockResolvedValue([]) },
   iqamaRuleVersion: {
@@ -41,6 +49,7 @@ const mockPrismaService = {
     ]),
   },
   qiyamConfig: { findUnique: vi.fn().mockResolvedValue(null) },
+  auditLog: { create: vi.fn().mockResolvedValue({ id: 1 }) },
   $connect: vi.fn(),
   $disconnect: vi.fn(),
 };
@@ -287,5 +296,136 @@ describe('GET /api/v1/schedule (e2e)', () => {
       const hasDifferences = azanDifferences.some((diff) => diff);
       expect(hasDifferences).toBe(true);
     });
+  });
+});
+
+describe('POST /api/v1/mcp (e2e)', () => {
+  const MCP_TOKEN = 'mcp-e2e-superadmin-token-0123456789abcdef';
+  const prevMcpToken = process.env.MCP_SUPERADMIN_TOKEN;
+  const prevAdminPass = process.env.ADMIN_PASSWORD;
+  let app: INestApplication;
+
+  beforeAll(async () => {
+    process.env.MCP_SUPERADMIN_TOKEN = MCP_TOKEN;
+    process.env.ADMIN_PASSWORD = 'different-e2e-admin-password';
+
+    const moduleFixture: TestingModule = await Test.createTestingModule({
+      imports: [AppModule],
+    })
+      .overrideProvider(PrismaService)
+      .useValue(mockPrismaService)
+      .compile();
+
+    app = moduleFixture.createNestApplication();
+    app.useGlobalPipes(
+      new ValidationPipe({
+        transform: true,
+        whitelist: true,
+        forbidNonWhitelisted: false,
+      }),
+    );
+    await app.init();
+  });
+
+  afterAll(async () => {
+    await app.close();
+    if (prevMcpToken === undefined) {
+      delete process.env.MCP_SUPERADMIN_TOKEN;
+    } else {
+      process.env.MCP_SUPERADMIN_TOKEN = prevMcpToken;
+    }
+    if (prevAdminPass === undefined) {
+      delete process.env.ADMIN_PASSWORD;
+    } else {
+      process.env.ADMIN_PASSWORD = prevAdminPass;
+    }
+  });
+
+  const postMcp = (body: Record<string, unknown>) =>
+    request(app.getHttpServer())
+      .post('/api/v1/mcp')
+      .set('Authorization', `Bearer ${MCP_TOKEN}`)
+      .set('Accept', 'application/json, text/event-stream')
+      .send(body);
+
+  it('rejects unauthenticated requests with 401 and returns 405 with Allow: POST on GET/DELETE', async () => {
+    await request(app.getHttpServer())
+      .post('/api/v1/mcp')
+      .set('Accept', 'application/json, text/event-stream')
+      .send({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} })
+      .expect(401);
+
+    const getRes = await request(app.getHttpServer())
+      .get('/api/v1/mcp')
+      .set('Authorization', `Bearer ${MCP_TOKEN}`)
+      .expect(405);
+    expect(getRes.headers['allow']).toBe('POST');
+
+    const delRes = await request(app.getHttpServer())
+      .delete('/api/v1/mcp')
+      .set('Authorization', `Bearer ${MCP_TOKEN}`)
+      .expect(405);
+    expect(delRes.headers['allow']).toBe('POST');
+
+    // StreamableHTTPServerTransport requires Accept: application/json, text/event-stream
+    await request(app.getHttpServer())
+      .post('/api/v1/mcp')
+      .set('Authorization', `Bearer ${MCP_TOKEN}`)
+      .set('Accept', 'application/json')
+      .send({ jsonrpc: '2.0', id: 99, method: 'tools/list', params: {} })
+      .expect(406);
+  });
+
+  it('supports initialize (with instructions), tools/list, tools/call, prompts/list, and prompts/get', async () => {
+    const initRes = await postMcp({
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'initialize',
+      params: {
+        protocolVersion: '2025-03-26',
+        capabilities: {},
+        clientInfo: { name: 'e2e-client', version: '1.0.0' },
+      },
+    }).expect(200);
+    expect(initRes.body.result.instructions).toContain('Masjid al-Hidayah');
+    expect(initRes.body.result.instructions).toContain('Markdown');
+
+    const toolsRes = await postMcp({
+      jsonrpc: '2.0',
+      id: 2,
+      method: 'tools/list',
+      params: {},
+    }).expect(200);
+    expect(toolsRes.body.result.tools).toHaveLength(15);
+
+    const callRes = await postMcp({
+      jsonrpc: '2.0',
+      id: 3,
+      method: 'tools/call',
+      params: {
+        name: 'get_schedule',
+        arguments: { date: '2026-12-06' },
+      },
+    }).expect(200);
+    expect(callRes.body.result.isError).toBeFalsy();
+    const dayPayload = JSON.parse(callRes.body.result.content[0].text);
+    expect(dayPayload.day.date).toBe('2026-12-06');
+    expect(dayPayload.day.prayers.dhuhr.iqama12h).toBe('1:45 PM');
+
+    const promptsRes = await postMcp({
+      jsonrpc: '2.0',
+      id: 4,
+      method: 'prompts/list',
+      params: {},
+    }).expect(200);
+    expect(promptsRes.body.result.prompts).toHaveLength(4);
+
+    const promptGetRes = await postMcp({
+      jsonrpc: '2.0',
+      id: 5,
+      method: 'prompts/get',
+      params: { name: 'this-weeks-schedule' },
+    }).expect(200);
+    expect(promptGetRes.body.result.messages).toHaveLength(1);
   });
 });

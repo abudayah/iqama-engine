@@ -10,7 +10,6 @@ import {
   HttpCode,
   HttpStatus,
   UseGuards,
-  NotFoundException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { ScheduleBuilderService } from '../schedule-builder/schedule-builder.service';
@@ -35,27 +34,7 @@ export class AdminController {
   @Post('overrides')
   @HttpCode(HttpStatus.CREATED)
   async createOverride(@Body() dto: CreateOverrideDto) {
-    // Same prayer may not have two active overrides covering the same day (409).
-    await this.overrideService.assertNoOverlap(
-      dto.prayer,
-      new Date(dto.startDate).toISOString().slice(0, 10),
-      new Date(dto.endDate).toISOString().slice(0, 10),
-    );
-    const override = await this.prisma.override.create({
-      data: {
-        masjidId: 1,
-        prayer: dto.prayer,
-        overrideType: dto.overrideType,
-        value: dto.value,
-        startDate: new Date(dto.startDate),
-        endDate: new Date(dto.endDate),
-      },
-    });
-
-    // Invalidate cache for affected months
-    await this.scheduleBuilder.invalidateCache(dto.startDate, dto.endDate);
-
-    return override;
+    return this.overrideService.createOverride(dto, 1);
   }
 
   /**
@@ -64,12 +43,7 @@ export class AdminController {
    */
   @Get('overrides')
   async listOverrides() {
-    const overrides = await this.prisma.override.findMany({
-      where: { masjidId: 1, deletedAt: null },
-      orderBy: [{ startDate: 'desc' }, { prayer: 'asc' }],
-    });
-
-    return overrides;
+    return this.overrideService.listOverrides(1);
   }
 
   /**
@@ -78,15 +52,7 @@ export class AdminController {
    */
   @Get('overrides/:id')
   async getOverride(@Param('id', ParseIntPipe) id: number) {
-    const override = await this.prisma.override.findFirst({
-      where: { id, masjidId: 1, deletedAt: null },
-    });
-
-    if (!override) {
-      throw new NotFoundException(`Override with ID ${id} not found`);
-    }
-
-    return override;
+    return this.overrideService.getOverride(id, 1);
   }
 
   /**
@@ -98,49 +64,7 @@ export class AdminController {
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: UpdateOverrideDto,
   ) {
-    // Check if override exists for the legacy primary masjid
-    const existing = await this.prisma.override.findFirst({
-      where: { id, masjidId: 1, deletedAt: null },
-    });
-
-    if (!existing) {
-      throw new NotFoundException(`Override with ID ${id} not found`);
-    }
-
-    // The edited override must not overlap another active one for the same prayer.
-    await this.overrideService.assertNoOverlap(
-      dto.prayer ?? existing.prayer,
-      dto.startDate
-        ? new Date(dto.startDate).toISOString().slice(0, 10)
-        : existing.startDate.toISOString().slice(0, 10),
-      dto.endDate
-        ? new Date(dto.endDate).toISOString().slice(0, 10)
-        : existing.endDate.toISOString().slice(0, 10),
-      id,
-    );
-    const updated = await this.prisma.override.update({
-      where: { id },
-      data: {
-        ...(dto.prayer && { prayer: dto.prayer }),
-        ...(dto.overrideType && { overrideType: dto.overrideType }),
-        ...(dto.value && { value: dto.value }),
-        ...(dto.startDate && { startDate: new Date(dto.startDate) }),
-        ...(dto.endDate && { endDate: new Date(dto.endDate) }),
-      },
-    });
-
-    // Invalidate cache for both old and new date ranges
-    const oldStart = existing.startDate.toISOString().split('T')[0];
-    const oldEnd = existing.endDate.toISOString().split('T')[0];
-    await this.scheduleBuilder.invalidateCache(oldStart, oldEnd);
-
-    if (dto.startDate || dto.endDate) {
-      const newStart = dto.startDate || oldStart;
-      const newEnd = dto.endDate || oldEnd;
-      await this.scheduleBuilder.invalidateCache(newStart, newEnd);
-    }
-
-    return updated;
+    return this.overrideService.updateOverride(id, dto, 1);
   }
 
   /**
@@ -150,23 +74,7 @@ export class AdminController {
   @Delete('overrides/:id')
   @HttpCode(HttpStatus.NO_CONTENT)
   async deleteOverride(@Param('id', ParseIntPipe) id: number) {
-    const existing = await this.prisma.override.findFirst({
-      where: { id, masjidId: 1, deletedAt: null },
-    });
-
-    if (!existing) {
-      throw new NotFoundException(`Override with ID ${id} not found`);
-    }
-
-    await this.prisma.override.update({
-      where: { id },
-      data: { deletedAt: new Date() },
-    });
-
-    // Invalidate cache for affected months
-    const startDate = existing.startDate.toISOString().split('T')[0];
-    const endDate = existing.endDate.toISOString().split('T')[0];
-    await this.scheduleBuilder.invalidateCache(startDate, endDate);
+    await this.overrideService.softDeleteOverride(id, 1);
   }
 
   /**

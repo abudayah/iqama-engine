@@ -1,4 +1,4 @@
-import { Injectable, Inject, Logger } from '@nestjs/common';
+import { Injectable, Inject, Logger, forwardRef } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import type { Cache } from 'cache-manager';
@@ -178,6 +178,7 @@ export class ScheduleBuilderService {
 
   constructor(
     private readonly adhanAdapter: AdhanAdapter,
+    @Inject(forwardRef(() => OverrideService))
     private readonly overrideService: OverrideService,
     private readonly prisma: PrismaService,
     private readonly configService: ConfigService,

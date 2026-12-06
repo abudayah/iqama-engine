@@ -59,9 +59,13 @@ export function configureApp(app: NestExpressApplication): void {
       methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
       allowedHeaders: [
         'Content-Type',
+        'Authorization',
+        'Accept',
         'x-api-key',
         'x-csrf-token',
         'x-masjid-id',
+        'mcp-session-id',
+        'mcp-protocol-version',
         'Cache-Control',
       ],
       credentials: true,

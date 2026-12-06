@@ -18,19 +18,20 @@ Versions are the ranges in `package.json`; the exact versions are in `package-lo
 
 See `.env.example`:
 
-| Variable                              | Purpose                                                               |
-| ------------------------------------- | --------------------------------------------------------------------- |
-| `MASJID_LATITUDE`, `MASJID_LONGITUDE` | Coordinates for the Azan calculation (defaults: Port Coquitlam)       |
-| `MASJID_TIMEZONE`                     | IANA timezone, default `America/Vancouver`                            |
-| `DATABASE_URL`                        | SQLite URL, e.g. `file:./prisma/db.sqlite` (required, app fails fast) |
-| `ADMIN_PASSWORD`                      | Shared admin key for `/api/v1/admin/*` and some Hijri endpoints       |
-| `CORS_ORIGIN`                         | Comma-separated allowed origins, `*` for any; empty disables CORS     |
-| `PORT`                                | HTTP port (default 3000)                                              |
-| `TRUST_PROXY`                         | `loopback`, proxy IPs/CIDRs (or hop count, less safe); default off    |
-| `GOOGLE_CLIENT_ID`                     | Google Identity Services audience for `/api/v1/auth/google`           |
-| `ALLOW_GOOGLE_SIGNUP`                  | Enables new Google accounts; default `false`                          |
-| `AUTO_APPROVE_SIGNUPS`                 | Makes self-registered masjids active immediately; default `false`     |
-| `UPLOAD_DIR`                           | Persistent local storage root for sanitized masjid logos              |
+| Variable                              | Purpose                                                                |
+| ------------------------------------- | ---------------------------------------------------------------------- |
+| `MASJID_LATITUDE`, `MASJID_LONGITUDE` | Coordinates for the Azan calculation (defaults: Port Coquitlam)        |
+| `MASJID_TIMEZONE`                     | IANA timezone, default `America/Vancouver`                             |
+| `DATABASE_URL`                        | SQLite URL, e.g. `file:./prisma/db.sqlite` (required, app fails fast)  |
+| `ADMIN_PASSWORD`                      | Shared admin key for `/api/v1/admin/*` and some Hijri endpoints        |
+| `CORS_ORIGIN`                         | Comma-separated allowed origins, `*` for any; empty disables CORS      |
+| `PORT`                                | HTTP port (default 3000)                                               |
+| `TRUST_PROXY`                         | `loopback`, proxy IPs/CIDRs (or hop count, less safe); default off     |
+| `GOOGLE_CLIENT_ID`                    | Google Identity Services audience for `/api/v1/auth/google`            |
+| `ALLOW_GOOGLE_SIGNUP`                 | Enables new Google accounts; default `false`                           |
+| `AUTO_APPROVE_SIGNUPS`                | Makes self-registered masjids active immediately; default `false`      |
+| `UPLOAD_DIR`                          | Persistent local storage root for sanitized masjid logos               |
+| `MCP_SUPERADMIN_TOKEN`                | Superadmin Remote MCP bearer token (>= 32 chars, `!== ADMIN_PASSWORD`) |
 
 ## Folder layout
 
@@ -43,7 +44,8 @@ src/
   config/            app config (env -> config object)
   health/            /api/v1/health
   hijri-calendar/    moon-sighting override, Eid prayers, Qiyam time, Hijri utils
-  override/          OverrideService: query + apply overrides
+  mcp/               Remote MCP Streamable HTTP server (/api/v1/mcp) and platform MCP setup endpoint
+  override/          OverrideService: query, CRUD + cache invalidation, apply overrides
   prisma/            PrismaService (libSQL adapter)
   rules/             iqama-guardrail.ts (fixed guardrails) and time-utils
   iqama-rules/       admin-editable Iqama rules: evaluator, validator, catalog, versions API (/api/v1/admin/iqama-rules)

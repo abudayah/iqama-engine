@@ -14,6 +14,7 @@ import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { THROTTLER_OPTIONS } from './throttle/throttle.config';
 import { IqamaRulesModule } from './iqama-rules/iqama-rules.module';
+import { McpModule } from './mcp/mcp.module';
 import { join } from 'path';
 import { createObserveModule } from '@nestjs/observe';
 
@@ -41,6 +42,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     HijriCalendarModule,
     AdhanConfigModule,
     IqamaRulesModule,
+    McpModule,
     ObserveModule.forRoot({
       appKey: process.env.OBSERVE_APP_KEY ?? 'YOUR_APP_KEY',
       appSecret: process.env.OBSERVE_APP_SECRET ?? 'YOUR_APP_SECRET',
