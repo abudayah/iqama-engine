@@ -153,7 +153,10 @@ describe('resolveAdhanSettings', () => {
       const versions = [
         makeVersion(1, '1970-01-01', {
           ...BASE_SETTINGS,
-          prayers: { fajr: { notBefore: '03:15' }, isha: { notAfter: '23:00' } },
+          prayers: {
+            fajr: { notBefore: '03:15' },
+            isha: { notAfter: '23:00' },
+          },
         }),
       ];
       const result = resolveAdhanSettings('2027-01-01', versions, []);

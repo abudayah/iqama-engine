@@ -1,4 +1,10 @@
-import { IsString, IsDateString, IsOptional } from 'class-validator';
+import {
+  IsString,
+  IsDateString,
+  IsOptional,
+  IsInt,
+  Min,
+} from 'class-validator';
 
 export class PreviewDto {
   /** Full or partial AdhanSettings JSON — includes per-prayer notBefore/notAfter bounds, validated after parsing by AdhanConfigValidator. */
@@ -23,4 +29,10 @@ export class PreviewDto {
   @IsOptional()
   @IsDateString()
   periodEndDate?: string;
+
+  /** For period update preview: existing period ID being replaced */
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  periodId?: number;
 }

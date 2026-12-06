@@ -339,7 +339,6 @@ export function validatePeriodDates(
   return issues;
 }
 
-
 /**
  * Validate bound pairs after base-version and active-period merging. This catches
  * conflicts split across configuration layers (for example, a period floor that
@@ -399,7 +398,9 @@ export function validateYearSweep(
     Number.isNaN(cursor.getTime()) ||
     cursor.toISOString().slice(0, 10) !== startDate
   ) {
-    return [err('yearSweep.startDate', 'startDate must be a valid calendar date')];
+    return [
+      err('yearSweep.startDate', 'startDate must be a valid calendar date'),
+    ];
   }
 
   const order: PrayerKey[] = [

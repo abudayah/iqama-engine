@@ -112,7 +112,9 @@ describe('validateAdhanSettings', () => {
         prayers: { fajr: { notBefore } },
       });
       expect(result.valid).toBe(false);
-      expect(result.issues.some((issue) => issue.field === 'prayers.fajr.notBefore')).toBe(true);
+      expect(
+        result.issues.some((issue) => issue.field === 'prayers.fajr.notBefore'),
+      ).toBe(true);
     },
   );
 
@@ -130,7 +132,9 @@ describe('validateAdhanSettings', () => {
       prayers: { fajr: { notBefore: '05:00', notAfter: '04:59' } },
     });
     expect(result.valid).toBe(false);
-    expect(result.issues.some((issue) => issue.message.includes('notBefore'))).toBe(true);
+    expect(
+      result.issues.some((issue) => issue.message.includes('notBefore')),
+    ).toBe(true);
   });
 
   it('accepts a valid offset within soft limit', () => {
@@ -194,7 +198,6 @@ describe('validatePeriodDates', () => {
   });
 });
 
-
 describe('validateResolvedPrayerBounds', () => {
   it('rejects a bound conflict after base and period settings are merged', () => {
     const empty = { notBefore: null, notAfter: null };
@@ -236,8 +239,10 @@ describe('validateYearSweep', () => {
   it('rejects an order violation after bounds are applied', () => {
     const issues = validateYearSweep('2027-01-01', (date) => ({
       ...ordered(0),
-      fajr: { valueOf: () => date === '2027-01-03' ? 20 : 1 },
+      fajr: { valueOf: () => (date === '2027-01-03' ? 20 : 1) },
     }));
-    expect(issues.some((issue) => issue.field === 'yearSweep.2027-01-03')).toBe(true);
+    expect(issues.some((issue) => issue.field === 'yearSweep.2027-01-03')).toBe(
+      true,
+    );
   });
 });
