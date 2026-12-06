@@ -51,8 +51,19 @@ export const THROTTLER_OPTIONS: ThrottlerModuleOptions = [
     ttl: THROTTLE_WINDOW_MS,
     limit: ADMIN_LIMIT_PER_MIN,
     skipIf: (context) => !isAdminRoute(context),
-    // One bucket per client for every admin route (the default key is per handler).
-    generateKey: (_context, tracker, name) =>
-      createHash('sha256').update(`${name}:${tracker}`).digest('hex'),
+    // One bucket per client for standard admin routes (120/min).
+    // Routes with a stricter per-handler @Throttle({ admin: ... }) override
+    // (e.g. onboarding access-request 5/5m, MCP OAuth approve 15/min) get their
+    // own per-handler bucket so routine admin page loads (like /auth/me or
+    // /onboarding/masjids) do not immediately trip a 3-5 req/window limit.
+    generateKey: (context, tracker, name) => {
+      const hasHandlerOverride =
+        Reflect.getMetadata(`THROTTLER:LIMIT${name}`, context.getHandler()) !==
+        undefined;
+      const scope = hasHandlerOverride
+        ? `${name}:${context.getClass().name}:${context.getHandler().name}:${tracker}`
+        : `${name}:${tracker}`;
+      return createHash('sha256').update(scope).digest('hex');
+    },
   },
 ];

@@ -11,7 +11,7 @@ import { APP_GUARD } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import type { MockInstance } from 'vitest';
-import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { Throttle, ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import request from 'supertest';
 import { configureApp } from './app.setup';
 import { ApiKeyGuard } from './auth/api-key.guard';
@@ -44,6 +44,11 @@ class AdminTestController {
   @Get('b')
   b() {
     return { ok: 'b' };
+  }
+  @Get('strict')
+  @Throttle({ admin: { limit: 3, ttl: 60_000 } })
+  strict() {
+    return { ok: 'strict' };
   }
 }
 
@@ -197,6 +202,28 @@ describe('app setup: helmet, CORS, throttling', () => {
       }
       await request(server)
         .get('/api/v1/admin/b')
+        .set('x-api-key', 'correct-key')
+        .expect(429);
+    });
+
+    it('strict per-handler @Throttle({ admin }) uses its own bucket instead of tripping on routine admin reads', async () => {
+      app = await makeApp();
+      const server = app.getHttpServer();
+      // 5 routine admin calls must not consume the strict 3-request bucket
+      for (let i = 0; i < 5; i++) {
+        await request(server)
+          .get('/api/v1/admin/a')
+          .set('x-api-key', 'correct-key')
+          .expect(200);
+      }
+      for (let i = 0; i < 3; i++) {
+        await request(server)
+          .get('/api/v1/admin/strict')
+          .set('x-api-key', 'correct-key')
+          .expect(200);
+      }
+      await request(server)
+        .get('/api/v1/admin/strict')
         .set('x-api-key', 'correct-key')
         .expect(429);
     });
