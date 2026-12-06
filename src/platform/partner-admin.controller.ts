@@ -122,7 +122,7 @@ export class PartnerAdminController {
   @Get('qiyam-config')
   async getQiyam(@Req() req: AuthenticatedRequest, @Headers('x-masjid-id') id?: string) {
     const masjidId=this.tenant(req,id), masjid=await this.prisma.masjid.findUnique({where:{id:masjidId}});
-    const hijriYear=(await this.calendar.getStatus()).hijriYear;
+    const hijriYear=(await this.calendar.getStatus(masjid!.timezone)).hijriYear;
     return this.qiyam.getForYear(hijriYear,masjidId);
   }
   @Put('qiyam-config')
