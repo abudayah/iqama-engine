@@ -1,12 +1,21 @@
 import {
   BadRequestException,
   Body,
+  ConflictException,
   Controller,
   Post,
   Req,
   UseGuards,
 } from '@nestjs/common';
-import { IsNumber, IsOptional, IsString, Matches, Max, Min, MinLength } from 'class-validator';
+import {
+  IsNumber,
+  IsOptional,
+  IsString,
+  Matches,
+  Max,
+  Min,
+  MinLength,
+} from 'class-validator';
 import { AdminSessionGuard } from '../auth/admin-session.guard';
 import type { AuthenticatedRequest } from '../auth/auth.types';
 import { PrismaService } from '../prisma/prisma.service';
@@ -29,21 +38,26 @@ export class OnboardingController {
   constructor(private readonly prisma: PrismaService) {}
 
   @Post('masjid')
-  @Throttle({ default: { limit: 3, ttl: 300_000 } })
+  @Throttle({ admin: { limit: 3, ttl: 300_000 } })
   async createMasjid(
     @Body() dto: CreateMasjidOnboardingDto,
     @Req() req: AuthenticatedRequest,
   ) {
     const principal = req.principal!;
     if (principal.role !== 'PENDING_USER' || principal.masjidId !== null) {
-      throw new BadRequestException('Only users without a masjid can complete onboarding');
+      throw new BadRequestException(
+        'Only users without a masjid can complete onboarding',
+      );
     }
     try {
       new Intl.DateTimeFormat('en-US', { timeZone: dto.timezone }).format();
     } catch {
       throw new BadRequestException('timezone must be a valid IANA timezone');
     }
-    const status = process.env.AUTO_APPROVE_SIGNUPS === 'true' ? 'ACTIVE' : 'PENDING_APPROVAL';
+    const status =
+      process.env.AUTO_APPROVE_SIGNUPS === 'true'
+        ? 'ACTIVE'
+        : 'PENDING_APPROVAL';
     try {
       return await this.prisma.$transaction(async (tx) => {
         const masjid = await tx.masjid.create({
@@ -67,10 +81,19 @@ export class OnboardingController {
             reason: 'Initial self-service masjid defaults',
           },
         });
-        await tx.adminAccount.update({
-          where: { id: principal.actorId },
+        const claimed = await tx.adminAccount.updateMany({
+          where: {
+            id: principal.actorId,
+            role: 'PENDING_USER',
+            masjidId: null,
+          },
           data: { role: 'MASJID_OWNER', masjidId: masjid.id },
         });
+        if (claimed.count !== 1) {
+          throw new ConflictException(
+            'Account has already completed onboarding',
+          );
+        }
         await tx.auditLog.create({
           data: {
             actorId: principal.actorId,
@@ -86,7 +109,9 @@ export class OnboardingController {
       });
     } catch (error) {
       if ((error as { code?: string })?.code === 'P2002') {
-        throw new BadRequestException('That masjid name or slug is already registered');
+        throw new BadRequestException(
+          'That masjid name or slug is already registered',
+        );
       }
       throw error;
     }

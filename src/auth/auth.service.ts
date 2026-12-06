@@ -1,7 +1,11 @@
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { randomBytes } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
-import { DUMMY_PASSWORD_HASH, sha256, verifyPassword } from './auth.crypto';
+import {
+  DUMMY_PASSWORD_HASH,
+  sha256,
+  verifyPasswordAsync,
+} from './auth.crypto';
 import type { AdminRole, MasjidStatus } from './auth.types';
 import { ROLE_PERMISSIONS } from './permissions';
 
@@ -89,7 +93,7 @@ export class AuthService {
       where: { email: normalized },
       include: { masjid: true },
     });
-    const valid = verifyPassword(
+    const valid = await verifyPasswordAsync(
       password,
       account?.passwordHash ?? DUMMY_PASSWORD_HASH,
     );

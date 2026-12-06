@@ -3,10 +3,12 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import { hashPassword, generateApiKey } from '../auth/auth.crypto';
+import { hashPasswordAsync, generateApiKey } from '../auth/auth.crypto';
 import { DEFAULT_RULE_SET } from '../iqama-rules/iqama-rules.seed';
+import { ScheduleBuilderService } from '../schedule-builder/schedule-builder.service';
 
 function validateTimezone(timezone: string): void {
   try {
@@ -26,7 +28,10 @@ function isUniqueConstraintError(error: unknown): boolean {
 
 @Injectable()
 export class PlatformService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly scheduleBuilder?: ScheduleBuilderService,
+  ) {}
 
   async provision(
     dto: {
@@ -50,6 +55,7 @@ export class PlatformService {
       );
     }
     const key = generateApiKey();
+    const passwordHash = await hashPasswordAsync(dto.adminPassword);
     try {
       return await this.prisma.$transaction(async (tx) => {
         const masjid = await tx.masjid.create({
@@ -66,7 +72,7 @@ export class PlatformService {
         const admin = await tx.adminAccount.create({
           data: {
             email: dto.adminEmail.trim().toLowerCase(),
-            passwordHash: hashPassword(dto.adminPassword),
+            passwordHash,
             role: 'MASJID_OWNER',
             masjidId: masjid.id,
           },
@@ -174,6 +180,7 @@ export class PlatformService {
         ...(dto.status === 'ACTIVE' ? { isActive: true } : {}),
       },
     });
+    await this.scheduleBuilder?.invalidateCache(undefined, undefined, id);
     await this.prisma.auditLog.create({
       data: {
         actorId,
@@ -204,12 +211,13 @@ export class PlatformService {
     if (!(await this.prisma.masjid.findUnique({ where: { id: masjidId } }))) {
       throw new NotFoundException('Masjid not found');
     }
+    const passwordHash = await hashPasswordAsync(password);
     let admin;
     try {
       admin = await this.prisma.adminAccount.create({
         data: {
           email: email.trim().toLowerCase(),
-          passwordHash: hashPassword(password),
+          passwordHash,
           role,
           masjidId,
         },
@@ -361,12 +369,13 @@ export class PlatformService {
     if (input.password && input.password.length < 11) {
       throw new BadRequestException('password must be at least 11 characters');
     }
+    const passwordHash = input.password
+      ? await hashPasswordAsync(input.password)
+      : undefined;
     const updated = await this.prisma.adminAccount.update({
       where: { id: adminId },
       data: {
-        ...(input.password
-          ? { passwordHash: hashPassword(input.password) }
-          : {}),
+        ...(passwordHash ? { passwordHash } : {}),
         ...(input.isActive !== undefined ? { isActive: input.isActive } : {}),
         ...(input.role !== undefined ? { role: input.role } : {}),
       },

@@ -143,9 +143,7 @@ export class ScheduleBuilderService {
     const masjidId = opts?.masjidId ?? 1;
     const prismaWithMasjid = this.prisma as unknown as {
       masjid?: {
-        findUnique?: (args: {
-          where: { id: number };
-        }) => Promise<{
+        findUnique?: (args: { where: { id: number } }) => Promise<{
           timezone: string;
           latitude: number;
           longitude: number;
@@ -600,8 +598,13 @@ export class ScheduleBuilderService {
     // in-flight results because subsequent requests use a different cache key.
     if (masjidId === 0) {
       this.globalEpoch++;
+      this.inFlight.clear();
       return;
     }
     this.tenantEpoch.set(masjidId, (this.tenantEpoch.get(masjidId) ?? 0) + 1);
+    const prefix = `schedule:${masjidId}:`;
+    for (const key of this.inFlight.keys()) {
+      if (key.startsWith(prefix)) this.inFlight.delete(key);
+    }
   }
 }

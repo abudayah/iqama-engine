@@ -17,6 +17,7 @@ import {
   IsIn,
   IsOptional,
   IsString,
+  MaxLength,
   MinLength,
 } from 'class-validator';
 import { AdminSessionGuard } from '../auth/admin-session.guard';
@@ -31,6 +32,7 @@ class CreateStaffDto {
 
   @IsString()
   @MinLength(11)
+  @MaxLength(128)
   password!: string;
 
   @IsOptional()
@@ -42,6 +44,7 @@ class UpdateStaffDto {
   @IsOptional()
   @IsString()
   @MinLength(11)
+  @MaxLength(128)
   password?: string;
 
   @IsOptional()
