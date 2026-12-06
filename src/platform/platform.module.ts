@@ -12,5 +12,6 @@ import { HijriCalendarModule } from '../hijri-calendar/hijri-calendar.module';
 import { AdhanConfigModule } from '../adhan-config/adhan-config.module';
 import { MasjidLogoController } from './masjid-logo.controller';
 import { MasjidLogoService } from '../storage/masjid-logo.service';
-@Module({ imports: [PrismaModule, AuthModule, ScheduleBuilderModule, OverrideModule, IqamaRulesModule, HijriCalendarModule, AdhanConfigModule], controllers: [PlatformController, PartnerAdminController, PartnerReadController, MasjidLogoController], providers: [PlatformService, MasjidLogoService] })
+import { PartnerCredentialsController } from './partner-credentials.controller';
+@Module({ imports: [PrismaModule, AuthModule, ScheduleBuilderModule, OverrideModule, IqamaRulesModule, HijriCalendarModule, AdhanConfigModule], controllers: [PlatformController, PartnerAdminController, PartnerReadController, MasjidLogoController, PartnerCredentialsController], providers: [PlatformService, MasjidLogoService] })
 export class PlatformModule {}
