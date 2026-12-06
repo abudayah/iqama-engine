@@ -75,6 +75,28 @@ describe('OverrideService', () => {
     });
   });
 
+  describe('tenant isolation', () => {
+    it('filters the range query by the trusted masjid ID', async () => {
+      mockPrismaService.$queryRaw.mockResolvedValue([]);
+      await service.getOverridesForRange('2027-01-01', '2027-01-31', 23);
+      const [sql, masjidId, endDate, startDate] = mockPrismaService.$queryRaw.mock.calls[0];
+      expect(sql.join('')).toContain('"masjidId"');
+      expect([masjidId, endDate, startDate]).toEqual([23, '2027-01-31', '2027-01-01']);
+    });
+    it('filters overlap checks by masjid and keeps overlap conflicts tenant-local', async () => {
+      mockPrismaService.$queryRaw.mockResolvedValue([]);
+      await service.assertNoOverlap('fajr', '2027-01-01', '2027-01-31', undefined, 23);
+      const [sql, masjidId] = mockPrismaService.$queryRaw.mock.calls[0];
+      expect(sql.join('')).toContain('"masjidId"');
+      expect(masjidId).toBe(23);
+      mockPrismaService.$queryRaw.mockResolvedValue([{
+        id: 12, prayer: 'fajr', overrideType: 'FIXED', value: '04:20',
+        startDate: new Date('2027-01-02'), endDate: new Date('2027-01-04'),
+      }]);
+      await expect(service.assertNoOverlap('fajr','2027-01-01','2027-01-31',undefined,23)).rejects.toBeInstanceOf(ConflictException);
+    });
+  });
+
   describe('applyOverrides', () => {
     const rawAzanMap: Record<string, Dayjs> = {
       fajr: dayjs.tz('2025-06-15 03:30', 'America/Vancouver'),
