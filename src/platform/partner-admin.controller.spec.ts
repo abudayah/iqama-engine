@@ -42,6 +42,7 @@ function setup() {
   };
   const schedule: any = {
     invalidateCache: vi.fn().mockResolvedValue(undefined),
+    getMonth: vi.fn().mockResolvedValue([{ date: '2027-03-10' }]),
   };
   const overrides: any = {
     assertNoOverlap: vi.fn().mockResolvedValue(undefined),
@@ -56,6 +57,8 @@ function setup() {
     getEidPrayers: vi.fn().mockResolvedValue([]),
     upsertSpecialPrayer: vi.fn().mockResolvedValue(undefined),
     getStatus: vi.fn().mockResolvedValue({ hijriYear: 1448 }),
+    submitOverride: vi.fn().mockResolvedValue(undefined),
+    deleteCalendarOverride: vi.fn().mockResolvedValue(undefined),
   };
   const qiyam: any = {
     getForYear: vi
@@ -65,6 +68,12 @@ function setup() {
   };
   const adhan: any = {
     getConfig: vi.fn().mockResolvedValue({ method: 'NorthAmerica' }),
+    getCatalog: vi.fn().mockReturnValue({ methods: ['NorthAmerica'] }),
+    preview: vi.fn().mockResolvedValue({ previewId: 'p1' }),
+    createVersion: vi.fn().mockResolvedValue({ id: 3 }),
+    createPeriod: vi.fn().mockResolvedValue({ id: 4 }),
+    updatePeriod: vi.fn().mockResolvedValue({ id: 4 }),
+    deletePeriod: vi.fn().mockResolvedValue(undefined),
   };
   return {
     controller: new PartnerAdminController(
@@ -253,5 +262,68 @@ describe('PartnerAdminController tenant isolation', () => {
         '999',
       ),
     ).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it('serves admin schedule and unified Hijri governance routes', async () => {
+    const { controller, schedule, calendar, prisma } = setup();
+    const platformReq: any = {
+      principal: {
+        actorId: 1,
+        email: 'super@example.com',
+        role: 'PLATFORM_ADMIN',
+        masjidId: null,
+      },
+    };
+    await expect(
+      controller.getAdminSchedule('2027-03-10', req),
+    ).resolves.toEqual({ date: '2027-03-10' });
+    await expect(
+      controller.getAdminSchedule('2027-03-11', req),
+    ).rejects.toBeInstanceOf(NotFoundException);
+
+    await controller.getHijriStatus(req);
+    expect(calendar.getStatus).toHaveBeenCalledWith('America/Vancouver');
+
+    await controller.submitHijriOverride(
+      { hijriYear: 1448, hijriMonth: 9, length: 29 } as any,
+      platformReq,
+      '4',
+    );
+    expect(calendar.submitOverride).toHaveBeenCalledWith(
+      { hijriYear: 1448, hijriMonth: 9, length: 29 },
+      4,
+    );
+    expect(schedule.invalidateCache).toHaveBeenCalledWith(
+      undefined,
+      undefined,
+      0,
+    );
+
+    await controller.deleteHijriOverride(platformReq, '4');
+    expect(calendar.deleteCalendarOverride).toHaveBeenCalled();
+    expect(prisma.auditLog.create).toHaveBeenCalled();
+  });
+
+  it('routes session-authenticated Adhan governance endpoints to AdhanConfigService', async () => {
+    const { controller, adhan } = setup();
+    const platformReq: any = {
+      principal: {
+        actorId: 1,
+        email: 'super@example.com',
+        role: 'PLATFORM_ADMIN',
+        masjidId: null,
+      },
+    };
+    expect(controller.getAdhanCatalog()).toEqual({ methods: ['NorthAmerica'] });
+    await controller.previewAdhan({ type: 'version' } as any);
+    await controller.createAdhanVersion({} as any, platformReq);
+    await controller.createAdhanPeriod({} as any, platformReq);
+    await controller.updateAdhanPeriod(4, {} as any);
+    await controller.deleteAdhanPeriod(4, 'p1');
+    expect(adhan.preview).toHaveBeenCalled();
+    expect(adhan.createVersion).toHaveBeenCalledWith({}, 'super@example.com');
+    expect(adhan.createPeriod).toHaveBeenCalledWith({}, 'super@example.com');
+    expect(adhan.updatePeriod).toHaveBeenCalledWith(4, {});
+    expect(adhan.deletePeriod).toHaveBeenCalledWith(4, 'p1');
   });
 });
