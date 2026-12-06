@@ -4,6 +4,7 @@ import { BadRequestException } from '@nestjs/common';
 import { ScheduleController } from './schedule.controller';
 import { PartnerApiKeyGuard } from '../auth/partner-api-key.guard';
 import { ScheduleService } from './schedule.service';
+import { PrismaService } from '../prisma/prisma.service';
 import { DailySchedule } from './daily-schedule.interface';
 
 describe('ScheduleController', () => {
@@ -36,7 +37,10 @@ describe('ScheduleController', () => {
 
     const module: TestingModule = await Test.createTestingModule({
       controllers: [ScheduleController],
-      providers: [{ provide: ScheduleService, useValue: mockScheduleService }],
+      providers: [
+        { provide: ScheduleService, useValue: mockScheduleService },
+        { provide: PrismaService, useValue: { masjid: { findUnique: vi.fn().mockResolvedValue({ isActive: true, status: 'ACTIVE' }) } } },
+      ],
     })
       .overrideGuard(PartnerApiKeyGuard)
       .useValue({ canActivate: () => true })
