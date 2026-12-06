@@ -305,6 +305,9 @@ let PartnerAdminController = class PartnerAdminController {
         await this.requireMasjid(masjidId);
         return this.iqama.getConfig(masjidId);
     }
+    getIqamaCatalog() {
+        return this.iqama.getCatalog();
+    }
     async previewIqama(dto, req, id) {
         const masjidId = this.tenant(req, id);
         await this.requireMasjid(masjidId);
@@ -454,6 +457,12 @@ __decorate([
     __metadata("design:paramtypes", [Object, String]),
     __metadata("design:returntype", Promise)
 ], PartnerAdminController.prototype, "getIqama", null);
+__decorate([
+    (0, common_1.Get)('iqama-rules/catalog'),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", []),
+    __metadata("design:returntype", void 0)
+], PartnerAdminController.prototype, "getIqamaCatalog", null);
 __decorate([
     (0, common_1.Post)('iqama-rules/preview'),
     __param(0, (0, common_1.Body)()),
