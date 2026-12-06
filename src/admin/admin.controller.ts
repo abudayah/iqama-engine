@@ -43,6 +43,7 @@ export class AdminController {
     );
     const override = await this.prisma.override.create({
       data: {
+        masjidId: 1,
         prayer: dto.prayer,
         overrideType: dto.overrideType,
         value: dto.value,

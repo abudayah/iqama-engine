@@ -1,6 +1,7 @@
 import { Body, Controller, Get, HttpCode, HttpStatus, Post, Req, Res, UseGuards, UnauthorizedException } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { IsString, MinLength } from 'class-validator';
+import { Throttle } from '@nestjs/throttler';
 import { AuthService } from './auth.service';
 import { AdminSessionGuard } from './admin-session.guard';
 import type { AuthenticatedRequest } from './auth.types';
@@ -17,6 +18,7 @@ function parseCookie(req: Request, name: string): string | undefined {
 export class AuthController {
   constructor(private readonly auth: AuthService) {}
   @Post('login')
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @HttpCode(HttpStatus.OK)
   async login(@Body() dto: LoginDto, @Res({ passthrough: true }) res: Response) {
     const result = await this.auth.login(dto.username, dto.password);
