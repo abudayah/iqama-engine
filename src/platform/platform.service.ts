@@ -67,7 +67,7 @@ export class PlatformService {
           data: {
             username: dto.adminUsername.trim().toLowerCase(),
             passwordHash: hashPassword(dto.adminPassword),
-            role: 'MASJID_ADMIN',
+            role: 'MASJID_OWNER',
             masjidId: masjid.id,
           },
         });
