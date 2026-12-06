@@ -172,8 +172,6 @@ __decorate([
 exports.AdminController = AdminController = __decorate([
     (0, common_1.Controller)('api/v1/admin'),
     (0, common_1.UseGuards)(api_key_guard_1.ApiKeyGuard),
-    __metadata("design:paramtypes", [prisma_service_1.PrismaService,
-        schedule_builder_service_1.ScheduleBuilderService,
-        override_service_1.OverrideService])
+    __metadata("design:paramtypes", [prisma_service_1.PrismaService, schedule_builder_service_1.ScheduleBuilderService, override_service_1.OverrideService])
 ], AdminController);
 //# sourceMappingURL=admin.controller.js.map

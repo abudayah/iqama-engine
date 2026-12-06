@@ -6,7 +6,7 @@ var __decorate = (this && this.__decorate) || function (decorators, target, key,
     return c > 3 && r && Object.defineProperty(target, key, r), r;
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.AppModule = void 0;
+exports.AppModule = exports.ObserveInstrument = exports.ObserveModule = void 0;
 const common_1 = require("@nestjs/common");
 const config_1 = require("@nestjs/config");
 const cache_manager_1 = require("@nestjs/cache-manager");
@@ -21,6 +21,8 @@ const throttler_1 = require("@nestjs/throttler");
 const throttle_config_1 = require("./throttle/throttle.config");
 const iqama_rules_module_1 = require("./iqama-rules/iqama-rules.module");
 const path_1 = require("path");
+const observe_1 = require("@nestjs/observe");
+({ ObserveModule: exports.ObserveModule, ObserveInstrument: exports.ObserveInstrument } = (0, observe_1.createObserveModule)());
 let AppModule = class AppModule {
 };
 exports.AppModule = AppModule;
@@ -44,6 +46,11 @@ exports.AppModule = AppModule = __decorate([
             hijri_calendar_module_1.HijriCalendarModule,
             adhan_config_module_1.AdhanConfigModule,
             iqama_rules_module_1.IqamaRulesModule,
+            exports.ObserveModule.forRoot({
+                appKey: process.env.OBSERVE_APP_KEY ?? 'YOUR_APP_KEY',
+                appSecret: process.env.OBSERVE_APP_SECRET ?? 'YOUR_APP_SECRET',
+                serviceId: 'iqama-engine',
+            }),
         ],
         controllers: [],
         providers: [{ provide: core_1.APP_GUARD, useClass: throttler_1.ThrottlerGuard }],

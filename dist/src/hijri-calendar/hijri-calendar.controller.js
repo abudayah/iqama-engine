@@ -116,8 +116,6 @@ exports.HijriCalendarController = HijriCalendarController = __decorate([
         whitelist: true,
         exceptionFactory: (errors) => new common_1.UnprocessableEntityException(errors),
     })),
-    __metadata("design:paramtypes", [calendar_override_service_1.CalendarOverrideService,
-        qiyam_config_service_1.QiyamConfigService,
-        schedule_builder_service_1.ScheduleBuilderService])
+    __metadata("design:paramtypes", [calendar_override_service_1.CalendarOverrideService, qiyam_config_service_1.QiyamConfigService, schedule_builder_service_1.ScheduleBuilderService])
 ], HijriCalendarController);
 //# sourceMappingURL=hijri-calendar.controller.js.map

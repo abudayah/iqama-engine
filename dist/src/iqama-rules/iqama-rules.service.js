@@ -353,8 +353,6 @@ let IqamaRulesService = class IqamaRulesService {
 exports.IqamaRulesService = IqamaRulesService;
 exports.IqamaRulesService = IqamaRulesService = __decorate([
     (0, common_1.Injectable)(),
-    __metadata("design:paramtypes", [prisma_service_1.PrismaService,
-        schedule_builder_service_1.ScheduleBuilderService,
-        config_1.ConfigService])
+    __metadata("design:paramtypes", [prisma_service_1.PrismaService, schedule_builder_service_1.ScheduleBuilderService, config_1.ConfigService])
 ], IqamaRulesService);
 //# sourceMappingURL=iqama-rules.service.js.map

@@ -5,7 +5,7 @@ export declare class IqamaRulesController {
     private readonly service;
     constructor(service: IqamaRulesService);
     getConfig(): Promise<{
-        mode: "db";
+        mode: 'db';
         currentRevision: number;
         today: string;
         timezone: string;
@@ -51,48 +51,48 @@ export declare class IqamaRulesController {
             sunriseLimitAllowed: boolean;
         }[];
         readonly baseTypes: readonly [{
-            readonly type: "OFFSET";
-            readonly label: "Minutes after Azan";
+            readonly type: 'OFFSET';
+            readonly label: 'Minutes after Azan';
             readonly fields: readonly [{
                 name: string;
                 label: string;
-                kind: "int";
+                kind: 'int';
                 required: boolean;
                 min: number;
                 max: number;
                 integer: boolean;
             }];
         }, {
-            readonly type: "FIXED_TIME";
-            readonly label: "Fixed clock time";
+            readonly type: 'FIXED_TIME';
+            readonly label: 'Fixed clock time';
             readonly fields: readonly [{
                 name: string;
                 label: string;
-                kind: "time";
+                kind: 'time';
                 required: boolean;
                 format: string;
             }];
         }, {
-            readonly type: "SCALED_GAP";
-            readonly label: "Gap that scales with Azan time";
-            readonly note: "Azan times must be strictly increasing; the gap is held flat before the first and after the last point.";
+            readonly type: 'SCALED_GAP';
+            readonly label: 'Gap that scales with Azan time';
+            readonly note: 'Azan times must be strictly increasing; the gap is held flat before the first and after the last point.';
             readonly fields: readonly [{
-                readonly name: "points";
-                readonly label: "Points";
-                readonly kind: "list";
+                readonly name: 'points';
+                readonly label: 'Points';
+                readonly kind: 'list';
                 readonly required: true;
                 readonly minItems: 2;
                 readonly maxItems: 10;
                 readonly item: readonly [{
                     name: string;
                     label: string;
-                    kind: "time";
+                    kind: 'time';
                     required: boolean;
                     format: string;
                 }, {
                     name: string;
                     label: string;
-                    kind: "int";
+                    kind: 'int';
                     required: boolean;
                     min: number;
                     max: number;
@@ -100,29 +100,29 @@ export declare class IqamaRulesController {
                 }];
             }];
         }, {
-            readonly type: "SEASONAL";
-            readonly label: "Seasonal fixed times";
-            readonly note: "Repeats every year; the last segment wraps over New Year. Start dates must be unique.";
+            readonly type: 'SEASONAL';
+            readonly label: 'Seasonal fixed times';
+            readonly note: 'Repeats every year; the last segment wraps over New Year. Start dates must be unique.';
             readonly fields: readonly [{
-                readonly name: "segments";
-                readonly label: "Segments";
-                readonly kind: "list";
+                readonly name: 'segments';
+                readonly label: 'Segments';
+                readonly kind: 'list';
                 readonly required: true;
                 readonly minItems: 1;
                 readonly maxItems: 24;
                 readonly item: readonly [{
-                    readonly name: "start";
-                    readonly label: "Starts on";
-                    readonly kind: "object";
+                    readonly name: 'start';
+                    readonly label: 'Starts on';
+                    readonly kind: 'object';
                     readonly required: true;
-                    readonly discriminator: "kind";
+                    readonly discriminator: 'kind';
                     readonly variants: readonly [{
-                        readonly value: "DATE";
-                        readonly label: "A calendar date";
+                        readonly value: 'DATE';
+                        readonly label: 'A calendar date';
                         readonly fields: readonly [{
                             name: string;
                             label: string;
-                            kind: "int";
+                            kind: 'int';
                             required: boolean;
                             min: number;
                             max: number;
@@ -130,19 +130,19 @@ export declare class IqamaRulesController {
                         }, {
                             name: string;
                             label: string;
-                            kind: "int";
+                            kind: 'int';
                             required: boolean;
                             min: number;
                             max: number;
                             integer: boolean;
                         }];
                     }, {
-                        readonly value: "FIRST_FRIDAY";
-                        readonly label: "The first Friday of a month";
+                        readonly value: 'FIRST_FRIDAY';
+                        readonly label: 'The first Friday of a month';
                         readonly fields: readonly [{
                             name: string;
                             label: string;
-                            kind: "int";
+                            kind: 'int';
                             required: boolean;
                             min: number;
                             max: number;
@@ -152,95 +152,95 @@ export declare class IqamaRulesController {
                 }, {
                     name: string;
                     label: string;
-                    kind: "time";
+                    kind: 'time';
                     required: boolean;
                     format: string;
                 }];
             }];
         }];
         readonly modifiers: readonly [{
-            readonly name: "limits";
-            readonly label: "Limits";
-            readonly kind: "object";
+            readonly name: 'limits';
+            readonly label: 'Limits';
+            readonly kind: 'object';
             readonly required: false;
             readonly fields: readonly [{
-                readonly required: false;
                 readonly name: string;
                 readonly label: string;
-                readonly kind: "int";
+                readonly kind: 'int';
                 readonly min: number;
                 readonly max: number;
                 readonly integer: boolean;
+                readonly required: false;
             }, {
-                readonly required: false;
-                readonly prayers: readonly ["fajr"];
                 readonly name: string;
                 readonly label: string;
-                readonly kind: "int";
+                readonly kind: 'int';
                 readonly min: number;
                 readonly max: number;
                 readonly integer: boolean;
+                readonly required: false;
+                readonly prayers: readonly ['fajr'];
             }];
         }, {
-            readonly name: "rounding";
-            readonly label: "Rounding";
-            readonly kind: "object";
+            readonly name: 'rounding';
+            readonly label: 'Rounding';
+            readonly kind: 'object';
             readonly required: false;
             readonly fields: readonly [{
-                readonly name: "mode";
-                readonly label: "Direction";
-                readonly kind: "enum";
+                readonly name: 'mode';
+                readonly label: 'Direction';
+                readonly kind: 'enum';
                 readonly required: true;
                 readonly options: readonly [{
-                    readonly value: "CEIL";
-                    readonly label: "Round up";
+                    readonly value: 'CEIL';
+                    readonly label: 'Round up';
                 }, {
-                    readonly value: "FLOOR";
-                    readonly label: "Round down";
+                    readonly value: 'FLOOR';
+                    readonly label: 'Round down';
                 }, {
-                    readonly value: "NEAREST";
-                    readonly label: "Round to nearest";
+                    readonly value: 'NEAREST';
+                    readonly label: 'Round to nearest';
                 }];
             }, {
-                readonly name: "step";
-                readonly label: "To a multiple of (minutes)";
-                readonly kind: "enum";
+                readonly name: 'step';
+                readonly label: 'To a multiple of (minutes)';
+                readonly kind: 'enum';
                 readonly required: true;
                 readonly options: {
-                    value: 10 | 60 | 5 | 15 | 30;
+                    value: 5 | 10 | 15 | 30 | 60;
                     label: string;
                 }[];
                 readonly default: 5;
             }];
         }, {
-            readonly name: "weekdayAdjust";
-            readonly label: "Weekday adjustment";
-            readonly kind: "object";
+            readonly name: 'weekdayAdjust';
+            readonly label: 'Weekday adjustment';
+            readonly kind: 'object';
             readonly required: false;
-            readonly note: "Minutes added on that weekday, e.g. FRI -5. Leave a weekday empty for no change.";
+            readonly note: 'Minutes added on that weekday, e.g. FRI -5. Leave a weekday empty for no change.';
             readonly fields: {
-                required: boolean;
                 name: string;
                 label: string;
-                kind: "int";
+                kind: 'int';
                 min: number;
                 max: number;
                 integer: boolean;
+                required: boolean;
             }[];
         }, {
-            readonly name: "weeklyLock";
-            readonly label: "Hold for the Friday to Thursday week";
-            readonly kind: "bool";
+            readonly name: 'weeklyLock';
+            readonly label: 'Hold for the Friday to Thursday week';
+            readonly kind: 'bool';
             readonly required: false;
             readonly default: false;
             readonly prayers: readonly import("./iqama-rules.types").PrayerName[];
         }];
-        readonly pipeline: readonly ["base", "limits", "rounding", "weekdayAdjust", "weeklyLock", "override", "guardrails"];
+        readonly pipeline: readonly ['base', 'limits', 'rounding', 'weekdayAdjust', 'weeklyLock', 'override', 'guardrails'];
         readonly guardrails: {
             readonly minGapAfterAzanMinutes: 3;
             readonly fajrEndsBeforeSunriseMinutes: 60;
             readonly iqamaStepMinutes: 5;
-            readonly fajrSunriseConflictPolicy: "gap-wins-with-acknowledgement";
+            readonly fajrSunriseConflictPolicy: 'gap-wins-with-acknowledgement';
         };
     };
     preview(dto: PreviewIqamaRulesDto): Promise<{
@@ -251,7 +251,7 @@ export declare class IqamaRulesController {
         warnings: import("./iqama-rules.types").ValidationIssue[];
         conflicts: {
             date: string;
-            prayer: "fajr";
+            prayer: 'fajr';
             azan: string;
             sunrise: string;
             iqama: string;
@@ -264,18 +264,6 @@ export declare class IqamaRulesController {
             prayers: Record<string, unknown>;
         }[];
         summary: {
-            byPrayer: {
-                [k: string]: {
-                    changedDays: number;
-                    movedNow: number;
-                    movedProposed: number;
-                    newlyMoved: number;
-                    newlyMovedDates: string[];
-                    noLongerMoved: number;
-                    daysChanged: number;
-                    daysClamped: number;
-                };
-            };
             changedDays: number;
             movedNow: number;
             movedProposed: number;
@@ -291,14 +279,26 @@ export declare class IqamaRulesController {
             conflictDays: number;
             firstChangedDates: string[];
             firstClampedDates: string[];
+            byPrayer: {
+                [k: string]: {
+                    changedDays: number;
+                    movedNow: number;
+                    movedProposed: number;
+                    newlyMoved: number;
+                    newlyMovedDates: string[];
+                    noLongerMoved: number;
+                    daysChanged: number;
+                    daysClamped: number;
+                };
+            };
         };
     }>;
     createVersion(dto: CreateIqamaRulesVersionDto): Promise<{
         id: number;
         effectiveFrom: string;
         settings: string;
+        reason: string | null;
         createdBy: string;
         createdAt: Date;
-        reason: string | null;
     }>;
 }

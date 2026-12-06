@@ -409,9 +409,6 @@ let AdhanConfigService = class AdhanConfigService {
 exports.AdhanConfigService = AdhanConfigService;
 exports.AdhanConfigService = AdhanConfigService = __decorate([
     (0, common_1.Injectable)(),
-    __metadata("design:paramtypes", [prisma_service_1.PrismaService,
-        schedule_builder_service_1.ScheduleBuilderService,
-        config_1.ConfigService,
-        adhan_adapter_1.AdhanAdapter])
+    __metadata("design:paramtypes", [prisma_service_1.PrismaService, schedule_builder_service_1.ScheduleBuilderService, config_1.ConfigService, adhan_adapter_1.AdhanAdapter])
 ], AdhanConfigService);
 //# sourceMappingURL=adhan-config.service.js.map

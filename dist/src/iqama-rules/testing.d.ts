@@ -34,36 +34,36 @@ export declare function makeStack(opts: {
     builder: ScheduleBuilderService;
     service: IqamaRulesService;
     prisma: {
-        $queryRaw: jest.Mock<any, any, any>;
+        $queryRaw: import("vitest", { with: { "resolution-mode": "import" } }).Mock<import("../../node_modules/vitest/dist/chunks/config.d.BpJq6tRA.js", { with: { "resolution-mode": "import" } }).w>;
         specialPrayer: {
-            findMany: jest.Mock<any, any, any>;
+            findMany: import("vitest", { with: { "resolution-mode": "import" } }).Mock<import("../../node_modules/vitest/dist/chunks/config.d.BpJq6tRA.js", { with: { "resolution-mode": "import" } }).w>;
         };
         adhanConfigVersion: {
-            findMany: jest.Mock<any, any, any>;
+            findMany: import("vitest", { with: { "resolution-mode": "import" } }).Mock<import("../../node_modules/vitest/dist/chunks/config.d.BpJq6tRA.js", { with: { "resolution-mode": "import" } }).w>;
         };
         adhanConfigPeriod: {
-            findMany: jest.Mock<any, any, any>;
+            findMany: import("vitest", { with: { "resolution-mode": "import" } }).Mock<import("../../node_modules/vitest/dist/chunks/config.d.BpJq6tRA.js", { with: { "resolution-mode": "import" } }).w>;
         };
         iqamaRuleVersion: {
-            findMany: jest.Mock<Promise<IqamaRuleVersionRecord[]>, [], any>;
-            findFirst: jest.Mock<Promise<{
+            findMany: import("vitest", { with: { "resolution-mode": "import" } }).Mock<() => Promise<IqamaRuleVersionRecord[]>>;
+            findFirst: import("vitest", { with: { "resolution-mode": "import" } }).Mock<() => Promise<{
                 id: number;
-            } | null>, [], any>;
-            create: jest.Mock<Promise<{
-                effectiveFrom: string;
-                settings: string;
-                createdBy: string;
-                reason?: string | null;
-                id: number;
-                createdAt: Date;
-            }>, [{
+            } | null>>;
+            create: import("vitest", { with: { "resolution-mode": "import" } }).Mock<({ data, }: {
                 data: {
                     effectiveFrom: string;
                     settings: string;
                     createdBy: string;
                     reason?: string | null;
                 };
-            }], any>;
+            }) => Promise<{
+                effectiveFrom: string;
+                settings: string;
+                createdBy: string;
+                reason?: string | null;
+                id: number;
+                createdAt: Date;
+            }>>;
         };
     };
     rows: IqamaRuleVersionRecord[];

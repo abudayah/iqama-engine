@@ -98,24 +98,24 @@ async function makeStack(opts) {
         'app.masjidTimezone': opts.tz ?? exports.TEST_TZ,
     };
     const iqamaRuleVersion = {
-        findMany: jest.fn(() => Promise.resolve([...rows].sort((a, b) => a.effectiveFrom.localeCompare(b.effectiveFrom) || a.id - b.id))),
-        findFirst: jest.fn(() => {
+        findMany: vi.fn(() => Promise.resolve([...rows].sort((a, b) => a.effectiveFrom.localeCompare(b.effectiveFrom) || a.id - b.id))),
+        findFirst: vi.fn(() => {
             const latest = [...rows].sort((a, b) => b.id - a.id)[0];
             return Promise.resolve(latest ? { id: latest.id } : null);
         }),
-        create: jest.fn(({ data, }) => {
+        create: vi.fn(({ data, }) => {
             const row = { id: rows.length + 1, createdAt: new Date(), ...data };
             rows.push(row);
             return Promise.resolve(row);
         }),
     };
     const prisma = {
-        $queryRaw: jest.fn().mockResolvedValue(opts.overrides ?? []),
-        specialPrayer: { findMany: jest.fn().mockResolvedValue([]) },
+        $queryRaw: vi.fn().mockResolvedValue(opts.overrides ?? []),
+        specialPrayer: { findMany: vi.fn().mockResolvedValue([]) },
         adhanConfigVersion: {
-            findMany: jest.fn().mockResolvedValue(adhan.versions),
+            findMany: vi.fn().mockResolvedValue(adhan.versions),
         },
-        adhanConfigPeriod: { findMany: jest.fn().mockResolvedValue(adhan.periods) },
+        adhanConfigPeriod: { findMany: vi.fn().mockResolvedValue(adhan.periods) },
         iqamaRuleVersion,
     };
     const module = await testing_1.Test.createTestingModule({
@@ -128,7 +128,7 @@ async function makeStack(opts) {
             { provide: config_1.ConfigService, useValue: { get: (k) => cfg[k] } },
             {
                 provide: qiyam_config_service_1.QiyamConfigService,
-                useValue: { getForYear: jest.fn().mockResolvedValue(null) },
+                useValue: { getForYear: vi.fn().mockResolvedValue(null) },
             },
             { provide: cache_manager_1.CACHE_MANAGER, useValue: {} },
         ],
@@ -141,20 +141,9 @@ async function makeStack(opts) {
     };
 }
 function freezeDate(iso) {
-    jest.useFakeTimers({
+    vi.useFakeTimers({
         now: new Date(iso),
-        doNotFake: [
-            'nextTick',
-            'setImmediate',
-            'clearImmediate',
-            'setInterval',
-            'clearInterval',
-            'setTimeout',
-            'clearTimeout',
-            'queueMicrotask',
-            'performance',
-            'hrtime',
-        ],
+        toFake: ['Date'],
     });
 }
 //# sourceMappingURL=testing.js.map

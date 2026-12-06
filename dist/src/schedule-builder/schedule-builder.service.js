@@ -333,10 +333,6 @@ exports.ScheduleBuilderService = ScheduleBuilderService;
 exports.ScheduleBuilderService = ScheduleBuilderService = ScheduleBuilderService_1 = __decorate([
     (0, common_1.Injectable)(),
     __param(5, (0, common_1.Inject)(cache_manager_1.CACHE_MANAGER)),
-    __metadata("design:paramtypes", [adhan_adapter_1.AdhanAdapter,
-        override_service_1.OverrideService,
-        prisma_service_1.PrismaService,
-        config_1.ConfigService,
-        qiyam_config_service_1.QiyamConfigService, Object])
+    __metadata("design:paramtypes", [adhan_adapter_1.AdhanAdapter, override_service_1.OverrideService, prisma_service_1.PrismaService, config_1.ConfigService, qiyam_config_service_1.QiyamConfigService, Object])
 ], ScheduleBuilderService);
 //# sourceMappingURL=schedule-builder.service.js.map

@@ -19,13 +19,13 @@ export declare class AdhanConfigController {
         longitude: number;
     }>;
     getCatalog(): {
-        recommendedHighLatitudeRule: import("./adhan-catalog").HighLatitudeRuleName;
         methods: import("./adhan-catalog").MethodCatalogEntry[];
         madhabValues: import("./adhan-catalog").MadhabName[];
         highLatitudeRuleValues: import("./adhan-catalog").HighLatitudeRuleName[];
         roundingValues: import("./adhan-catalog").RoundingName[];
         shafaqValues: import("./adhan-catalog").ShafaqName[];
         polarCircleResolutionValues: import("./adhan-catalog").PolarCircleResolutionName[];
+        recommendedHighLatitudeRule: import("./adhan-catalog").HighLatitudeRuleName;
     };
     preview(dto: PreviewDto): Promise<{
         previewId: string;
@@ -41,23 +41,23 @@ export declare class AdhanConfigController {
     }>;
     createPeriod(dto: CreatePeriodDto): Promise<{
         id: number;
-        settings: string;
-        createdBy: string;
-        createdAt: Date;
         label: string;
         startDate: string;
         endDate: string;
+        settings: string;
+        createdBy: string;
+        createdAt: Date;
         updatedAt: Date;
         deletedAt: Date | null;
     }>;
     updatePeriod(id: number, dto: UpdatePeriodDto): Promise<{
         id: number;
-        settings: string;
-        createdBy: string;
-        createdAt: Date;
         label: string;
         startDate: string;
         endDate: string;
+        settings: string;
+        createdBy: string;
+        createdAt: Date;
         updatedAt: Date;
         deletedAt: Date | null;
     }>;
