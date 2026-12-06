@@ -9,6 +9,11 @@ import { ScheduleBuilderModule } from '../schedule-builder/schedule-builder.modu
 import { ScheduleModule } from '../schedule/schedule.module';
 import { McpAuthGuard } from './mcp-auth.guard';
 import { McpController } from './mcp.controller';
+import {
+  McpDiscoveryController,
+  McpOAuthController,
+} from './mcp-oauth.controller';
+import { McpOAuthService } from './mcp-oauth.service';
 import { McpToolsService } from './mcp-tools.service';
 import { PlatformMcpController } from './platform-mcp.controller';
 
@@ -23,7 +28,12 @@ import { PlatformMcpController } from './platform-mcp.controller';
     PlatformModule,
     PrismaModule,
   ],
-  controllers: [McpController, PlatformMcpController],
-  providers: [McpAuthGuard, McpToolsService],
+  controllers: [
+    McpController,
+    McpOAuthController,
+    McpDiscoveryController,
+    PlatformMcpController,
+  ],
+  providers: [McpAuthGuard, McpOAuthService, McpToolsService],
 })
 export class McpModule {}

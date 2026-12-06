@@ -22,88 +22,92 @@ function makeCtx(headers: Record<string, string | string[] | undefined>) {
 }
 
 describe('McpAuthGuard', () => {
-  it('rejects with 401 when MCP_SUPERADMIN_TOKEN is unset', () => {
+  it('rejects with 401 when MCP_SUPERADMIN_TOKEN is unset', async () => {
     const config = makeConfig({});
     const guard = new McpAuthGuard(config);
-    expect(() =>
+    await expect(
       guard.canActivate(makeCtx({ authorization: `Bearer ${VALID_TOKEN}` })),
-    ).toThrow(UnauthorizedException);
+    ).rejects.toThrow(UnauthorizedException);
     expect(getMcpTokenConfigStatus(config)).toEqual({
       configured: false,
       status: 'unconfigured',
     });
   });
 
-  it('rejects with 401 when MCP_SUPERADMIN_TOKEN is shorter than 32 chars', () => {
+  it('rejects with 401 when MCP_SUPERADMIN_TOKEN is shorter than 32 chars', async () => {
     const shortToken = 'x'.repeat(31);
     const config = makeConfig({ MCP_SUPERADMIN_TOKEN: shortToken });
     const guard = new McpAuthGuard(config);
-    expect(() =>
+    await expect(
       guard.canActivate(makeCtx({ authorization: `Bearer ${shortToken}` })),
-    ).toThrow(UnauthorizedException);
+    ).rejects.toThrow(UnauthorizedException);
     expect(getMcpTokenConfigStatus(config)).toEqual({
       configured: false,
       status: 'too_short',
     });
   });
 
-  it('rejects with 401 when MCP_SUPERADMIN_TOKEN matches ADMIN_PASSWORD', () => {
+  it('rejects with 401 when MCP_SUPERADMIN_TOKEN matches ADMIN_PASSWORD', async () => {
     const config = makeConfig({
       MCP_SUPERADMIN_TOKEN: VALID_TOKEN,
       ADMIN_PASSWORD: VALID_TOKEN,
     });
     const guard = new McpAuthGuard(config);
-    expect(() =>
+    await expect(
       guard.canActivate(makeCtx({ authorization: `Bearer ${VALID_TOKEN}` })),
-    ).toThrow(UnauthorizedException);
+    ).rejects.toThrow(UnauthorizedException);
     expect(getMcpTokenConfigStatus(config)).toEqual({
       configured: false,
       status: 'matches_admin_password',
     });
   });
 
-  it('rejects with 401 when incoming token is missing or invalid', () => {
+  it('rejects with 401 when incoming token is missing or invalid', async () => {
     const config = makeConfig({
       MCP_SUPERADMIN_TOKEN: VALID_TOKEN,
       ADMIN_PASSWORD: 'different-admin-password',
     });
     const guard = new McpAuthGuard(config);
-    expect(() => guard.canActivate(makeCtx({}))).toThrow(UnauthorizedException);
-    expect(() =>
+    await expect(guard.canActivate(makeCtx({}))).rejects.toThrow(
+      UnauthorizedException,
+    );
+    await expect(
       guard.canActivate(makeCtx({ authorization: 'Basic abc123' })),
-    ).toThrow(UnauthorizedException);
-    expect(() =>
+    ).rejects.toThrow(UnauthorizedException);
+    await expect(
       guard.canActivate(makeCtx({ authorization: `Bearer ${'b'.repeat(32)}` })),
-    ).toThrow(UnauthorizedException);
-    expect(() =>
+    ).rejects.toThrow(UnauthorizedException);
+    await expect(
       guard.canActivate(makeCtx({ 'x-api-key': 'wrong-key' })),
-    ).toThrow(UnauthorizedException);
+    ).rejects.toThrow(UnauthorizedException);
   });
 
-  it('accepts valid Authorization Bearer token (case-insensitive scheme and array header)', () => {
+  it('accepts valid Authorization Bearer token (case-insensitive scheme and array header)', async () => {
     const config = makeConfig({
       MCP_SUPERADMIN_TOKEN: VALID_TOKEN,
       ADMIN_PASSWORD: 'different-admin-password',
     });
     const guard = new McpAuthGuard(config);
 
-    expect(
+    await expect(
       guard.canActivate(makeCtx({ authorization: `Bearer ${VALID_TOKEN}` })),
-    ).toBe(true);
-    expect(
+    ).resolves.toBe(true);
+    await expect(
       guard.canActivate(
         makeCtx({ authorization: [`bearer  ${VALID_TOKEN} `] }),
       ),
-    ).toBe(true);
+    ).resolves.toBe(true);
   });
 
-  it('accepts valid x-api-key header', () => {
+  it('accepts valid x-api-key header', async () => {
     const config = makeConfig({
       MCP_SUPERADMIN_TOKEN: VALID_TOKEN,
     });
     const guard = new McpAuthGuard(config);
 
-    expect(guard.canActivate(makeCtx({ 'x-api-key': VALID_TOKEN }))).toBe(true);
+    await expect(
+      guard.canActivate(makeCtx({ 'x-api-key': VALID_TOKEN })),
+    ).resolves.toBe(true);
   });
 
   it('registers McpAuthGuard under isAdminRoute for strict throttling', () => {
