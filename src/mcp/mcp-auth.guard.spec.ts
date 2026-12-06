@@ -121,4 +121,125 @@ describe('McpAuthGuard', () => {
     expect(isAdminRoute(ctx('handleGet'))).toBe(true);
     expect(isAdminRoute(ctx('handleDelete'))).toBe(true);
   });
+
+  it('OAuth access token attaches superadmin McpPrincipal to request', async () => {
+    const configService: any = { get: vi.fn().mockReturnValue(undefined) };
+    const superadminPrincipal = {
+      kind: 'superadmin',
+      authMethod: 'oauth',
+      actorId: 1,
+      actorRole: 'PLATFORM_ADMIN',
+      email: 'imam@example.com',
+      masjidId: 1,
+      scope: 'mcp:superadmin',
+    };
+    const oauthService: any = {
+      verifyAccessToken: vi
+        .fn()
+        .mockResolvedValueOnce(superadminPrincipal)
+        .mockResolvedValueOnce(null),
+    };
+    const guard = new McpAuthGuard(configService, oauthService);
+    const setHeader = vi.fn();
+    const makeCtxFull = (authHeader?: string): any => {
+      const request: Record<string, unknown> = {
+        headers: authHeader ? { authorization: authHeader } : {},
+        protocol: 'https',
+        get: () => 'iqama.theisbc.ca',
+      };
+      return {
+        ctx: {
+          switchToHttp: () => ({
+            getRequest: () => request,
+            getResponse: () => ({ setHeader }),
+          }),
+        },
+        request,
+      };
+    };
+
+    const { ctx: ctx1, request: req1 } = makeCtxFull(
+      'Bearer iqm_at_valid_token',
+    );
+    await expect(guard.canActivate(ctx1)).resolves.toBe(true);
+    expect(req1['mcpPrincipal']).toMatchObject({
+      kind: 'superadmin',
+      email: 'imam@example.com',
+    });
+
+    const { ctx: ctx2 } = makeCtxFull();
+    await expect(guard.canActivate(ctx2)).rejects.toThrow();
+    expect(setHeader).toHaveBeenCalledWith(
+      'WWW-Authenticate',
+      expect.stringContaining(
+        'resource_metadata="https://iqama.theisbc.ca/api/v1/mcp/.well-known/oauth-protected-resource"',
+      ),
+    );
+  });
+
+  it('static token attaches kind=superadmin principal with authMethod=static-token', async () => {
+    const config = makeConfig({
+      MCP_SUPERADMIN_TOKEN: VALID_TOKEN,
+      ADMIN_PASSWORD: 'different-admin-password',
+    });
+    const guard = new McpAuthGuard(config);
+    const request: Record<string, unknown> = {
+      headers: { authorization: `Bearer ${VALID_TOKEN}` },
+    };
+    const ctx: any = {
+      switchToHttp: () => ({
+        getRequest: () => request,
+        getResponse: () => undefined,
+      }),
+    };
+    await expect(guard.canActivate(ctx)).resolves.toBe(true);
+    expect(request['mcpPrincipal']).toMatchObject({
+      kind: 'superadmin',
+      authMethod: 'static-token',
+      actorId: null,
+      actorRole: 'MCP_SUPERADMIN',
+      email: null,
+      masjidId: 1,
+      scope: 'mcp:superadmin',
+    });
+  });
+
+  it('OAuth partner token attaches kind=partner principal with masjidId and permissions', async () => {
+    const configService: any = { get: vi.fn().mockReturnValue(undefined) };
+    const partnerPrincipal = {
+      kind: 'partner',
+      authMethod: 'oauth',
+      actorId: 20,
+      actorRole: 'MASJID_ADMIN',
+      email: 'admin@east.com',
+      masjidId: 5,
+      masjidName: 'East Masjid',
+      masjidSlug: 'east-masjid',
+      masjidTimezone: 'America/Toronto',
+      masjidStatus: 'ACTIVE',
+      permissions: ['masjid:overrides:write'],
+      scope: 'mcp:partner',
+    };
+    const oauthService: any = {
+      verifyAccessToken: vi.fn().mockResolvedValue(partnerPrincipal),
+    };
+    const guard = new McpAuthGuard(configService, oauthService);
+    const request: Record<string, unknown> = {
+      headers: { authorization: 'Bearer iqm_at_partner_token' },
+      protocol: 'https',
+      get: () => 'iqama.theisbc.ca',
+    };
+    const ctx: any = {
+      switchToHttp: () => ({
+        getRequest: () => request,
+        getResponse: () => undefined,
+      }),
+    };
+    await expect(guard.canActivate(ctx)).resolves.toBe(true);
+    expect(request['mcpPrincipal']).toMatchObject({
+      kind: 'partner',
+      masjidId: 5,
+      permissions: expect.arrayContaining(['masjid:overrides:write']),
+    });
+  });
 });

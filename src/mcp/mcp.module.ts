@@ -15,6 +15,7 @@ import {
 } from './mcp-oauth.controller';
 import { McpOAuthService } from './mcp-oauth.service';
 import { McpToolsService } from './mcp-tools.service';
+import { PartnerMcpController } from './partner-mcp.controller';
 import { PlatformMcpController } from './platform-mcp.controller';
 
 @Module({
@@ -33,6 +34,7 @@ import { PlatformMcpController } from './platform-mcp.controller';
     McpOAuthController,
     McpDiscoveryController,
     PlatformMcpController,
+    PartnerMcpController,
   ],
   providers: [McpAuthGuard, McpOAuthService, McpToolsService],
 })

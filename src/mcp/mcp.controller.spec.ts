@@ -1,12 +1,28 @@
+import { UnauthorizedException } from '@nestjs/common';
 import { PassThrough } from 'stream';
 import { describe, expect, it, vi } from 'vitest';
 import { McpController } from './mcp.controller';
 import { McpToolsService } from './mcp-tools.service';
+import type { McpPrincipal } from './mcp.types';
 
-function createMockReqRes(body: unknown) {
+const SUPERADMIN_PRINCIPAL: McpPrincipal = {
+  kind: 'superadmin',
+  authMethod: 'static-token',
+  actorId: null,
+  actorRole: 'MCP_SUPERADMIN',
+  email: null,
+  masjidId: 1,
+  scope: 'mcp:superadmin',
+};
+
+function createMockReqRes(
+  body: unknown,
+  principal: McpPrincipal | null = SUPERADMIN_PRINCIPAL,
+) {
   const req: any = new PassThrough();
   req.method = 'POST';
   req.url = '/api/v1/mcp';
+  req.mcpPrincipal = principal ?? undefined;
   req.headers = {
     host: 'localhost',
     accept: 'application/json, text/event-stream',
@@ -151,5 +167,16 @@ describe('McpController', () => {
     controller.handleDelete(d.res);
     expect(d.getStatus()).toBe(405);
     expect(d.getHeaders().get('allow')).toBe('POST');
+  });
+
+  it('rejects POST requests with 401 when mcpPrincipal is missing (fail closed)', async () => {
+    const controller = new McpController({} as McpToolsService);
+    const { req, res } = createMockReqRes(
+      { jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} },
+      null,
+    );
+    await expect(controller.handlePost(req, res)).rejects.toThrow(
+      UnauthorizedException,
+    );
   });
 });
