@@ -3,6 +3,8 @@ import { GUARDS_METADATA } from '@nestjs/common/constants';
 import type { ThrottlerModuleOptions } from '@nestjs/throttler';
 import { createHash } from 'crypto';
 import { ApiKeyGuard } from '../auth/api-key.guard';
+import { AdminSessionGuard } from '../auth/admin-session.guard';
+import { PartnerApiKeyGuard } from '../auth/partner-api-key.guard';
 
 /** Window for both limits. */
 export const THROTTLE_WINDOW_MS = 60_000;
@@ -30,7 +32,7 @@ export function isAdminRoute(context: ExecutionContext): boolean {
       | unknown[]
       | undefined) ?? []),
   ];
-  return guards.includes(ApiKeyGuard);
+  return guards.includes(ApiKeyGuard) || guards.includes(AdminSessionGuard) || guards.includes(PartnerApiKeyGuard);
 }
 
 export const THROTTLER_OPTIONS: ThrottlerModuleOptions = [

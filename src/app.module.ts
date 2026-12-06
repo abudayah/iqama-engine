@@ -28,7 +28,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     CacheModule.register({
       isGlobal: true,
       ttl: 10 * 60 * 1000, // 10-minute safety-net TTL (ms for cache-manager v5)
-      max: 100, // Store up to 100 months in cache
+      max: 5000, // Allow multiple tenant/month cache entries
     }),
     ThrottlerModule.forRoot(THROTTLER_OPTIONS),
     AuthModule,

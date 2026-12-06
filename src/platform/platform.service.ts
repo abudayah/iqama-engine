@@ -55,8 +55,8 @@ export class PlatformService {
     await this.prisma.auditLog.create({ data: { actorId, actorRole: 'PLATFORM_ADMIN', masjidId, action: 'API_CREDENTIAL_CREATED', resourceType: 'ApiCredential', resourceId: String(credential.id), afterJson: JSON.stringify({ name, keyPrefix: key.prefix, scopes }) } });
     return { id: credential.id, name, keyPrefix: key.prefix, scopes, key: key.plaintext };
   }
-  async revokeCredential(id: number, actorId: number) {
-    const existing = await this.prisma.apiCredential.findUnique({ where: { id } });
+  async revokeCredential(id: number, actorId: number, masjidId: number) {
+    const existing = await this.prisma.apiCredential.findFirst({ where: { id, masjidId } });
     if (!existing) throw new NotFoundException('API credential not found');
     const updated = await this.prisma.apiCredential.update({ where: { id }, data: { revokedAt: new Date() } });
     await this.prisma.auditLog.create({ data: { actorId, actorRole: 'PLATFORM_ADMIN', masjidId: existing.masjidId, action: 'API_CREDENTIAL_REVOKED', resourceType: 'ApiCredential', resourceId: String(id) } });

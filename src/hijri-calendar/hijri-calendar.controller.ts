@@ -59,7 +59,7 @@ export class HijriCalendarController {
     await this.calendarOverrideService.submitOverride(dto);
 
     // Invalidate cache - clear all since Hijri calendar affects date display
-    await this.scheduleBuilder.invalidateCache();
+    await this.scheduleBuilder.invalidateCache(undefined, undefined, 0);
   }
 
   /**
@@ -77,7 +77,7 @@ export class HijriCalendarController {
     );
 
     // Invalidate cache - clear all since Hijri calendar affects date display
-    await this.scheduleBuilder.invalidateCache();
+    await this.scheduleBuilder.invalidateCache(undefined, undefined, 0);
   }
 
   /**
@@ -125,6 +125,6 @@ export class HijriCalendarController {
 
     // Invalidate cache for Ramadan months (month 9)
     // Since we don't know exact Gregorian dates, clear all cache
-    await this.scheduleBuilder.invalidateCache();
+    await this.scheduleBuilder.invalidateCache(undefined, undefined, 0);
   }
 }

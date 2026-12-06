@@ -403,7 +403,7 @@ export class AdhanConfigService {
 
     // Invalidate cache for effectiveFrom onward (up to ~1 year ahead)
     const endOfYear = `${new Date().getFullYear() + 1}-12-31`;
-    await this.scheduleBuilder.invalidateCache(dto.effectiveFrom, endOfYear);
+    await this.scheduleBuilder.invalidateCache(dto.effectiveFrom, endOfYear, 0);
 
     return version;
   }
@@ -453,7 +453,7 @@ export class AdhanConfigService {
       },
     });
 
-    await this.scheduleBuilder.invalidateCache(dto.startDate, dto.endDate);
+    await this.scheduleBuilder.invalidateCache(dto.startDate, dto.endDate, 0);
 
     return period;
   }
@@ -545,7 +545,7 @@ export class AdhanConfigService {
       existing.endDate,
     );
     if (newStart !== existing.startDate || newEnd !== existing.endDate) {
-      await this.scheduleBuilder.invalidateCache(newStart, newEnd);
+      await this.scheduleBuilder.invalidateCache(newStart, newEnd, 0);
     }
 
     return updated;

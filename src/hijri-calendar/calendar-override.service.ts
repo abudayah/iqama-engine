@@ -98,8 +98,8 @@ export function computeFallbackDate(
 export class CalendarOverrideService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async getStatus(): Promise<HijriCalendarStatusDto> {
-    const now = dayjs();
+  async getStatus(timezone = 'America/Vancouver'): Promise<HijriCalendarStatusDto> {
+    const now = dayjs().tz(timezone);
 
     // Switch to Hijri calendar to get Hijri date components.
     const {
@@ -224,9 +224,10 @@ export class CalendarOverrideService {
     today: string,
     admin = false,
     masjidId = 1,
+    timezone = 'America/Vancouver',
   ): Promise<EidPrayerRecordDto[]> {
     // 1. Get current Hijri year from today
-    const { year: currentHijriYear } = getHijriComponents(dayjs(today));
+    const { year: currentHijriYear } = getHijriComponents(dayjs.tz(today, timezone));
 
     const results: EidPrayerRecordDto[] = [];
 
