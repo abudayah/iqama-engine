@@ -30,7 +30,8 @@ export class PartnerApiKeyGuard implements CanActivate {
       !credential ||
       credential.revokedAt ||
       (credential.expiresAt && credential.expiresAt <= new Date()) ||
-      !credential.masjid.isActive
+      !credential.masjid.isActive ||
+      credential.masjid.status !== 'ACTIVE'
     ) {
       throw new UnauthorizedException('Invalid or inactive masjid API key');
     }

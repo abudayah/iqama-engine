@@ -6,7 +6,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { AuthService } from './auth.service';
-import { parseCookie, sha256 } from './auth.crypto';
+import { parseCookie, safeEqualHex, sha256 } from './auth.crypto';
 import type { AuthenticatedRequest } from './auth.types';
 
 @Injectable()
@@ -26,7 +26,7 @@ export class AdminSessionGuard implements CanActivate {
       if (
         !csrf ||
         typeof csrf !== 'string' ||
-        session.csrfHash !== sha256(csrf)
+        !safeEqualHex(session.csrfHash, sha256(csrf))
       ) {
         throw new ForbiddenException('CSRF validation failed');
       }

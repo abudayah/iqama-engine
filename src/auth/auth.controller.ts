@@ -11,7 +11,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
-import { IsEmail, IsString, MinLength } from 'class-validator';
+import { IsEmail, IsString, MaxLength, MinLength } from 'class-validator';
 import { Throttle } from '@nestjs/throttler';
 import { AuthService } from './auth.service';
 import { GoogleAuthService } from './google-auth.service';
@@ -25,6 +25,7 @@ class LoginDto {
 
   @IsString()
   @MinLength(1)
+  @MaxLength(128)
   password!: string;
 }
 
@@ -83,10 +84,11 @@ export class AuthController {
   async logout(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
     const token = parseCookie(req.headers.cookie, 'iqama_session');
     if (token) await this.auth.logout(token);
+    const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
     res.setHeader('Set-Cookie', [
-      'iqama_session=; Path=/api/v1; HttpOnly; SameSite=Strict; Max-Age=0',
-      'iqama_csrf=; Path=/; SameSite=Strict; Max-Age=0',
-      'iqama_csrf=; Path=/api/v1; SameSite=Strict; Max-Age=0',
+      `iqama_session=; Path=/api/v1; HttpOnly; SameSite=Strict; Max-Age=0${secure}`,
+      `iqama_csrf=; Path=/; SameSite=Strict; Max-Age=0${secure}`,
+      `iqama_csrf=; Path=/api/v1; SameSite=Strict; Max-Age=0${secure}`,
     ]);
   }
 

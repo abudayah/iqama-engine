@@ -158,6 +158,7 @@ model AuthIdentity {
   updatedAt      DateTime     @updatedAt
 
   @@unique([provider, providerUserId])
+  @@unique([adminAccountId, provider])
   @@index([adminAccountId])
 }
 

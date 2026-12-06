@@ -24,8 +24,13 @@ type GoogleClaims = {
   iat: number;
 };
 
+const JWKS_REFRESH_COOLDOWN_MS = 60_000;
+const JWKS_FETCH_TIMEOUT_MS = 5_000;
+
 let cachedKeys:
-  { expiresAt: number; keys: Record<string, JsonWebKey> } | undefined;
+  | { expiresAt: number; fetchedAt: number; keys: Record<string, JsonWebKey> }
+  | undefined;
+let inFlightJwksFetch: Promise<Record<string, JsonWebKey>> | undefined;
 
 @Injectable()
 export class GoogleAuthService implements OnModuleInit {
@@ -45,24 +50,61 @@ export class GoogleAuthService implements OnModuleInit {
     }
   }
 
-  private async googleKeys() {
-    if (cachedKeys && cachedKeys.expiresAt > Date.now()) return cachedKeys.keys;
-    const response = await fetch('https://www.googleapis.com/oauth2/v3/certs');
-    if (!response.ok)
-      throw new UnauthorizedException('Google token verification unavailable');
-    const body = (await response.json()) as {
-      keys: (JsonWebKey & { kid?: string })[];
-    };
-    const keys = Object.fromEntries(
-      body.keys.filter((key) => key.kid).map((key) => [key.kid!, key]),
-    );
-    const cacheControl = response.headers.get('cache-control') ?? '';
-    const maxAge = Number(cacheControl.match(/max-age=(\d+)/)?.[1] ?? 300);
-    cachedKeys = {
-      keys,
-      expiresAt: Date.now() + Math.min(maxAge, 3600) * 1000,
-    };
-    return keys;
+  private async googleKeys(forceRefresh = false) {
+    const now = Date.now();
+    if (!forceRefresh && cachedKeys && cachedKeys.expiresAt > now) {
+      return cachedKeys.keys;
+    }
+    if (
+      forceRefresh &&
+      cachedKeys &&
+      now - cachedKeys.fetchedAt < JWKS_REFRESH_COOLDOWN_MS
+    ) {
+      return cachedKeys.keys;
+    }
+    if (inFlightJwksFetch) return inFlightJwksFetch;
+
+    inFlightJwksFetch = (async () => {
+      let response: Response;
+      try {
+        response = await fetch('https://www.googleapis.com/oauth2/v3/certs', {
+          signal: AbortSignal.timeout(JWKS_FETCH_TIMEOUT_MS),
+        });
+      } catch {
+        throw new UnauthorizedException(
+          'Google token verification unavailable',
+        );
+      }
+      if (!response.ok) {
+        throw new UnauthorizedException(
+          'Google token verification unavailable',
+        );
+      }
+      const body = (await response.json()) as {
+        keys?: (JsonWebKey & { kid?: string })[];
+      };
+      if (!Array.isArray(body?.keys)) {
+        throw new UnauthorizedException(
+          'Google token verification unavailable',
+        );
+      }
+      const keys = Object.fromEntries(
+        body.keys.filter((key) => key.kid).map((key) => [key.kid!, key]),
+      );
+      const cacheControl = response.headers.get('cache-control') ?? '';
+      const maxAge = Number(cacheControl.match(/max-age=(\d+)/)?.[1] ?? 300);
+      const fetchedAt = Date.now();
+      cachedKeys = {
+        keys,
+        fetchedAt,
+        expiresAt: fetchedAt + Math.min(maxAge, 3600) * 1000,
+      };
+      return keys;
+    })().finally(() => {
+      inFlightJwksFetch = undefined;
+    });
+
+    return inFlightJwksFetch;
   }
 
   private async verifyIdToken(idToken: string): Promise<GoogleClaims> {
@@ -84,20 +126,26 @@ export class GoogleAuthService implements OnModuleInit {
     }
     if (header.alg !== 'RS256' || !header.kid)
       throw new UnauthorizedException('Unsupported Google token');
-    if (!(await this.googleKeys())[header.kid]) {
-      cachedKeys = undefined;
-      const refreshed = (await this.googleKeys())[header.kid];
-      if (!refreshed)
-        throw new UnauthorizedException('Unknown Google signing key');
+    let keys = await this.googleKeys(false);
+    let key = keys[header.kid];
+    if (!key) {
+      keys = await this.googleKeys(true);
+      key = keys[header.kid];
+      if (!key) throw new UnauthorizedException('Unknown Google signing key');
     }
-    const key = (await this.googleKeys())[header.kid];
-    if (!key) throw new UnauthorizedException('Unknown Google signing key');
-    const validSignature = verifySignature(
-      'RSA-SHA256',
-      Buffer.from(parts[0] + '.' + parts[1]),
-      createPublicKey({ key, format: 'jwk' }),
-      signature,
-    );
+    let validSignature = false;
+    try {
+      validSignature = verifySignature(
+        'RSA-SHA256',
+        Buffer.from(parts[0] + '.' + parts[1]),
+        createPublicKey({ key, format: 'jwk' }),
+        signature,
+      );
+    } catch {
+      throw new UnauthorizedException(
+        'Google credential is invalid or expired',
+      );
+    }
     const now = Math.floor(Date.now() / 1000);
     if (
       !validSignature ||
@@ -135,10 +183,29 @@ export class GoogleAuthService implements OnModuleInit {
     const email = claims.email.trim().toLowerCase();
     const existing = await this.prisma.adminAccount.findUnique({
       where: { email },
+      include: {
+        masjid: true,
+        identities: { where: { provider: 'google' } },
+      },
     });
     if (existing) {
-      if (!existing.isActive)
+      if (
+        !existing.isActive ||
+        (existing.masjid &&
+          (!existing.masjid.isActive || existing.masjid.status === 'SUSPENDED'))
+      ) {
         throw new UnauthorizedException('Account is inactive');
+      }
+      if (existing.role === 'PLATFORM_ADMIN') {
+        throw new ForbiddenException(
+          'Platform administrator accounts cannot be auto-linked to Google',
+        );
+      }
+      if (existing.identities && existing.identities.length > 0) {
+        throw new UnauthorizedException(
+          'Account is already linked to a different Google identity',
+        );
+      }
       await this.prisma.$transaction([
         this.prisma.authIdentity.create({
           data: {

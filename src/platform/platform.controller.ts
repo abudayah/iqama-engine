@@ -19,6 +19,7 @@ import {
   IsString,
   Matches,
   Max,
+  MaxLength,
   Min,
   MinLength,
 } from 'class-validator';
@@ -45,7 +46,7 @@ class ProvisionMasjidDto {
   })
   themeColor?: string;
   @IsEmail() adminEmail!: string;
-  @IsString() @MinLength(11) adminPassword!: string;
+  @IsString() @MinLength(11) @MaxLength(128) adminPassword!: string;
   @IsOptional() @IsString() apiKeyName?: string;
 }
 class CreateAdminDto {
@@ -54,6 +55,7 @@ class CreateAdminDto {
 
   @IsString()
   @MinLength(11)
+  @MaxLength(128)
   password!: string;
 
   @IsOptional()
@@ -69,7 +71,7 @@ class CreateCredentialDto {
   scopes?: string[];
 }
 class UpdateAdminDto {
-  @IsOptional() @IsString() @MinLength(11) password?: string;
+  @IsOptional() @IsString() @MinLength(11) @MaxLength(128) password?: string;
   @IsOptional() @IsBoolean() isActive?: boolean;
   @IsOptional()
   @IsIn(['MASJID_OWNER', 'MASJID_ADMIN', 'MASJID_EDITOR'])
