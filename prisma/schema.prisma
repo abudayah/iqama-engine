@@ -147,6 +147,7 @@ model AdminAccount {
   accessRequest  AccessRequest?
   mcpOAuthCodes  McpOAuthCode[]
   mcpOAuthTokens McpOAuthToken[]
+  notifications  Notification[]
 
   @@index([masjidId, role])
 }
@@ -302,4 +303,35 @@ model McpOAuthToken {
   @@index([clientId])
   @@index([adminAccountId, revokedAt])
   @@index([accessExpiresAt])
+}
+
+
+model MasjidOnboardingRequest {
+  id          Int      @id @default(autoincrement())
+  masjidName  String
+  address     String
+  adminEmail  String
+  status      String   @default("PENDING")
+  reviewedBy  Int?
+  reviewedAt  DateTime?
+  reviewNote  String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([status, createdAt])
+  @@index([adminEmail])
+}
+
+model Notification {
+  id        Int          @id @default(autoincrement())
+  adminId   Int
+  admin     AdminAccount @relation(fields: [adminId], references: [id], onDelete: Cascade)
+  type      String
+  title     String
+  message   String
+  href      String?
+  readAt    DateTime?
+  createdAt DateTime     @default(now())
+
+  @@index([adminId, readAt, createdAt])
 }
