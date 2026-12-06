@@ -67,6 +67,7 @@ class CreateCredentialDto {
 class UpdateAdminDto {
   @IsOptional() @IsString() @MinLength(11) password?: string;
   @IsOptional() @IsBoolean() isActive?: boolean;
+  @IsOptional() @IsIn(['ACTIVE', 'PENDING_APPROVAL', 'SUSPENDED']) status?: string;
 }
 class UpdateMasjidDto {
   @IsOptional() @IsString() @MinLength(2) name?: string;
