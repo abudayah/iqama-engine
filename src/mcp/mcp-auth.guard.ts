@@ -2,11 +2,13 @@ import {
   CanActivate,
   ExecutionContext,
   Injectable,
+  Optional,
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createHash, timingSafeEqual } from 'crypto';
-import type { Request } from 'express';
+import type { Request, Response } from 'express';
+import { McpOAuthService, resolvePublicOrigin } from './mcp-oauth.service';
 
 export const MIN_MCP_TOKEN_LENGTH = 32;
 
@@ -72,41 +74,111 @@ export function getMcpTokenConfigStatus(configService: ConfigService): {
 
 @Injectable()
 export class McpAuthGuard implements CanActivate {
-  constructor(private readonly configService: ConfigService) {}
+  constructor(
+    private readonly configService: ConfigService,
+    @Optional() private readonly oauthService?: McpOAuthService,
+  ) {}
 
-  canActivate(context: ExecutionContext): boolean {
-    const request = context.switchToHttp().getRequest<Request>();
+  private rejectWithChallenge(
+    request: Request,
+    response: Response | undefined,
+    message: string,
+  ): never {
+    if (response && typeof response.setHeader === 'function') {
+      const origin = resolvePublicOrigin(request);
+      response.setHeader(
+        'WWW-Authenticate',
+        `Bearer realm="iqama-engine", resource_metadata="${origin}/api/v1/mcp/.well-known/oauth-protected-resource"`,
+      );
+    }
+    throw new UnauthorizedException(message);
+  }
+
+  async canActivate(context: ExecutionContext): Promise<boolean> {
+    const http = context.switchToHttp();
+    const request = http.getRequest<Request>();
+    const response =
+      typeof http.getResponse === 'function'
+        ? http.getResponse<Response>()
+        : undefined;
     const { status } = getMcpTokenConfigStatus(this.configService);
-
-    if (status === 'unconfigured') {
-      throw new UnauthorizedException(
-        'MCP superadmin token is not configured on the server',
-      );
-    }
-    if (status === 'too_short') {
-      throw new UnauthorizedException(
-        `MCP superadmin token must be at least ${MIN_MCP_TOKEN_LENGTH} characters`,
-      );
-    }
-    if (status === 'matches_admin_password') {
-      throw new UnauthorizedException(
-        'MCP superadmin token must be distinct from ADMIN_PASSWORD',
-      );
-    }
-
-    const configuredToken =
-      this.configService.get<string>('MCP_SUPERADMIN_TOKEN') ??
-      this.configService.get<string>('app.mcpSuperadminToken');
     const incomingToken = extractIncomingToken(request);
 
     if (!incomingToken) {
-      throw new UnauthorizedException('MCP authentication token is required');
+      if (!this.oauthService) {
+        if (status === 'unconfigured') {
+          this.rejectWithChallenge(
+            request,
+            response,
+            'MCP superadmin token is not configured on the server',
+          );
+        }
+        if (status === 'too_short') {
+          this.rejectWithChallenge(
+            request,
+            response,
+            `MCP superadmin token must be at least ${MIN_MCP_TOKEN_LENGTH} characters`,
+          );
+        }
+        if (status === 'matches_admin_password') {
+          this.rejectWithChallenge(
+            request,
+            response,
+            'MCP superadmin token must be distinct from ADMIN_PASSWORD',
+          );
+        }
+      }
+      this.rejectWithChallenge(
+        request,
+        response,
+        'MCP authentication token is required',
+      );
     }
 
-    if (!configuredToken || !safeCompare(incomingToken, configuredToken)) {
-      throw new UnauthorizedException('Invalid MCP authentication token');
+    // 1. Static MCP_SUPERADMIN_TOKEN (Claude Code / mcp-remote)
+    if (status === 'ready') {
+      const configuredToken =
+        this.configService.get<string>('MCP_SUPERADMIN_TOKEN') ??
+        this.configService.get<string>('app.mcpSuperadminToken');
+      if (configuredToken && safeCompare(incomingToken, configuredToken)) {
+        return true;
+      }
     }
 
-    return true;
+    // 2. OAuth 2.1 Bearer access token (Claude.ai Web / Mobile / Desktop)
+    if (this.oauthService) {
+      const verified = await this.oauthService.verifyAccessToken(incomingToken);
+      if (verified) {
+        return true;
+      }
+    } else {
+      if (status === 'unconfigured') {
+        this.rejectWithChallenge(
+          request,
+          response,
+          'MCP superadmin token is not configured on the server',
+        );
+      }
+      if (status === 'too_short') {
+        this.rejectWithChallenge(
+          request,
+          response,
+          `MCP superadmin token must be at least ${MIN_MCP_TOKEN_LENGTH} characters`,
+        );
+      }
+      if (status === 'matches_admin_password') {
+        this.rejectWithChallenge(
+          request,
+          response,
+          'MCP superadmin token must be distinct from ADMIN_PASSWORD',
+        );
+      }
+    }
+
+    this.rejectWithChallenge(
+      request,
+      response,
+      'Invalid MCP authentication token',
+    );
   }
 }

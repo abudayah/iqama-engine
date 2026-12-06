@@ -143,8 +143,10 @@ model AdminAccount {
   sessions     AdminSession[]
   auditLogs    AuditLog[]
   identities   AuthIdentity[]
-  sentInvites  MasjidInvite[] @relation("InviteSender")
-  accessRequest AccessRequest?
+  sentInvites    MasjidInvite[] @relation("InviteSender")
+  accessRequest  AccessRequest?
+  mcpOAuthCodes  McpOAuthCode[]
+  mcpOAuthTokens McpOAuthToken[]
 
   @@index([masjidId, role])
 }
@@ -245,4 +247,59 @@ model AccessRequest {
 
   @@index([status, createdAt])
   @@index([requestedMasjidId])
+}
+
+model McpOAuthClient {
+  id                      Int      @id @default(autoincrement())
+  clientId                String   @unique
+  clientName              String
+  redirectUris            String
+  grantTypes              String
+  tokenEndpointAuthMethod String   @default("none")
+  clientSecretHash        String?
+  createdAt               DateTime @default(now())
+
+  codes  McpOAuthCode[]
+  tokens McpOAuthToken[]
+}
+
+model McpOAuthCode {
+  id                  Int            @id @default(autoincrement())
+  codeHash            String         @unique
+  clientId            String
+  client              McpOAuthClient @relation(fields: [clientId], references: [clientId], onDelete: Cascade)
+  adminAccountId      Int
+  adminAccount        AdminAccount   @relation(fields: [adminAccountId], references: [id], onDelete: Cascade)
+  redirectUri         String
+  codeChallenge       String
+  codeChallengeMethod String         @default("S256")
+  scope               String         @default("mcp:superadmin")
+  resource            String?
+  expiresAt           DateTime
+  usedAt              DateTime?
+  createdAt           DateTime       @default(now())
+
+  @@index([clientId])
+  @@index([adminAccountId])
+  @@index([expiresAt])
+}
+
+model McpOAuthToken {
+  id               Int            @id @default(autoincrement())
+  accessTokenHash  String         @unique
+  refreshTokenHash String         @unique
+  clientId         String
+  client           McpOAuthClient @relation(fields: [clientId], references: [clientId], onDelete: Cascade)
+  adminAccountId   Int
+  adminAccount     AdminAccount   @relation(fields: [adminAccountId], references: [id], onDelete: Cascade)
+  scope            String         @default("mcp:superadmin")
+  accessExpiresAt  DateTime
+  refreshExpiresAt DateTime
+  revokedAt        DateTime?
+  lastUsedAt       DateTime?
+  createdAt        DateTime       @default(now())
+
+  @@index([clientId])
+  @@index([adminAccountId, revokedAt])
+  @@index([accessExpiresAt])
 }
