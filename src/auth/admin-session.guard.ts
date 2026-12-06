@@ -1,5 +1,4 @@
 import { CanActivate, ExecutionContext, Injectable, UnauthorizedException, ForbiddenException } from '@nestjs/common';
-import type { Response } from 'express';
 import { AuthService } from './auth.service';
 import { sha256 } from './auth.crypto';
 import type { AuthenticatedRequest } from './auth.types';
