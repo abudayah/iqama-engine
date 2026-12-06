@@ -147,6 +147,7 @@ class UpdateMasjidDto {
     timezone;
     themeColor;
     isActive;
+    status;
 }
 __decorate([
     (0, class_validator_1.IsOptional)(),
@@ -191,6 +192,11 @@ __decorate([
     (0, class_validator_1.IsBoolean)(),
     __metadata("design:type", Boolean)
 ], UpdateMasjidDto.prototype, "isActive", void 0);
+__decorate([
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsIn)(['ACTIVE', 'PENDING_APPROVAL', 'SUSPENDED']),
+    __metadata("design:type", String)
+], UpdateMasjidDto.prototype, "status", void 0);
 let PlatformController = class PlatformController {
     platform;
     constructor(platform) {

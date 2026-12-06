@@ -33,6 +33,7 @@ declare class UpdateMasjidDto {
     timezone?: string;
     themeColor?: string;
     isActive?: boolean;
+    status?: string;
 }
 export declare class PlatformController {
     private readonly platform;
