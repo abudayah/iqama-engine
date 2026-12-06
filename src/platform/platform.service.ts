@@ -139,6 +139,9 @@ export class PlatformService {
         timezone: true,
         themeColor: true,
         isActive: true,
+        status: true,
+        logoUrl: true,
+        logoUpdatedAt: true,
         createdAt: true,
         updatedAt: true,
         _count: { select: { admins: true, apiCredentials: true } },
@@ -156,6 +159,7 @@ export class PlatformService {
       timezone?: string;
       themeColor?: string;
       isActive?: boolean;
+      status?: string;
     },
     actorId: number,
   ) {
@@ -164,7 +168,11 @@ export class PlatformService {
     if (dto.timezone) validateTimezone(dto.timezone);
     const updated = await this.prisma.masjid.update({
       where: { id },
-      data: dto,
+      data: {
+        ...dto,
+        ...(dto.status === 'SUSPENDED' ? { isActive: false } : {}),
+        ...(dto.status === 'ACTIVE' ? { isActive: true } : {}),
+      },
     });
     await this.prisma.auditLog.create({
       data: {
@@ -178,7 +186,8 @@ export class PlatformService {
         afterJson: JSON.stringify(updated),
       },
     });
-    return updated;
+    const { logoKey: _logoKey, ...safeUpdated } = updated;
+    return safeUpdated;
   }
 
   async createAdmin(
