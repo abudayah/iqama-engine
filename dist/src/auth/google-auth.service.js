@@ -132,15 +132,8 @@ let GoogleAuthService = class GoogleAuthService {
         if (process.env.ALLOW_GOOGLE_SIGNUP !== 'true') {
             throw new common_1.ForbiddenException('Google sign-up is disabled');
         }
-        const base = email
-            .split('@')[0]
-            .toLowerCase()
-            .replace(/[^a-z0-9._-]/g, '')
-            .slice(0, 48) || 'user';
-        const username = `${base}-${cryptoRandomSuffix()}`;
         const account = await this.prisma.adminAccount.create({
             data: {
-                username,
                 email,
                 displayName: claims.name?.slice(0, 120),
                 avatarUrl: claims.picture,
@@ -159,7 +152,4 @@ exports.GoogleAuthService = GoogleAuthService = __decorate([
     (0, common_1.Injectable)(),
     __metadata("design:paramtypes", [prisma_service_1.PrismaService, auth_service_1.AuthService])
 ], GoogleAuthService);
-function cryptoRandomSuffix() {
-    return (0, crypto_1.randomBytes)(5).toString('hex');
-}
 //# sourceMappingURL=google-auth.service.js.map

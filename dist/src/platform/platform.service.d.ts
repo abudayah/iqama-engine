@@ -10,7 +10,7 @@ export declare class PlatformService {
         longitude: number;
         timezone: string;
         themeColor?: string;
-        adminUsername: string;
+        adminEmail: string;
         adminPassword: string;
         apiKeyName?: string;
     }, actorId: number): Promise<{
@@ -34,7 +34,7 @@ export declare class PlatformService {
         };
         admin: {
             id: number;
-            username: string;
+            email: string;
         };
         apiCredential: {
             id: number;
@@ -89,9 +89,9 @@ export declare class PlatformService {
         createdAt: Date;
         updatedAt: Date;
     }>;
-    createAdmin(masjidId: number, username: string, password: string, actorId: number): Promise<{
+    createAdmin(masjidId: number, email: string, password: string, actorId: number, role?: 'MASJID_OWNER' | 'MASJID_ADMIN' | 'MASJID_EDITOR', actorRole?: string): Promise<{
         id: any;
-        username: any;
+        email: any;
         role: any;
         masjidId: number;
     }>;
@@ -104,17 +104,21 @@ export declare class PlatformService {
     }>;
     listAdmins(masjidId: number): Promise<{
         createdAt: Date;
+        displayName: string | null;
+        email: string;
         id: number;
         isActive: boolean;
         lastLoginAt: Date | null;
-        username: string;
+        role: string;
     }[]>;
     updateAdmin(masjidId: number, adminId: number, actorId: number, input: {
         password?: string;
         isActive?: boolean;
-    }): Promise<{
+        role?: 'MASJID_OWNER' | 'MASJID_ADMIN' | 'MASJID_EDITOR';
+    }, actorRole?: string): Promise<{
         id: number;
-        username: string;
+        email: string;
+        role: string;
         isActive: boolean;
     }>;
     listCredentials(masjidId: number): Promise<{

@@ -53,7 +53,7 @@ let PlatformService = class PlatformService {
                 });
                 const admin = await tx.adminAccount.create({
                     data: {
-                        username: dto.adminUsername.trim().toLowerCase(),
+                        email: dto.adminEmail.trim().toLowerCase(),
                         passwordHash: (0, auth_crypto_1.hashPassword)(dto.adminPassword),
                         role: 'MASJID_OWNER',
                         masjidId: masjid.id,
@@ -95,7 +95,7 @@ let PlatformService = class PlatformService {
                 });
                 return {
                     masjid,
-                    admin: { id: admin.id, username: admin.username },
+                    admin: { id: admin.id, email: admin.email },
                     apiCredential: {
                         id: credential.id,
                         name: credential.name,
@@ -163,7 +163,7 @@ let PlatformService = class PlatformService {
         const { logoKey: _logoKey, ...safeUpdated } = updated;
         return safeUpdated;
     }
-    async createAdmin(masjidId, username, password, actorId) {
+    async createAdmin(masjidId, email, password, actorId, role = 'MASJID_ADMIN', actorRole = 'PLATFORM_ADMIN') {
         if (password.length < 11) {
             throw new common_1.BadRequestException('password must be at least 11 characters');
         }
@@ -174,36 +174,36 @@ let PlatformService = class PlatformService {
         try {
             admin = await this.prisma.adminAccount.create({
                 data: {
-                    username: username.trim().toLowerCase(),
+                    email: email.trim().toLowerCase(),
                     passwordHash: (0, auth_crypto_1.hashPassword)(password),
-                    role: 'MASJID_ADMIN',
+                    role,
                     masjidId,
                 },
             });
         }
         catch (error) {
             if (isUniqueConstraintError(error)) {
-                throw new common_1.ConflictException('Administrator username already exists');
+                throw new common_1.ConflictException('Administrator email already exists');
             }
             throw error;
         }
         await this.prisma.auditLog.create({
             data: {
                 actorId,
-                actorRole: 'PLATFORM_ADMIN',
+                actorRole,
                 masjidId,
                 action: 'ADMIN_CREATED',
                 resourceType: 'AdminAccount',
                 resourceId: String(admin.id),
                 afterJson: JSON.stringify({
-                    username: admin.username,
+                    email: admin.email,
                     role: admin.role,
                 }),
             },
         });
         return {
             id: admin.id,
-            username: admin.username,
+            email: admin.email,
             role: admin.role,
             masjidId,
         };
@@ -261,14 +261,16 @@ let PlatformService = class PlatformService {
             },
             select: {
                 id: true,
-                username: true,
+                email: true,
+                displayName: true,
+                role: true,
                 isActive: true,
                 createdAt: true,
                 lastLoginAt: true,
             },
         });
     }
-    async updateAdmin(masjidId, adminId, actorId, input) {
+    async updateAdmin(masjidId, adminId, actorId, input, actorRole = 'PLATFORM_ADMIN') {
         const existing = await this.prisma.adminAccount.findFirst({
             where: {
                 id: adminId,
@@ -279,8 +281,16 @@ let PlatformService = class PlatformService {
         if (!existing) {
             throw new common_1.NotFoundException('Masjid administrator not found');
         }
-        if (!input.password && input.isActive === undefined) {
-            throw new common_1.BadRequestException('Provide a password reset or isActive change');
+        if (!input.password &&
+            input.isActive === undefined &&
+            input.role === undefined) {
+            throw new common_1.BadRequestException('Provide a password reset, role change, or isActive change');
+        }
+        if (actorRole !== 'PLATFORM_ADMIN' &&
+            adminId === actorId &&
+            (input.isActive === false ||
+                (input.role !== undefined && input.role !== existing.role))) {
+            throw new common_1.BadRequestException('You cannot deactivate or change your own role');
         }
         if (input.password && input.password.length < 11) {
             throw new common_1.BadRequestException('password must be at least 11 characters');
@@ -292,28 +302,40 @@ let PlatformService = class PlatformService {
                     ? { passwordHash: (0, auth_crypto_1.hashPassword)(input.password) }
                     : {}),
                 ...(input.isActive !== undefined ? { isActive: input.isActive } : {}),
+                ...(input.role !== undefined ? { role: input.role } : {}),
             },
         });
-        if (input.password || input.isActive === false) {
+        if (input.password ||
+            input.isActive === false ||
+            input.role !== undefined) {
             await this.prisma.adminSession.deleteMany({ where: { adminId } });
         }
         await this.prisma.auditLog.create({
             data: {
                 actorId,
-                actorRole: 'PLATFORM_ADMIN',
+                actorRole,
                 masjidId,
                 action: input.password
                     ? 'ADMIN_PASSWORD_RESET'
-                    : 'ADMIN_STATUS_UPDATED',
+                    : input.role !== undefined
+                        ? 'ADMIN_ROLE_UPDATED'
+                        : 'ADMIN_STATUS_UPDATED',
                 resourceType: 'AdminAccount',
                 resourceId: String(adminId),
-                beforeJson: JSON.stringify({ isActive: existing.isActive }),
-                afterJson: JSON.stringify({ isActive: updated.isActive }),
+                beforeJson: JSON.stringify({
+                    isActive: existing.isActive,
+                    role: existing.role,
+                }),
+                afterJson: JSON.stringify({
+                    isActive: updated.isActive,
+                    role: updated.role,
+                }),
             },
         });
         return {
             id: updated.id,
-            username: updated.username,
+            email: updated.email,
+            role: updated.role,
             isActive: updated.isActive,
         };
     }

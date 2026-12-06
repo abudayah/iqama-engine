@@ -14,7 +14,6 @@ export declare class GoogleAuthService implements OnModuleInit {
         expiresAt: Date;
         account: {
             id: any;
-            username: any;
             email: any;
             displayName: any;
             avatarUrl: any;

@@ -331,7 +331,7 @@ let PartnerAdminController = class PartnerAdminController {
     async saveIqama(dto, req, id) {
         const tenant = this.tenant(req, id);
         await this.requireMasjid(tenant);
-        const version = await this.iqama.createVersion(dto, req.principal.username, tenant);
+        const version = await this.iqama.createVersion(dto, req.principal.email, tenant);
         await this.prisma.auditLog.create({
             data: {
                 actorId: req.principal.actorId,

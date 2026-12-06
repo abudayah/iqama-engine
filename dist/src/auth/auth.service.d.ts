@@ -10,7 +10,6 @@ export declare class AuthService {
         expiresAt: Date;
         account: {
             id: any;
-            username: any;
             email: any;
             displayName: any;
             avatarUrl: any;
@@ -25,13 +24,12 @@ export declare class AuthService {
         };
         onboardingRequired: boolean;
     }>;
-    login(username: string, password: string): Promise<{
+    login(email: string, password: string): Promise<{
         token: string;
         csrf: string;
         expiresAt: Date;
         account: {
             id: any;
-            username: any;
             email: any;
             displayName: any;
             avatarUrl: any;
@@ -49,8 +47,7 @@ export declare class AuthService {
     logout(token: string): Promise<void>;
     authenticateSession(token: string): Promise<{
         actorId: number;
-        username: string;
-        email: string | null;
+        email: string;
         displayName: string | null;
         avatarUrl: string | null;
         role: AdminRole;
@@ -63,7 +60,7 @@ export declare class AuthService {
     } | null>;
     authenticateApiKey(key: string): Promise<{
         actorId: number;
-        username: string;
+        email: string;
         role: 'MASJID_ADMIN';
         masjidId: number;
         authType: 'api-key';

@@ -3,7 +3,7 @@ import { AuthService } from './auth.service';
 import { GoogleAuthService } from './google-auth.service';
 import type { AuthenticatedRequest } from './auth.types';
 declare class LoginDto {
-    username: string;
+    email: string;
     password: string;
 }
 declare class GoogleLoginDto {
@@ -16,7 +16,6 @@ export declare class AuthController {
     login(dto: LoginDto, res: Response): Promise<{
         account: {
             id: any;
-            username: any;
             email: any;
             displayName: any;
             avatarUrl: any;
@@ -34,7 +33,6 @@ export declare class AuthController {
     google(dto: GoogleLoginDto, res: Response): Promise<{
         account: {
             id: any;
-            username: any;
             email: any;
             displayName: any;
             avatarUrl: any;

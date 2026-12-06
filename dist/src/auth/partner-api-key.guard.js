@@ -31,22 +31,30 @@ let PartnerApiKeyGuard = class PartnerApiKeyGuard {
             where: { keyHash: (0, auth_crypto_1.sha256)(value) },
             include: { masjid: true },
         });
-        if (!credential || credential.revokedAt || (credential.expiresAt && credential.expiresAt <= new Date()) || !credential.masjid.isActive) {
+        if (!credential ||
+            credential.revokedAt ||
+            (credential.expiresAt && credential.expiresAt <= new Date()) ||
+            !credential.masjid.isActive) {
             throw new common_1.UnauthorizedException('Invalid or inactive masjid API key');
         }
         const scopes = JSON.parse(credential.scopes);
         const required = this.reflector.getAllAndOverride(partner_scopes_decorator_1.PARTNER_SCOPES_KEY, [context.getHandler(), context.getClass()]) ?? ['schedule:read'];
-        if (required.some(scope => !scopes.includes(scope)))
+        if (required.some((scope) => !scopes.includes(scope)))
             throw new common_1.ForbiddenException(`API key lacks required scope: ${required.join(', ')}`);
         request.principal = {
             actorId: credential.createdBy ?? 0,
-            username: credential.name,
+            email: credential.name,
             role: 'MASJID_ADMIN',
             masjidId: credential.masjidId,
             authType: 'api-key',
             scopes,
         };
-        void this.prisma.apiCredential.update({ where: { id: credential.id }, data: { lastUsedAt: new Date() } }).catch(() => undefined);
+        void this.prisma.apiCredential
+            .update({
+            where: { id: credential.id },
+            data: { lastUsedAt: new Date() },
+        })
+            .catch(() => undefined);
         return true;
     }
 };

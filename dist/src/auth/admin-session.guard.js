@@ -37,7 +37,6 @@ let AdminSessionGuard = class AdminSessionGuard {
         }
         req.principal = {
             actorId: session.actorId,
-            username: session.username,
             email: session.email,
             displayName: session.displayName,
             avatarUrl: session.avatarUrl,

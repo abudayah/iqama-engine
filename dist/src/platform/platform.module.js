@@ -22,10 +22,30 @@ const adhan_config_module_1 = require("../adhan-config/adhan-config.module");
 const masjid_logo_controller_1 = require("./masjid-logo.controller");
 const masjid_logo_service_1 = require("../storage/masjid-logo.service");
 const partner_credentials_controller_1 = require("./partner-credentials.controller");
+const partner_staff_controller_1 = require("./partner-staff.controller");
 let PlatformModule = class PlatformModule {
 };
 exports.PlatformModule = PlatformModule;
 exports.PlatformModule = PlatformModule = __decorate([
-    (0, common_1.Module)({ imports: [prisma_module_1.PrismaModule, auth_module_1.AuthModule, schedule_builder_module_1.ScheduleBuilderModule, override_module_1.OverrideModule, iqama_rules_module_1.IqamaRulesModule, hijri_calendar_module_1.HijriCalendarModule, adhan_config_module_1.AdhanConfigModule], controllers: [platform_controller_1.PlatformController, partner_admin_controller_1.PartnerAdminController, partner_read_controller_1.PartnerReadController, masjid_logo_controller_1.MasjidLogoController, partner_credentials_controller_1.PartnerCredentialsController], providers: [platform_service_1.PlatformService, masjid_logo_service_1.MasjidLogoService] })
+    (0, common_1.Module)({
+        imports: [
+            prisma_module_1.PrismaModule,
+            auth_module_1.AuthModule,
+            schedule_builder_module_1.ScheduleBuilderModule,
+            override_module_1.OverrideModule,
+            iqama_rules_module_1.IqamaRulesModule,
+            hijri_calendar_module_1.HijriCalendarModule,
+            adhan_config_module_1.AdhanConfigModule,
+        ],
+        controllers: [
+            platform_controller_1.PlatformController,
+            partner_admin_controller_1.PartnerAdminController,
+            partner_read_controller_1.PartnerReadController,
+            masjid_logo_controller_1.MasjidLogoController,
+            partner_credentials_controller_1.PartnerCredentialsController,
+            partner_staff_controller_1.PartnerStaffController,
+        ],
+        providers: [platform_service_1.PlatformService, masjid_logo_service_1.MasjidLogoService],
+    })
 ], PlatformModule);
 //# sourceMappingURL=platform.module.js.map

@@ -57,8 +57,7 @@ let AuthService = class AuthService {
             expiresAt,
             account: {
                 id: account.id,
-                username: account.username,
-                email: account.email ?? null,
+                email: account.email,
                 displayName: account.displayName ?? null,
                 avatarUrl: account.avatarUrl ?? null,
                 role: account.role,
@@ -87,10 +86,10 @@ let AuthService = class AuthService {
         }
         return this.issueSession(account);
     }
-    async login(username, password) {
-        const normalized = username.trim().toLowerCase();
+    async login(email, password) {
+        const normalized = email.trim().toLowerCase();
         const account = await this.prisma.adminAccount.findUnique({
-            where: { username: normalized },
+            where: { email: normalized },
             include: { masjid: true },
         });
         const valid = (0, auth_crypto_1.verifyPassword)(password, account?.passwordHash ?? auth_crypto_1.DUMMY_PASSWORD_HASH);
@@ -99,7 +98,7 @@ let AuthService = class AuthService {
             !valid ||
             !account.isActive ||
             isMasjidBlockedForAccount(account.role, account.masjid)) {
-            throw new common_1.UnauthorizedException('Invalid username or password');
+            throw new common_1.UnauthorizedException('Invalid email or password');
         }
         return this.issueSession(account);
     }
@@ -121,8 +120,7 @@ let AuthService = class AuthService {
         const role = session.admin.role;
         return {
             actorId: session.admin.id,
-            username: session.admin.username,
-            email: session.admin.email ?? null,
+            email: session.admin.email,
             displayName: session.admin.displayName ?? null,
             avatarUrl: session.admin.avatarUrl ?? null,
             role,
@@ -153,7 +151,7 @@ let AuthService = class AuthService {
             .catch(() => undefined);
         return {
             actorId: credential.createdBy ?? 0,
-            username: credential.name,
+            email: credential.name,
             role: 'MASJID_ADMIN',
             masjidId: credential.masjidId,
             authType: 'api-key',

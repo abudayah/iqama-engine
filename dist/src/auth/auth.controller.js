@@ -21,13 +21,13 @@ const google_auth_service_1 = require("./google-auth.service");
 const admin_session_guard_1 = require("./admin-session.guard");
 const auth_crypto_1 = require("./auth.crypto");
 class LoginDto {
-    username;
+    email;
     password;
 }
 __decorate([
-    (0, class_validator_1.IsString)(),
+    (0, class_validator_1.IsEmail)(),
     __metadata("design:type", String)
-], LoginDto.prototype, "username", void 0);
+], LoginDto.prototype, "email", void 0);
 __decorate([
     (0, class_validator_1.IsString)(),
     (0, class_validator_1.MinLength)(1),
@@ -49,7 +49,7 @@ let AuthController = class AuthController {
         this.googleAuth = googleAuth;
     }
     async login(dto, res) {
-        const result = await this.auth.login(dto.username, dto.password);
+        const result = await this.auth.login(dto.email, dto.password);
         const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
         res.setHeader('Set-Cookie', [
             `iqama_session=${encodeURIComponent(result.token)}; Path=/api/v1; HttpOnly; SameSite=Strict; Max-Age=604800${secure}`,
@@ -64,7 +64,11 @@ let AuthController = class AuthController {
             `iqama_session=${encodeURIComponent(result.token)}; Path=/api/v1; HttpOnly; SameSite=Strict; Max-Age=604800${secure}`,
             `iqama_csrf=${encodeURIComponent(result.csrf)}; Path=/; SameSite=Strict; Max-Age=604800${secure}`,
         ]);
-        return { account: result.account, expiresAt: result.expiresAt, onboardingRequired: result.onboardingRequired };
+        return {
+            account: result.account,
+            expiresAt: result.expiresAt,
+            onboardingRequired: result.onboardingRequired,
+        };
     }
     async logout(req, res) {
         const token = (0, auth_crypto_1.parseCookie)(req.headers.cookie, 'iqama_session');

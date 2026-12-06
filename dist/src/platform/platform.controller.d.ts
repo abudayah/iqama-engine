@@ -8,13 +8,14 @@ declare class ProvisionMasjidDto {
     longitude: number;
     timezone: string;
     themeColor?: string;
-    adminUsername: string;
+    adminEmail: string;
     adminPassword: string;
     apiKeyName?: string;
 }
 declare class CreateAdminDto {
-    username: string;
+    email: string;
     password: string;
+    role?: 'MASJID_OWNER' | 'MASJID_ADMIN' | 'MASJID_EDITOR';
 }
 declare class CreateCredentialDto {
     name: string;
@@ -23,7 +24,7 @@ declare class CreateCredentialDto {
 declare class UpdateAdminDto {
     password?: string;
     isActive?: boolean;
-    status?: string;
+    role?: 'MASJID_OWNER' | 'MASJID_ADMIN' | 'MASJID_EDITOR';
 }
 declare class UpdateMasjidDto {
     name?: string;
@@ -59,7 +60,7 @@ export declare class PlatformController {
         };
         admin: {
             id: number;
-            username: string;
+            email: string;
         };
         apiCredential: {
             id: number;
@@ -107,19 +108,22 @@ export declare class PlatformController {
     }>;
     listAdmins(id: number): Promise<{
         createdAt: Date;
+        displayName: string | null;
+        email: string;
         id: number;
         isActive: boolean;
         lastLoginAt: Date | null;
-        username: string;
+        role: string;
     }[]>;
     updateAdmin(id: number, adminId: number, dto: UpdateAdminDto, req: AuthenticatedRequest): Promise<{
         id: number;
-        username: string;
+        email: string;
+        role: string;
         isActive: boolean;
     }>;
     createAdmin(id: number, dto: CreateAdminDto, req: AuthenticatedRequest): Promise<{
         id: any;
-        username: any;
+        email: any;
         role: any;
         masjidId: number;
     }>;

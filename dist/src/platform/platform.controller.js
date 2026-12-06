@@ -30,7 +30,7 @@ class ProvisionMasjidDto {
     longitude;
     timezone;
     themeColor;
-    adminUsername;
+    adminEmail;
     adminPassword;
     apiKeyName;
 }
@@ -74,10 +74,9 @@ __decorate([
     __metadata("design:type", String)
 ], ProvisionMasjidDto.prototype, "themeColor", void 0);
 __decorate([
-    (0, class_validator_1.IsString)(),
-    (0, class_validator_1.Matches)(/^[a-z0-9._-]{3,64}$/),
+    (0, class_validator_1.IsEmail)(),
     __metadata("design:type", String)
-], ProvisionMasjidDto.prototype, "adminUsername", void 0);
+], ProvisionMasjidDto.prototype, "adminEmail", void 0);
 __decorate([
     (0, class_validator_1.IsString)(),
     (0, class_validator_1.MinLength)(11),
@@ -89,19 +88,24 @@ __decorate([
     __metadata("design:type", String)
 ], ProvisionMasjidDto.prototype, "apiKeyName", void 0);
 class CreateAdminDto {
-    username;
+    email;
     password;
+    role;
 }
 __decorate([
-    (0, class_validator_1.IsString)(),
-    (0, class_validator_1.Matches)(/^[a-z0-9._-]{3,64}$/i),
+    (0, class_validator_1.IsEmail)(),
     __metadata("design:type", String)
-], CreateAdminDto.prototype, "username", void 0);
+], CreateAdminDto.prototype, "email", void 0);
 __decorate([
     (0, class_validator_1.IsString)(),
     (0, class_validator_1.MinLength)(11),
     __metadata("design:type", String)
 ], CreateAdminDto.prototype, "password", void 0);
+__decorate([
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsIn)(['MASJID_OWNER', 'MASJID_ADMIN', 'MASJID_EDITOR']),
+    __metadata("design:type", String)
+], CreateAdminDto.prototype, "role", void 0);
 class CreateCredentialDto {
     name;
     scopes;
@@ -121,7 +125,7 @@ __decorate([
 class UpdateAdminDto {
     password;
     isActive;
-    status;
+    role;
 }
 __decorate([
     (0, class_validator_1.IsOptional)(),
@@ -136,9 +140,9 @@ __decorate([
 ], UpdateAdminDto.prototype, "isActive", void 0);
 __decorate([
     (0, class_validator_1.IsOptional)(),
-    (0, class_validator_1.IsIn)(['ACTIVE', 'PENDING_APPROVAL', 'SUSPENDED']),
+    (0, class_validator_1.IsIn)(['MASJID_OWNER', 'MASJID_ADMIN', 'MASJID_EDITOR']),
     __metadata("design:type", String)
-], UpdateAdminDto.prototype, "status", void 0);
+], UpdateAdminDto.prototype, "role", void 0);
 class UpdateMasjidDto {
     name;
     address;
@@ -218,7 +222,7 @@ let PlatformController = class PlatformController {
         return this.platform.updateAdmin(id, adminId, req.principal.actorId, dto);
     }
     createAdmin(id, dto, req) {
-        return this.platform.createAdmin(id, dto.username, dto.password, req.principal.actorId);
+        return this.platform.createAdmin(id, dto.email, dto.password, req.principal.actorId, dto.role ?? 'MASJID_ADMIN');
     }
     listCredentials(id) {
         return this.platform.listCredentials(id);
