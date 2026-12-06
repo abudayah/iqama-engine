@@ -40,7 +40,6 @@ import { AdminSessionGuard } from '../auth/admin-session.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { PermissionsGuard } from '../auth/permissions.guard';
 import { Permissions } from '../auth/permissions.decorator';
-import { Roles } from '../auth/roles.decorator';
 import type { AuthenticatedRequest } from '../auth/auth.types';
 import { CreateOverrideDto } from '../admin/dto/create-override.dto';
 import { UpdateOverrideDto } from '../admin/dto/update-override.dto';
@@ -143,7 +142,9 @@ export class PartnerAdminController {
     @Req() req: AuthenticatedRequest,
     @Headers('x-masjid-id') id?: string,
   ) {
-    return this.requireMasjid(this.tenant(req, id));
+    const masjid = await this.requireMasjid(this.tenant(req, id));
+    const { logoKey: _logoKey, ...safeMasjid } = masjid;
+    return safeMasjid;
   }
 
   @Permissions('masjid:profile:write')
