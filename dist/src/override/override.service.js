@@ -19,26 +19,28 @@ let OverrideService = class OverrideService {
     constructor(prisma) {
         this.prisma = prisma;
     }
-    async getOverridesForRange(startDate, endDate) {
+    async getOverridesForRange(startDate, endDate, masjidId = 1) {
         return this.prisma.$queryRaw `
       SELECT * FROM "Override"
-      WHERE substr("startDate", 1, 10) <= ${endDate}
+      WHERE "masjidId" = ${masjidId}
+        AND substr("startDate", 1, 10) <= ${endDate}
         AND substr("endDate",   1, 10) >= ${startDate}
         AND "deletedAt" IS NULL
       ORDER BY "createdAt" DESC
     `;
     }
-    async assertNoOverlap(prayer, startDate, endDate, excludeId) {
-        const clash = await this.findOverlaps(prayer, startDate, endDate, excludeId);
+    async assertNoOverlap(prayer, startDate, endDate, excludeId, masjidId = 1) {
+        const clash = await this.findOverlaps(prayer, startDate, endDate, excludeId, masjidId);
         if (clash.length > 0) {
             const c = clash[0];
             throw new common_1.ConflictException(`Override #${c.id} (${c.prayer} ${c.overrideType} ${c.value}, ${ymd(c.startDate)} to ${ymd(c.endDate)}) already covers ${prayer} within ${startDate} to ${endDate}. Edit or delete it first.`);
         }
     }
-    async findOverlaps(prayer, startDate, endDate, excludeId) {
+    async findOverlaps(prayer, startDate, endDate, excludeId, masjidId = 1) {
         return this.prisma.$queryRaw `
       SELECT * FROM "Override"
-      WHERE "prayer" = ${prayer}
+      WHERE "masjidId" = ${masjidId}
+        AND "prayer" = ${prayer}
         AND substr("startDate", 1, 10) <= ${endDate}
         AND substr("endDate",   1, 10) >= ${startDate}
         AND "deletedAt" IS NULL

@@ -8,6 +8,7 @@ import { IqamaRuleVersionRecord } from '../iqama-rules/iqama-rules.types';
 import { DailySchedule } from '../schedule/daily-schedule.interface';
 export interface BuildOptions {
     rules?: IqamaRuleVersionRecord[];
+    masjidId?: number;
 }
 export declare class ScheduleBuilderService {
     private readonly adhanAdapter;
@@ -19,12 +20,14 @@ export declare class ScheduleBuilderService {
     private readonly logger;
     private readonly timezone;
     private readonly inFlight;
+    private readonly tenantEpoch;
+    private globalEpoch;
     constructor(adhanAdapter: AdhanAdapter, overrideService: OverrideService, prisma: PrismaService, configService: ConfigService, qiyamConfigService: QiyamConfigService, cacheManager: Cache);
     private loadAdhanConfig;
     buildMonth(yearMonth: string, opts?: BuildOptions): Promise<DailySchedule[]>;
     private resolveRawTimes;
     private buildWeeklyContext;
     private computeIqama;
-    getMonth(yearMonth: string): Promise<DailySchedule[]>;
-    invalidateCache(startDate?: string, endDate?: string): Promise<void>;
+    getMonth(yearMonth: string, masjidId?: number): Promise<DailySchedule[]>;
+    invalidateCache(_startDate?: string, _endDate?: string, masjidId?: number): Promise<void>;
 }

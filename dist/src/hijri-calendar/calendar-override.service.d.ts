@@ -8,10 +8,11 @@ export declare function computeFallbackDate(eidType: 'EID_AL_FITR' | 'EID_AL_ADH
 export declare class CalendarOverrideService {
     private readonly prisma;
     constructor(prisma: PrismaService);
-    getStatus(): Promise<HijriCalendarStatusDto>;
+    getStatus(timezone?: string): Promise<HijriCalendarStatusDto>;
     deleteCalendarOverride(hijriYear: number, hijriMonth: number): Promise<void>;
     upsertCalendarOverride(hijriYear: number, hijriMonth: number, length: number): Promise<void>;
-    upsertSpecialPrayer(type: string, hijriYear: number, date: string, prayers: unknown[]): Promise<void>;
-    submitOverride(dto: SubmitOverrideDto): Promise<void>;
-    getEidPrayers(today: string, admin?: boolean): Promise<EidPrayerRecordDto[]>;
+    upsertSpecialPrayer(type: string, hijriYear: number, date: string, prayers: unknown[], masjidId?: number): Promise<void>;
+    submitOverride(dto: SubmitOverrideDto, masjidId?: number): Promise<void>;
+    deleteSpecialPrayer(type: string, hijriYear: number, masjidId?: number): Promise<void>;
+    getEidPrayers(today: string, admin?: boolean, masjidId?: number, timezone?: string): Promise<EidPrayerRecordDto[]>;
 }

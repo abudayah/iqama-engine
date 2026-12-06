@@ -5,6 +5,8 @@ exports.isAdminRoute = isAdminRoute;
 const constants_1 = require("@nestjs/common/constants");
 const crypto_1 = require("crypto");
 const api_key_guard_1 = require("../auth/api-key.guard");
+const admin_session_guard_1 = require("../auth/admin-session.guard");
+const partner_api_key_guard_1 = require("../auth/partner-api-key.guard");
 exports.THROTTLE_WINDOW_MS = 60_000;
 exports.PUBLIC_LIMIT_PER_MIN = 300;
 exports.ADMIN_LIMIT_PER_MIN = 120;
@@ -13,7 +15,7 @@ function isAdminRoute(context) {
         ...(Reflect.getMetadata(constants_1.GUARDS_METADATA, context.getHandler()) ?? []),
         ...(Reflect.getMetadata(constants_1.GUARDS_METADATA, context.getClass()) ?? []),
     ];
-    return guards.includes(api_key_guard_1.ApiKeyGuard);
+    return guards.includes(api_key_guard_1.ApiKeyGuard) || guards.includes(admin_session_guard_1.AdminSessionGuard) || guards.includes(partner_api_key_guard_1.PartnerApiKeyGuard);
 }
 exports.THROTTLER_OPTIONS = [
     {

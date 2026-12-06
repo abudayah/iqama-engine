@@ -295,6 +295,7 @@ export declare class IqamaRulesController {
     }>;
     createVersion(dto: CreateIqamaRulesVersionDto): Promise<{
         id: number;
+        masjidId: number;
         effectiveFrom: string;
         settings: string;
         reason: string | null;

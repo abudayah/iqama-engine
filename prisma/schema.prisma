@@ -6,23 +6,47 @@ datasource db {
   provider = "sqlite"
 }
 
+model Masjid {
+  id                 Int               @id @default(autoincrement())
+  slug               String            @unique
+  name               String
+  address            String?
+  latitude           Float
+  longitude          Float
+  timezone           String
+  isActive           Boolean           @default(true)
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
+  overrides          Override[]
+  specialPrayers     SpecialPrayer[]
+  qiyamConfigs       QiyamConfig[]
+  iqamaRuleVersions  IqamaRuleVersion[]
+  admins             AdminAccount[]
+  apiCredentials     ApiCredential[]
+  auditLogs          AuditLog[]
+}
+
 model Override {
   id           Int       @id @default(autoincrement())
-  prayer       String    // "fajr" | "dhuhr" | "asr" | "maghrib" | "isha"
-  overrideType String    // "FIXED" | "OFFSET"
-  value        String    // HH:mm for FIXED, integer minutes as string for OFFSET
+  masjidId     Int
+  masjid       Masjid    @relation(fields: [masjidId], references: [id])
+  prayer       String
+  overrideType String
+  value        String
   startDate    DateTime
   endDate      DateTime
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
-  deletedAt    DateTime? // soft delete — null means active
+  deletedAt    DateTime?
+
+  @@index([masjidId, prayer, startDate, endDate])
 }
 
 model CalendarOverride {
   id                 Int      @id @default(autoincrement())
   hijri_year         Int
-  hijri_month        Int      // 1–12
-  length             Int      // 29 or 30
+  hijri_month        Int
+  length             Int
   is_manual_override Boolean  @default(true)
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
@@ -32,64 +56,130 @@ model CalendarOverride {
 
 model SpecialPrayer {
   id         Int      @id @default(autoincrement())
-  type       String   // "EID_AL_FITR" | "EID_AL_ADHA"
+  masjidId   Int
+  masjid     Masjid   @relation(fields: [masjidId], references: [id])
+  type       String
   hijri_year Int
-  date       String   // YYYY-MM-DD Gregorian date
-  prayers    String   // JSON string: Array of { label: string, time: string }
+  date       String
+  prayers    String
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 
-  @@unique([hijri_year, type])
+  @@unique([masjidId, hijri_year, type])
+  @@index([masjidId, hijri_year])
 }
 
 model QiyamConfig {
   id         Int      @id @default(autoincrement())
-  hijri_year Int      @unique
-  start_time String   // HH:mm
+  masjidId   Int
+  masjid     Masjid   @relation(fields: [masjidId], references: [id])
+  hijri_year Int
+  start_time String
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
+
+  @@unique([masjidId, hijri_year])
+  @@index([masjidId])
 }
 
-// ── Adhan Configuration ───────────────────────────────────────────────────────
-
-/// Base Adhan configuration, append-only, versioned by effective date.
-/// The resolver picks the version with the greatest effectiveFrom <= requested date.
 model AdhanConfigVersion {
   id            Int      @id @default(autoincrement())
-  effectiveFrom String   // 'YYYY-MM-DD' in masjid timezone
-  settings      String   // JSON (AdhanSettings), validated on write
+  effectiveFrom String
+  settings      String
   createdBy     String
   createdAt     DateTime @default(now())
 
   @@index([effectiveFrom])
 }
 
-/// Sparse, date-ranged Adhan configuration (e.g. Ramadan, summer high-latitude).
-/// Fields present in a period override corresponding base fields for dates in range.
 model AdhanConfigPeriod {
-  id        Int      @id @default(autoincrement())
+  id        Int       @id @default(autoincrement())
   label     String
-  startDate String   // 'YYYY-MM-DD'
-  endDate   String   // 'YYYY-MM-DD'
-  settings  String   // JSON (partial AdhanSettings), validated on write
+  startDate String
+  endDate   String
+  settings  String
   createdBy String
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-  deletedAt DateTime? // soft-delete
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
 
   @@index([startDate, endDate])
 }
 
-/// Iqama rule set (all five prayers), append-only, versioned by effective date.
-/// The active version for a date is the one with the greatest effectiveFrom <= date
-/// (ties: higher id wins). Mirrors AdhanConfigVersion.
 model IqamaRuleVersion {
   id            Int      @id @default(autoincrement())
-  effectiveFrom String   // 'YYYY-MM-DD' in masjid timezone
-  settings      String   // JSON (RuleSet), validated on write
-  reason        String?  // optional note, max 500 chars (validated in the API)
+  masjidId      Int
+  masjid        Masjid   @relation(fields: [masjidId], references: [id])
+  effectiveFrom String
+  settings      String
+  reason        String?
   createdBy     String
   createdAt     DateTime @default(now())
 
-  @@index([effectiveFrom])
+  @@index([masjidId, effectiveFrom])
+}
+
+model AdminAccount {
+  id           Int       @id @default(autoincrement())
+  username     String    @unique
+  passwordHash String
+  role         String
+  masjidId     Int?
+  masjid       Masjid?   @relation(fields: [masjidId], references: [id])
+  isActive     Boolean   @default(true)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  lastLoginAt  DateTime?
+  sessions     AdminSession[]
+  auditLogs    AuditLog[]
+
+  @@index([masjidId, role])
+}
+
+model ApiCredential {
+  id          Int       @id @default(autoincrement())
+  masjidId    Int
+  masjid      Masjid    @relation(fields: [masjidId], references: [id])
+  name        String
+  keyPrefix   String
+  keyHash     String    @unique
+  scopes      String
+  createdBy   Int?
+  createdAt   DateTime  @default(now())
+  lastUsedAt  DateTime?
+  expiresAt   DateTime?
+  revokedAt   DateTime?
+
+  @@index([masjidId, revokedAt])
+}
+
+model AdminSession {
+  id          Int          @id @default(autoincrement())
+  adminId     Int
+  admin       AdminAccount @relation(fields: [adminId], references: [id], onDelete: Cascade)
+  tokenHash   String       @unique
+  csrfHash    String
+  expiresAt   DateTime
+  createdAt   DateTime     @default(now())
+
+  @@index([adminId, expiresAt])
+}
+
+model AuditLog {
+  id           Int           @id @default(autoincrement())
+  actorId      Int?
+  actor        AdminAccount? @relation(fields: [actorId], references: [id])
+  actorRole    String
+  masjidId     Int?
+  masjid       Masjid?       @relation(fields: [masjidId], references: [id])
+  action       String
+  resourceType String
+  resourceId   String?
+  beforeJson   String?
+  afterJson    String?
+  requestId    String?
+  createdAt    DateTime      @default(now())
+
+  @@index([masjidId, createdAt])
+  @@index([actorId, createdAt])
 }

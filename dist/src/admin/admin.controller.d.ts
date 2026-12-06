@@ -10,6 +10,7 @@ export declare class AdminController {
     constructor(prisma: PrismaService, scheduleBuilder: ScheduleBuilderService, overrideService: OverrideService);
     createOverride(dto: CreateOverrideDto): Promise<{
         id: number;
+        masjidId: number;
         prayer: string;
         overrideType: string;
         value: string;
@@ -21,6 +22,7 @@ export declare class AdminController {
     }>;
     listOverrides(): Promise<{
         id: number;
+        masjidId: number;
         prayer: string;
         overrideType: string;
         value: string;
@@ -32,6 +34,7 @@ export declare class AdminController {
     }[]>;
     getOverride(id: number): Promise<{
         id: number;
+        masjidId: number;
         prayer: string;
         overrideType: string;
         value: string;
@@ -43,6 +46,7 @@ export declare class AdminController {
     }>;
     updateOverride(id: number, dto: UpdateOverrideDto): Promise<{
         id: number;
+        masjidId: number;
         prayer: string;
         overrideType: string;
         value: string;

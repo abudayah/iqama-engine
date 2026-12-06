@@ -57,6 +57,8 @@ let ScheduleBuilderService = ScheduleBuilderService_1 = class ScheduleBuilderSer
     logger = new common_1.Logger(ScheduleBuilderService_1.name);
     timezone;
     inFlight = new Map();
+    tenantEpoch = new Map();
+    globalEpoch = 0;
     constructor(adhanAdapter, overrideService, prisma, configService, qiyamConfigService, cacheManager) {
         this.adhanAdapter = adhanAdapter;
         this.overrideService = overrideService;
@@ -82,9 +84,25 @@ let ScheduleBuilderService = ScheduleBuilderService_1 = class ScheduleBuilderSer
         };
     }
     async buildMonth(yearMonth, opts) {
-        const tz = this.timezone;
+        const masjidId = opts?.masjidId ?? 1;
+        const prismaWithMasjid = this.prisma;
+        const masjid = await prismaWithMasjid.masjid?.findUnique?.({
+            where: { id: masjidId },
+        });
+        if (prismaWithMasjid.masjid?.findUnique && (!masjid || !masjid.isActive)) {
+            throw new Error('Masjid is missing or inactive');
+        }
+        const tz = masjid?.timezone ?? this.timezone;
+        const location = {
+            latitude: masjid?.latitude ??
+                this.configService.get('app.masjidLatitude'),
+            longitude: masjid?.longitude ??
+                this.configService.get('app.masjidLongitude'),
+            timezone: tz,
+        };
         const ruleRows = opts?.rules ??
             (await this.prisma.iqamaRuleVersion.findMany({
+                where: { masjidId },
                 orderBy: { effectiveFrom: 'asc' },
             }));
         const ruleSetCache = new Map();
@@ -113,7 +131,7 @@ let ScheduleBuilderService = ScheduleBuilderService_1 = class ScheduleBuilderSer
         const monthStart = `${yearMonth}-01`;
         const monthEnd = `${yearMonth}-${String(daysInMonth).padStart(2, '0')}`;
         const specialPrayers = await this.prisma.specialPrayer.findMany({
-            where: { date: { gte: monthStart, lte: monthEnd } },
+            where: { masjidId, date: { gte: monthStart, lte: monthEnd } },
         });
         const eidByDate = new Map();
         for (const sp of specialPrayers) {
@@ -129,11 +147,11 @@ let ScheduleBuilderService = ScheduleBuilderService_1 = class ScheduleBuilderSer
                 eidByDate.set((0, dayjs_1.default)(sp.date).add(offset, 'day').format('YYYY-MM-DD'), entry);
             }
         }
-        const monthOverrides = await this.overrideService.getOverridesForRange(monthStart, monthEnd);
+        const monthOverrides = await this.overrideService.getOverridesForRange(monthStart, monthEnd, masjidId);
         const schedules = [];
         const firstDay = dayjs_1.default.tz(`${yearMonth}-01`, tz);
         const hijriYear = (0, hijri_utils_1.getHijriComponents)(firstDay).year;
-        const qiyamConfig = await this.qiyamConfigService.getForYear(hijriYear);
+        const qiyamConfig = await this.qiyamConfigService.getForYear(hijriYear, masjidId);
         const weeklyCtxCache = new Map();
         const getWeeklyCtx = (date) => {
             const d = dayjs_1.default.tz(date, tz);
@@ -145,13 +163,13 @@ let ScheduleBuilderService = ScheduleBuilderService_1 = class ScheduleBuilderSer
             const cached = weeklyCtxCache.get(weekFridayKey);
             if (cached)
                 return cached;
-            const ctx = this.buildWeeklyContext(date, tz, adhanConfig);
+            const ctx = this.buildWeeklyContext(date, tz, adhanConfig, location);
             weeklyCtxCache.set(weekFridayKey, ctx);
             return ctx;
         };
         for (let day = 1; day <= daysInMonth; day++) {
             const date = `${yearMonth}-${String(day).padStart(2, '0')}`;
-            const { raw, effectiveMethod, azanCustomized } = this.resolveRawTimes(date, tz, adhanConfig);
+            const { raw, effectiveMethod, azanCustomized } = this.resolveRawTimes(date, tz, adhanConfig, location);
             const overrides = monthOverrides.filter((o) => toYmd(o.startDate) <= date && toYmd(o.endDate) >= date);
             const weeklyCtx = getWeeklyCtx(date);
             const ruleSet = ruleSetFor(date);
@@ -236,13 +254,13 @@ let ScheduleBuilderService = ScheduleBuilderService_1 = class ScheduleBuilderSer
         }
         return schedules;
     }
-    resolveRawTimes(date, tz, adhanConfig) {
+    resolveRawTimes(date, tz, adhanConfig, location) {
         const dateObj = dayjs_1.default.tz(`${date}T12:00:00`, tz).toDate();
         const azanCustomized = {};
         if (adhanConfig.versions.length > 0) {
             try {
                 const resolved = (0, adhan_config_resolver_1.resolveAdhanSettings)(date, adhanConfig.versions, adhanConfig.periods);
-                const raw = this.adhanAdapter.getPrayerTimesFromConfig(dateObj, resolved);
+                const raw = this.adhanAdapter.getPrayerTimesFromConfig(dateObj, resolved, location);
                 for (const key of ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha']) {
                     azanCustomized[key] =
                         (resolved.perPrayer[key]
@@ -259,12 +277,12 @@ let ScheduleBuilderService = ScheduleBuilderService_1 = class ScheduleBuilderSer
             }
         }
         return {
-            raw: this.adhanAdapter.getPrayerTimes(dateObj),
+            raw: this.adhanAdapter.getPrayerTimes(dateObj, location),
             effectiveMethod: 'ISNA',
             azanCustomized: {},
         };
     }
-    buildWeeklyContext(date, tz, adhanConfig) {
+    buildWeeklyContext(date, tz, adhanConfig, location) {
         const d = dayjs_1.default.tz(date, tz);
         const dayOfWeek = d.day();
         const daysSinceFriday = (dayOfWeek + 2) % 7;
@@ -273,7 +291,7 @@ let ScheduleBuilderService = ScheduleBuilderService_1 = class ScheduleBuilderSer
         for (let i = 0; i < 7; i++) {
             const weekDate = weekStart.add(i, 'day');
             const weekDateStr = weekDate.format('YYYY-MM-DD');
-            const { raw: weekRaw } = this.resolveRawTimes(weekDateStr, tz, adhanConfig);
+            const { raw: weekRaw } = this.resolveRawTimes(weekDateStr, tz, adhanConfig, location);
             rawWeek.push({ date: weekDateStr, raw: weekRaw });
         }
         return rawWeek;
@@ -286,8 +304,10 @@ let ScheduleBuilderService = ScheduleBuilderService_1 = class ScheduleBuilderSer
         }
         return out;
     }
-    async getMonth(yearMonth) {
-        const cacheKey = `schedule:${yearMonth}`;
+    async getMonth(yearMonth, masjidId = 1) {
+        const globalEpoch = this.globalEpoch;
+        const tenantEpoch = this.tenantEpoch.get(masjidId) ?? 0;
+        const cacheKey = `schedule:${masjidId}:g${globalEpoch}:t${tenantEpoch}:${yearMonth}`;
         const cached = await this.cacheManager.get(cacheKey);
         if (cached) {
             return cached;
@@ -296,37 +316,27 @@ let ScheduleBuilderService = ScheduleBuilderService_1 = class ScheduleBuilderSer
         if (existing) {
             return existing;
         }
-        const build = this.buildMonth(yearMonth).then(async (schedules) => {
+        const build = this.buildMonth(yearMonth, { masjidId })
+            .then(async (schedules) => {
             if (this.inFlight.get(cacheKey) === build) {
                 await this.cacheManager.set(cacheKey, schedules);
-                this.inFlight.delete(cacheKey);
             }
             return schedules;
+        })
+            .finally(() => {
+            if (this.inFlight.get(cacheKey) === build) {
+                this.inFlight.delete(cacheKey);
+            }
         });
         this.inFlight.set(cacheKey, build);
         return build;
     }
-    async invalidateCache(startDate, endDate) {
-        if (!startDate && !endDate) {
-            this.inFlight.clear();
-            await this.cacheManager.clear();
+    async invalidateCache(_startDate, _endDate, masjidId = 1) {
+        if (masjidId === 0) {
+            this.globalEpoch++;
             return;
         }
-        const startDateStr = startDate.substring(0, 10);
-        const endDateStr = (endDate || startDate).substring(0, 10);
-        const start = (0, dayjs_1.default)(startDateStr);
-        const end = (0, dayjs_1.default)(endDateStr);
-        const monthsToInvalidate = new Set();
-        let current = start.startOf('month');
-        while (current.isBefore(end) || current.isSame(end, 'month')) {
-            monthsToInvalidate.add(current.format('YYYY-MM'));
-            current = current.add(1, 'month');
-        }
-        for (const yearMonth of monthsToInvalidate) {
-            const cacheKey = `schedule:${yearMonth}`;
-            this.inFlight.delete(cacheKey);
-            await this.cacheManager.del(cacheKey);
-        }
+        this.tenantEpoch.set(masjidId, (this.tenantEpoch.get(masjidId) ?? 0) + 1);
     }
 };
 exports.ScheduleBuilderService = ScheduleBuilderService;

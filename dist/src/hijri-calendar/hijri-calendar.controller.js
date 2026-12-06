@@ -39,12 +39,12 @@ let HijriCalendarController = class HijriCalendarController {
     }
     async submitOverride(dto) {
         await this.calendarOverrideService.submitOverride(dto);
-        await this.scheduleBuilder.invalidateCache();
+        await this.scheduleBuilder.invalidateCache(undefined, undefined, 0);
     }
     async deleteOverride() {
         const { year: hijriYear, month: hijriMonth } = (0, hijri_utils_1.getHijriComponents)((0, dayjs_1.default)());
         await this.calendarOverrideService.deleteCalendarOverride(hijriYear, hijriMonth);
-        await this.scheduleBuilder.invalidateCache();
+        await this.scheduleBuilder.invalidateCache(undefined, undefined, 0);
     }
     async getEidPrayers(date, admin) {
         const today = date && /^\d{4}-\d{2}-\d{2}$/.test(date)
@@ -59,7 +59,7 @@ let HijriCalendarController = class HijriCalendarController {
     async saveQiyamConfig(dto) {
         const { year: hijriYear } = (0, hijri_utils_1.getHijriComponents)((0, dayjs_1.default)());
         await this.qiyamConfigService.upsert(hijriYear, dto.start_time);
-        await this.scheduleBuilder.invalidateCache();
+        await this.scheduleBuilder.invalidateCache(undefined, undefined, 1);
     }
 };
 exports.HijriCalendarController = HijriCalendarController;

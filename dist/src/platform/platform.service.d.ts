@@ -1,0 +1,116 @@
+import { PrismaService } from '../prisma/prisma.service';
+export declare class PlatformService {
+    private readonly prisma;
+    constructor(prisma: PrismaService);
+    provision(dto: {
+        name: string;
+        slug: string;
+        address?: string;
+        latitude: number;
+        longitude: number;
+        timezone: string;
+        adminUsername: string;
+        adminPassword: string;
+        apiKeyName?: string;
+    }, actorId: number): Promise<{
+        masjid: {
+            id: number;
+            slug: string;
+            name: string;
+            address: string | null;
+            latitude: number;
+            longitude: number;
+            timezone: string;
+            isActive: boolean;
+            createdAt: Date;
+            updatedAt: Date;
+        };
+        admin: {
+            id: number;
+            username: string;
+        };
+        apiCredential: {
+            id: number;
+            name: string;
+            keyPrefix: string;
+            key: string;
+        };
+    }>;
+    list(): import(".prisma/client").Prisma.PrismaPromise<{
+        _count: {
+            admins: number;
+            apiCredentials: number;
+        };
+        address: string | null;
+        createdAt: Date;
+        id: number;
+        isActive: boolean;
+        latitude: number;
+        longitude: number;
+        name: string;
+        slug: string;
+        timezone: string;
+        updatedAt: Date;
+    }[]>;
+    update(id: number, dto: {
+        name?: string;
+        address?: string;
+        latitude?: number;
+        longitude?: number;
+        timezone?: string;
+        isActive?: boolean;
+    }, actorId: number): Promise<{
+        id: number;
+        slug: string;
+        name: string;
+        address: string | null;
+        latitude: number;
+        longitude: number;
+        timezone: string;
+        isActive: boolean;
+        createdAt: Date;
+        updatedAt: Date;
+    }>;
+    createAdmin(masjidId: number, username: string, password: string, actorId: number): Promise<{
+        id: any;
+        username: any;
+        role: any;
+        masjidId: number;
+    }>;
+    createCredential(masjidId: number, name: string, scopes: string[], actorId: number): Promise<{
+        id: number;
+        name: string;
+        keyPrefix: string;
+        scopes: string[];
+        key: string;
+    }>;
+    listAdmins(masjidId: number): Promise<{
+        createdAt: Date;
+        id: number;
+        isActive: boolean;
+        lastLoginAt: Date | null;
+        username: string;
+    }[]>;
+    updateAdmin(masjidId: number, adminId: number, actorId: number, input: {
+        password?: string;
+        isActive?: boolean;
+    }): Promise<{
+        id: number;
+        username: string;
+        isActive: boolean;
+    }>;
+    listCredentials(masjidId: number): Promise<{
+        createdAt: Date;
+        expiresAt: Date | null;
+        id: number;
+        keyPrefix: string;
+        lastUsedAt: Date | null;
+        name: string;
+        revokedAt: Date | null;
+        scopes: string;
+    }[]>;
+    revokeCredential(id: number, actorId: number, masjidId: number): Promise<{
+        id: number;
+        revokedAt: Date | null;
+    }>;
+}

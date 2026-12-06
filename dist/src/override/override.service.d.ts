@@ -15,9 +15,9 @@ export interface Override {
 export declare class OverrideService {
     private readonly prisma;
     constructor(prisma: PrismaService);
-    getOverridesForRange(startDate: string, endDate: string): Promise<Override[]>;
-    assertNoOverlap(prayer: string, startDate: string, endDate: string, excludeId?: number): Promise<void>;
-    findOverlaps(prayer: string, startDate: string, endDate: string, excludeId?: number): Promise<Override[]>;
+    getOverridesForRange(startDate: string, endDate: string, masjidId?: number): Promise<Override[]>;
+    assertNoOverlap(prayer: string, startDate: string, endDate: string, excludeId?: number, masjidId?: number): Promise<void>;
+    findOverlaps(prayer: string, startDate: string, endDate: string, excludeId?: number, masjidId?: number): Promise<Override[]>;
     applyOverrides(rawAzanTimes: Record<string, Dayjs>, rulesIqamaTimes: IqamaTimes, overrides: Override[]): {
         iqamaTimes: IqamaTimes;
         hasOverrides: boolean;

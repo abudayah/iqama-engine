@@ -50,16 +50,22 @@ let IqamaRulesService = class IqamaRulesService {
         this.timezone =
             this.configService.get('app.masjidTimezone') ?? 'UTC';
     }
-    today() {
-        return new Date().toLocaleDateString('sv-SE', { timeZone: this.timezone });
+    async today(masjidId = 1) {
+        const prismaWithMasjid = this.prisma;
+        const masjid = await prismaWithMasjid.masjid?.findUnique?.({ where: { id: masjidId } });
+        if (prismaWithMasjid.masjid?.findUnique && (!masjid || !masjid.isActive))
+            throw new common_1.BadRequestException('Masjid is missing or inactive');
+        return new Date().toLocaleDateString('sv-SE', { timeZone: masjid?.timezone ?? this.timezone });
     }
-    allVersions() {
+    allVersions(masjidId = 1) {
         return this.prisma.iqamaRuleVersion.findMany({
+            where: { masjidId },
             orderBy: { effectiveFrom: 'asc' },
         });
     }
-    async latestVersionId() {
+    async latestVersionId(masjidId = 1) {
         const latest = await this.prisma.iqamaRuleVersion.findFirst({
+            where: { masjidId },
             orderBy: { id: 'desc' },
             select: { id: true },
         });
@@ -70,13 +76,14 @@ let IqamaRulesService = class IqamaRulesService {
             .update(`${(0, iqama_rules_canonical_1.canonicalJson)(rules)}|${effectiveFrom}`)
             .digest('hex');
     }
-    issuePreviewId(requestHash, revision, conflictCount) {
+    issuePreviewId(requestHash, revision, conflictCount, masjidId = 1) {
         const id = `ipv_${(0, crypto_1.randomBytes)(8).toString('hex')}`;
         this.previewTokens.set(id, {
             requestHash,
             revision,
             expiresAt: Date.now() + PREVIEW_TTL_MS,
             conflictCount,
+            masjidId,
         });
         for (const [k, v] of this.previewTokens) {
             if (v.expiresAt < Date.now())
@@ -84,12 +91,15 @@ let IqamaRulesService = class IqamaRulesService {
         }
         return id;
     }
-    consumePreviewId(id, requestHash, revision, acknowledgeConflicts) {
+    consumePreviewId(id, requestHash, revision, acknowledgeConflicts, masjidId = 1) {
         const fail = (code, message, extra = {}) => new common_1.UnprocessableEntityException({ code, message, ...extra });
         const token = this.previewTokens.get(id);
         if (!token || token.expiresAt < Date.now()) {
             this.previewTokens.delete(id);
             throw fail('IQAMA_PREVIEW_INVALID', 'Preview token not found, expired or already used. Please run the preview again.');
+        }
+        if (token.masjidId !== masjidId) {
+            throw fail('IQAMA_PREVIEW_MISMATCH', 'Preview token belongs to another masjid.');
         }
         if (token.requestHash !== requestHash) {
             throw fail('IQAMA_PREVIEW_MISMATCH', 'The rules or effective date differ from the ones that were previewed. Please run the preview again.');
@@ -102,7 +112,7 @@ let IqamaRulesService = class IqamaRulesService {
         }
         this.previewTokens.delete(id);
     }
-    async validateDraft(settingsJson, requestedFrom) {
+    async validateDraft(settingsJson, requestedFrom, masjidId = 1) {
         let rules;
         try {
             rules = JSON.parse(settingsJson);
@@ -110,12 +120,12 @@ let IqamaRulesService = class IqamaRulesService {
         catch {
             throw new common_1.BadRequestException('settings must be valid JSON');
         }
-        const today = this.today();
+        const today = await this.today(masjidId);
         const effectiveFrom = requestedFrom ?? nextFriday(today);
         if (effectiveFrom < today) {
             throw new common_1.BadRequestException(`effectiveFrom (${effectiveFrom}) cannot be earlier than today (${today}).`);
         }
-        const versions = await this.allVersions();
+        const versions = await this.allVersions(masjidId);
         const latest = [...versions]
             .sort((a, b) => a.effectiveFrom.localeCompare(b.effectiveFrom) || a.id - b.id)
             .at(-1);
@@ -147,11 +157,12 @@ let IqamaRulesService = class IqamaRulesService {
             requestHash: this.requestHash(rules, effectiveFrom),
         };
     }
-    async getConfig() {
-        const today = this.today();
+    async getConfig(masjidId = 1) {
+        const today = await this.today(masjidId);
+        const masjid = await this.prisma.masjid?.findUnique?.({ where: { id: masjidId } });
         const [versions, currentRevision] = await Promise.all([
-            this.allVersions(),
-            this.latestVersionId(),
+            this.allVersions(masjidId),
+            this.latestVersionId(masjidId),
         ]);
         const describe = (row) => {
             let rules = null;
@@ -179,7 +190,7 @@ let IqamaRulesService = class IqamaRulesService {
             mode: 'db',
             currentRevision,
             today,
-            timezone: this.timezone,
+            timezone: masjid?.timezone ?? this.timezone,
             defaultEffectiveFrom: nextFriday(today),
             effective: effectiveRow ? describe(effectiveRow) : null,
             latest: latestRow ? describe(latestRow) : null,
@@ -200,9 +211,9 @@ let IqamaRulesService = class IqamaRulesService {
     getCatalog() {
         return iqama_rules_catalog_1.RULE_CATALOG;
     }
-    async preview(dto) {
-        const { effectiveFrom, warnings, versions, requestHash } = await this.validateDraft(dto.settings, dto.effectiveFrom);
-        const currentRevision = await this.latestVersionId();
+    async preview(dto, masjidId = 1) {
+        const { effectiveFrom, warnings, versions, requestHash } = await this.validateDraft(dto.settings, dto.effectiveFrom, masjidId);
+        const currentRevision = await this.latestVersionId(masjidId);
         const proposedRecord = {
             id: currentRevision + 1,
             effectiveFrom,
@@ -226,9 +237,11 @@ let IqamaRulesService = class IqamaRulesService {
         for (const m of months) {
             const cur = await this.scheduleBuilder.buildMonth(m, {
                 rules: currentRules,
+                masjidId,
             });
             const prop = await this.scheduleBuilder.buildMonth(m, {
                 rules: proposedRules,
+                masjidId,
             });
             current.push(...cur.filter(inRange));
             proposed.push(...prop.filter(inRange));
@@ -302,7 +315,7 @@ let IqamaRulesService = class IqamaRulesService {
             return { date: p.date, day_of_week: p.day_of_week, prayers };
         });
         return {
-            previewId: this.issuePreviewId(requestHash, currentRevision, conflictDays),
+            previewId: this.issuePreviewId(requestHash, currentRevision, conflictDays, masjidId),
             currentRevision,
             effectiveFrom,
             requestHash,
@@ -324,21 +337,22 @@ let IqamaRulesService = class IqamaRulesService {
             },
         };
     }
-    async createVersion(dto, actor) {
-        const currentRevision = await this.latestVersionId();
+    async createVersion(dto, actor, masjidId = 1) {
+        const currentRevision = await this.latestVersionId(masjidId);
         if (dto.expectedRevision !== currentRevision) {
             throw new common_1.ConflictException(`Rules changed since you opened this page (expected revision ${dto.expectedRevision}, current is ${currentRevision}). Please reload and review the latest values.`);
         }
-        const { effectiveFrom, requestHash } = await this.validateDraft(dto.settings, dto.effectiveFrom);
+        const { effectiveFrom, requestHash } = await this.validateDraft(dto.settings, dto.effectiveFrom, masjidId);
         if (dto.requestHash !== undefined && dto.requestHash !== requestHash) {
             throw new common_1.UnprocessableEntityException({
                 code: 'IQAMA_PREVIEW_MISMATCH',
                 message: 'requestHash does not match the submitted settings and effectiveFrom. Please run the preview again.',
             });
         }
-        this.consumePreviewId(dto.previewId, requestHash, dto.expectedRevision, dto.acknowledgeConflicts === true);
+        this.consumePreviewId(dto.previewId, requestHash, dto.expectedRevision, dto.acknowledgeConflicts === true, masjidId);
         const version = await this.prisma.iqamaRuleVersion.create({
             data: {
+                masjidId,
                 effectiveFrom,
                 settings: dto.settings,
                 createdBy: actor,
@@ -346,7 +360,7 @@ let IqamaRulesService = class IqamaRulesService {
             },
         });
         const endOfNextYear = `${new Date().getFullYear() + 1}-12-31`;
-        await this.scheduleBuilder.invalidateCache(effectiveFrom, endOfNextYear);
+        await this.scheduleBuilder.invalidateCache(effectiveFrom, endOfNextYear, masjidId);
         return version;
     }
 };

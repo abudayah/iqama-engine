@@ -8,6 +8,7 @@ var __decorate = (this && this.__decorate) || function (decorators, target, key,
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.ScheduleModule = void 0;
 const common_1 = require("@nestjs/common");
+const auth_module_1 = require("../auth/auth.module");
 const schedule_builder_module_1 = require("../schedule-builder/schedule-builder.module");
 const schedule_service_1 = require("./schedule.service");
 const schedule_controller_1 = require("./schedule.controller");
@@ -16,7 +17,7 @@ let ScheduleModule = class ScheduleModule {
 exports.ScheduleModule = ScheduleModule;
 exports.ScheduleModule = ScheduleModule = __decorate([
     (0, common_1.Module)({
-        imports: [schedule_builder_module_1.ScheduleBuilderModule],
+        imports: [schedule_builder_module_1.ScheduleBuilderModule, auth_module_1.AuthModule],
         controllers: [schedule_controller_1.ScheduleController],
         providers: [schedule_service_1.ScheduleService],
         exports: [schedule_service_1.ScheduleService],

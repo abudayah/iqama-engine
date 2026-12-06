@@ -12,6 +12,8 @@ const config_1 = require("@nestjs/config");
 const cache_manager_1 = require("@nestjs/cache-manager");
 const app_config_1 = require("./config/app.config");
 const schedule_module_1 = require("./schedule/schedule.module");
+const auth_module_1 = require("./auth/auth.module");
+const platform_module_1 = require("./platform/platform.module");
 const admin_module_1 = require("./admin/admin.module");
 const health_module_1 = require("./health/health.module");
 const hijri_calendar_module_1 = require("./hijri-calendar/hijri-calendar.module");
@@ -37,9 +39,11 @@ exports.AppModule = AppModule = __decorate([
             cache_manager_1.CacheModule.register({
                 isGlobal: true,
                 ttl: 10 * 60 * 1000,
-                max: 100,
+                max: 5000,
             }),
             throttler_1.ThrottlerModule.forRoot(throttle_config_1.THROTTLER_OPTIONS),
+            auth_module_1.AuthModule,
+            platform_module_1.PlatformModule,
             schedule_module_1.ScheduleModule,
             admin_module_1.AdminModule,
             health_module_1.HealthModule,

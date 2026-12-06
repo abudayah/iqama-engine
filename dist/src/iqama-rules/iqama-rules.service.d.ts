@@ -21,7 +21,7 @@ export declare class IqamaRulesService {
     private issuePreviewId;
     private consumePreviewId;
     private validateDraft;
-    getConfig(): Promise<{
+    getConfig(masjidId?: number): Promise<{
         mode: 'db';
         currentRevision: number;
         today: string;
@@ -260,7 +260,7 @@ export declare class IqamaRulesService {
             readonly fajrSunriseConflictPolicy: 'gap-wins-with-acknowledgement';
         };
     };
-    preview(dto: PreviewIqamaRulesDto): Promise<{
+    preview(dto: PreviewIqamaRulesDto, masjidId?: number): Promise<{
         previewId: string;
         currentRevision: number;
         effectiveFrom: string;
@@ -310,8 +310,9 @@ export declare class IqamaRulesService {
             };
         };
     }>;
-    createVersion(dto: CreateIqamaRulesVersionDto, actor: string): Promise<{
+    createVersion(dto: CreateIqamaRulesVersionDto, actor: string, masjidId?: number): Promise<{
         id: number;
+        masjidId: number;
         effectiveFrom: string;
         settings: string;
         reason: string | null;

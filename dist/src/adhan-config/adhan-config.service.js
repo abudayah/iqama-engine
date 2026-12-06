@@ -278,7 +278,7 @@ let AdhanConfigService = class AdhanConfigService {
             },
         });
         const endOfYear = `${new Date().getFullYear() + 1}-12-31`;
-        await this.scheduleBuilder.invalidateCache(dto.effectiveFrom, endOfYear);
+        await this.scheduleBuilder.invalidateCache(dto.effectiveFrom, endOfYear, 0);
         return version;
     }
     async createPeriod(dto, actor) {
@@ -314,7 +314,7 @@ let AdhanConfigService = class AdhanConfigService {
                 createdBy: actor,
             },
         });
-        await this.scheduleBuilder.invalidateCache(dto.startDate, dto.endDate);
+        await this.scheduleBuilder.invalidateCache(dto.startDate, dto.endDate, 0);
         return period;
     }
     async updatePeriod(id, dto) {
@@ -384,9 +384,9 @@ let AdhanConfigService = class AdhanConfigService {
                 ...(dto.settings ? { settings: dto.settings } : {}),
             },
         });
-        await this.scheduleBuilder.invalidateCache(existing.startDate, existing.endDate);
+        await this.scheduleBuilder.invalidateCache(existing.startDate, existing.endDate, 0);
         if (newStart !== existing.startDate || newEnd !== existing.endDate) {
-            await this.scheduleBuilder.invalidateCache(newStart, newEnd);
+            await this.scheduleBuilder.invalidateCache(newStart, newEnd, 0);
         }
         return updated;
     }
@@ -403,7 +403,7 @@ let AdhanConfigService = class AdhanConfigService {
             where: { id },
             data: { deletedAt: new Date() },
         });
-        await this.scheduleBuilder.invalidateCache(existing.startDate, existing.endDate);
+        await this.scheduleBuilder.invalidateCache(existing.startDate, existing.endDate, 0);
     }
 };
 exports.AdhanConfigService = AdhanConfigService;

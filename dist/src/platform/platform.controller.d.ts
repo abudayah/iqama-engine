@@ -1,0 +1,129 @@
+import type { AuthenticatedRequest } from '../auth/auth.types';
+import { PlatformService } from './platform.service';
+declare class ProvisionMasjidDto {
+    name: string;
+    slug: string;
+    address?: string;
+    latitude: number;
+    longitude: number;
+    timezone: string;
+    adminUsername: string;
+    adminPassword: string;
+    apiKeyName?: string;
+}
+declare class CreateAdminDto {
+    username: string;
+    password: string;
+}
+declare class CreateCredentialDto {
+    name: string;
+    scopes?: string[];
+}
+declare class UpdateAdminDto {
+    password?: string;
+    isActive?: boolean;
+}
+declare class UpdateMasjidDto {
+    name?: string;
+    address?: string;
+    latitude?: number;
+    longitude?: number;
+    timezone?: string;
+    isActive?: boolean;
+}
+export declare class PlatformController {
+    private readonly platform;
+    constructor(platform: PlatformService);
+    provision(dto: ProvisionMasjidDto, req: AuthenticatedRequest): Promise<{
+        masjid: {
+            id: number;
+            slug: string;
+            name: string;
+            address: string | null;
+            latitude: number;
+            longitude: number;
+            timezone: string;
+            isActive: boolean;
+            createdAt: Date;
+            updatedAt: Date;
+        };
+        admin: {
+            id: number;
+            username: string;
+        };
+        apiCredential: {
+            id: number;
+            name: string;
+            keyPrefix: string;
+            key: string;
+        };
+    }>;
+    list(): import(".prisma/client").Prisma.PrismaPromise<{
+        _count: {
+            admins: number;
+            apiCredentials: number;
+        };
+        address: string | null;
+        createdAt: Date;
+        id: number;
+        isActive: boolean;
+        latitude: number;
+        longitude: number;
+        name: string;
+        slug: string;
+        timezone: string;
+        updatedAt: Date;
+    }[]>;
+    update(id: number, dto: UpdateMasjidDto, req: AuthenticatedRequest): Promise<{
+        id: number;
+        slug: string;
+        name: string;
+        address: string | null;
+        latitude: number;
+        longitude: number;
+        timezone: string;
+        isActive: boolean;
+        createdAt: Date;
+        updatedAt: Date;
+    }>;
+    listAdmins(id: number): Promise<{
+        createdAt: Date;
+        id: number;
+        isActive: boolean;
+        lastLoginAt: Date | null;
+        username: string;
+    }[]>;
+    updateAdmin(id: number, adminId: number, dto: UpdateAdminDto, req: AuthenticatedRequest): Promise<{
+        id: number;
+        username: string;
+        isActive: boolean;
+    }>;
+    createAdmin(id: number, dto: CreateAdminDto, req: AuthenticatedRequest): Promise<{
+        id: any;
+        username: any;
+        role: any;
+        masjidId: number;
+    }>;
+    listCredentials(id: number): Promise<{
+        createdAt: Date;
+        expiresAt: Date | null;
+        id: number;
+        keyPrefix: string;
+        lastUsedAt: Date | null;
+        name: string;
+        revokedAt: Date | null;
+        scopes: string;
+    }[]>;
+    createCredential(id: number, dto: CreateCredentialDto, req: AuthenticatedRequest): Promise<{
+        id: number;
+        name: string;
+        keyPrefix: string;
+        scopes: string[];
+        key: string;
+    }>;
+    revokeCredential(id: number, credentialId: number, req: AuthenticatedRequest): Promise<{
+        id: number;
+        revokedAt: Date | null;
+    }>;
+}
+export {};

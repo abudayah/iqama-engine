@@ -17,6 +17,8 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.ScheduleController = void 0;
 const common_1 = require("@nestjs/common");
+const partner_api_key_guard_1 = require("../auth/partner-api-key.guard");
+const partner_scopes_decorator_1 = require("../auth/partner-scopes.decorator");
 const schedule_service_1 = require("./schedule.service");
 const schedule_query_dto_1 = require("./dto/schedule-query.dto");
 const dayjs_1 = __importDefault(require("../dayjs"));
@@ -51,6 +53,28 @@ let ScheduleController = class ScheduleController {
         }
         return this.scheduleService.getScheduleForRange(start_date, end_date);
     }
+    async getPartnerSchedule(query, req) {
+        const masjidId = req.principal?.masjidId;
+        if (!masjidId)
+            throw new common_1.BadRequestException('API key has no masjid context');
+        const { date, start_date, end_date } = query;
+        if (date && (start_date || end_date))
+            throw new common_1.BadRequestException("Cannot use 'date' together with 'start_date' or 'end_date'");
+        if ((start_date && !end_date) || (!start_date && end_date))
+            throw new common_1.BadRequestException("'start_date' and 'end_date' must be provided together");
+        if (!date && !start_date && !end_date)
+            throw new common_1.BadRequestException("Provide either 'date' or both 'start_date' and 'end_date'");
+        if (start_date && end_date && start_date > end_date)
+            throw new common_1.BadRequestException("'start_date' must not be after 'end_date'");
+        if (start_date && end_date) {
+            const rangeDays = (0, dayjs_1.default)(end_date).diff((0, dayjs_1.default)(start_date), 'day') + 1;
+            if (rangeDays > MAX_RANGE_DAYS)
+                throw new common_1.BadRequestException(`Date range must not exceed ${MAX_RANGE_DAYS} days (requested ${rangeDays})`);
+        }
+        if (date)
+            return this.scheduleService.getScheduleForDate(date, masjidId);
+        return this.scheduleService.getScheduleForRange(start_date, end_date, masjidId);
+    }
 };
 exports.ScheduleController = ScheduleController;
 __decorate([
@@ -60,6 +84,16 @@ __decorate([
     __metadata("design:paramtypes", [schedule_query_dto_1.ScheduleQueryDto]),
     __metadata("design:returntype", Promise)
 ], ScheduleController.prototype, "getSchedule", null);
+__decorate([
+    (0, common_1.Get)('partner'),
+    (0, partner_scopes_decorator_1.PartnerScopes)('schedule:read'),
+    (0, common_1.UseGuards)(partner_api_key_guard_1.PartnerApiKeyGuard),
+    __param(0, (0, common_1.Query)()),
+    __param(1, (0, common_1.Req)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [schedule_query_dto_1.ScheduleQueryDto, Object]),
+    __metadata("design:returntype", Promise)
+], ScheduleController.prototype, "getPartnerSchedule", null);
 exports.ScheduleController = ScheduleController = __decorate([
     (0, common_1.Controller)('api/v1/schedule'),
     __metadata("design:paramtypes", [schedule_service_1.ScheduleService])

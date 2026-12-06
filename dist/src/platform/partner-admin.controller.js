@@ -1,0 +1,521 @@
+"use strict";
+var __decorate = (this && this.__decorate) || function (decorators, target, key, desc) {
+    var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
+    if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
+    else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
+    return c > 3 && r && Object.defineProperty(target, key, r), r;
+};
+var __metadata = (this && this.__metadata) || function (k, v) {
+    if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
+};
+var __param = (this && this.__param) || function (paramIndex, decorator) {
+    return function (target, key) { decorator(target, key, paramIndex); }
+};
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.PartnerAdminController = exports.EidPrayerDto = exports.EidSlotDto = void 0;
+const common_1 = require("@nestjs/common");
+const class_validator_1 = require("class-validator");
+const class_transformer_1 = require("class-transformer");
+const prisma_service_1 = require("../prisma/prisma.service");
+const schedule_builder_service_1 = require("../schedule-builder/schedule-builder.service");
+const override_service_1 = require("../override/override.service");
+const iqama_rules_service_1 = require("../iqama-rules/iqama-rules.service");
+const calendar_override_service_1 = require("../hijri-calendar/calendar-override.service");
+const qiyam_config_service_1 = require("../hijri-calendar/qiyam-config.service");
+const adhan_config_service_1 = require("../adhan-config/adhan-config.service");
+const admin_session_guard_1 = require("../auth/admin-session.guard");
+const roles_guard_1 = require("../auth/roles.guard");
+const roles_decorator_1 = require("../auth/roles.decorator");
+const create_override_dto_1 = require("../admin/dto/create-override.dto");
+const update_override_dto_1 = require("../admin/dto/update-override.dto");
+const preview_iqama_rules_dto_1 = require("../iqama-rules/dto/preview-iqama-rules.dto");
+const create_iqama_rules_version_dto_1 = require("../iqama-rules/dto/create-iqama-rules-version.dto");
+const dayjs_1 = __importDefault(require("../dayjs"));
+class MasjidLocationDto {
+    latitude;
+    longitude;
+    timezone;
+    name;
+    address;
+}
+__decorate([
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsNumber)(),
+    (0, class_validator_1.Min)(-90),
+    (0, class_validator_1.Max)(90),
+    __metadata("design:type", Number)
+], MasjidLocationDto.prototype, "latitude", void 0);
+__decorate([
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsNumber)(),
+    (0, class_validator_1.Min)(-180),
+    (0, class_validator_1.Max)(180),
+    __metadata("design:type", Number)
+], MasjidLocationDto.prototype, "longitude", void 0);
+__decorate([
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsString)(),
+    __metadata("design:type", String)
+], MasjidLocationDto.prototype, "timezone", void 0);
+__decorate([
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsString)(),
+    __metadata("design:type", String)
+], MasjidLocationDto.prototype, "name", void 0);
+__decorate([
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsString)(),
+    __metadata("design:type", String)
+], MasjidLocationDto.prototype, "address", void 0);
+class EidSlotDto {
+    label;
+    time;
+}
+exports.EidSlotDto = EidSlotDto;
+__decorate([
+    (0, class_validator_1.IsString)(),
+    (0, class_validator_1.MinLength)(1),
+    __metadata("design:type", String)
+], EidSlotDto.prototype, "label", void 0);
+__decorate([
+    (0, class_validator_1.IsString)(),
+    (0, class_validator_1.Matches)(/^([01]\d|2[0-3]):[0-5]\d$/),
+    __metadata("design:type", String)
+], EidSlotDto.prototype, "time", void 0);
+class EidPrayerDto {
+    type;
+    hijriYear;
+    date;
+    prayers;
+}
+exports.EidPrayerDto = EidPrayerDto;
+__decorate([
+    (0, class_validator_1.IsIn)(['EID_AL_FITR', 'EID_AL_ADHA']),
+    __metadata("design:type", String)
+], EidPrayerDto.prototype, "type", void 0);
+__decorate([
+    (0, class_validator_1.IsInt)(),
+    __metadata("design:type", Number)
+], EidPrayerDto.prototype, "hijriYear", void 0);
+__decorate([
+    (0, class_validator_1.IsString)(),
+    (0, class_validator_1.Matches)(/^\d{4}-\d{2}-\d{2}$/),
+    __metadata("design:type", String)
+], EidPrayerDto.prototype, "date", void 0);
+__decorate([
+    (0, class_validator_1.IsArray)(),
+    (0, class_validator_1.ArrayMinSize)(1),
+    (0, class_validator_1.ArrayMaxSize)(8),
+    (0, class_validator_1.ValidateNested)({ each: true }),
+    (0, class_transformer_1.Type)(() => EidSlotDto),
+    __metadata("design:type", Array)
+], EidPrayerDto.prototype, "prayers", void 0);
+class QiyamDto {
+    hijriYear;
+    start_time;
+}
+__decorate([
+    (0, class_validator_1.IsInt)(),
+    __metadata("design:type", Number)
+], QiyamDto.prototype, "hijriYear", void 0);
+__decorate([
+    (0, class_validator_1.IsString)(),
+    (0, class_validator_1.Matches)(/^([01]\d|2[0-3]):[0-5]\d$/),
+    __metadata("design:type", String)
+], QiyamDto.prototype, "start_time", void 0);
+let PartnerAdminController = class PartnerAdminController {
+    prisma;
+    scheduleBuilder;
+    overrides;
+    iqama;
+    calendar;
+    qiyam;
+    adhan;
+    constructor(prisma, scheduleBuilder, overrides, iqama, calendar, qiyam, adhan) {
+        this.prisma = prisma;
+        this.scheduleBuilder = scheduleBuilder;
+        this.overrides = overrides;
+        this.iqama = iqama;
+        this.calendar = calendar;
+        this.qiyam = qiyam;
+        this.adhan = adhan;
+    }
+    tenant(req, header) {
+        if (req.principal?.role === 'MASJID_ADMIN' && req.principal.masjidId) {
+            return req.principal.masjidId;
+        }
+        if (req.principal?.role === 'PLATFORM_ADMIN' &&
+            header &&
+            /^\d+$/.test(header) &&
+            Number(header) > 0) {
+            return Number(header);
+        }
+        throw new common_1.BadRequestException('Platform admins must provide x-masjid-id; partner admins are bound to their own masjid');
+    }
+    async requireMasjid(masjidId) {
+        const masjid = await this.prisma.masjid.findUnique({
+            where: { id: masjidId },
+        });
+        if (!masjid)
+            throw new common_1.NotFoundException('Masjid not found');
+        return masjid;
+    }
+    async getMasjid(req, id) {
+        return this.requireMasjid(this.tenant(req, id));
+    }
+    async updateMasjid(dto, req, id) {
+        const masjidId = this.tenant(req, id);
+        await this.requireMasjid(masjidId);
+        if (dto.timezone) {
+            try {
+                new Intl.DateTimeFormat('en-US', { timeZone: dto.timezone }).format();
+            }
+            catch {
+                throw new common_1.BadRequestException('Invalid IANA timezone');
+            }
+        }
+        const updated = await this.prisma.masjid.update({
+            where: { id: masjidId },
+            data: dto,
+        });
+        await this.scheduleBuilder.invalidateCache(undefined, undefined, masjidId);
+        await this.prisma.auditLog.create({
+            data: {
+                actorId: req.principal.actorId,
+                actorRole: req.principal.role,
+                masjidId,
+                action: 'MASJID_LOCATION_UPDATED',
+                resourceType: 'Masjid',
+                resourceId: String(masjidId),
+                afterJson: JSON.stringify(dto),
+            },
+        });
+        return updated;
+    }
+    async listOverrides(req, id) {
+        const masjidId = this.tenant(req, id);
+        await this.requireMasjid(masjidId);
+        return this.prisma.override.findMany({
+            where: { masjidId, deletedAt: null },
+            orderBy: [{ startDate: 'desc' }, { prayer: 'asc' }],
+        });
+    }
+    async createOverride(dto, req, id) {
+        const masjidId = this.tenant(req, id);
+        await this.requireMasjid(masjidId);
+        const start = dto.startDate.slice(0, 10);
+        const end = dto.endDate.slice(0, 10);
+        await this.overrides.assertNoOverlap(dto.prayer, start, end, undefined, masjidId);
+        const result = await this.prisma.override.create({
+            data: {
+                masjidId,
+                prayer: dto.prayer,
+                overrideType: dto.overrideType,
+                value: dto.value,
+                startDate: new Date(dto.startDate),
+                endDate: new Date(dto.endDate),
+            },
+        });
+        await this.scheduleBuilder.invalidateCache(start, end, masjidId);
+        await this.prisma.auditLog.create({
+            data: {
+                actorId: req.principal.actorId,
+                actorRole: req.principal.role,
+                masjidId,
+                action: 'OVERRIDE_CREATED',
+                resourceType: 'Override',
+                resourceId: String(result.id),
+                afterJson: JSON.stringify({
+                    prayer: result.prayer,
+                    value: result.value,
+                    startDate: result.startDate,
+                    endDate: result.endDate,
+                }),
+            },
+        });
+        return result;
+    }
+    async updateOverride(id, dto, req, target) {
+        const masjidId = this.tenant(req, target);
+        const existing = await this.prisma.override.findFirst({
+            where: { id, masjidId, deletedAt: null },
+        });
+        if (!existing)
+            throw new common_1.NotFoundException('Override not found');
+        const start = dto.startDate?.slice(0, 10) ??
+            existing.startDate.toISOString().slice(0, 10);
+        const end = dto.endDate?.slice(0, 10) ?? existing.endDate.toISOString().slice(0, 10);
+        await this.overrides.assertNoOverlap(dto.prayer ?? existing.prayer, start, end, id, masjidId);
+        const updated = await this.prisma.override.update({
+            where: { id },
+            data: {
+                ...(dto.prayer && { prayer: dto.prayer }),
+                ...(dto.overrideType && { overrideType: dto.overrideType }),
+                ...(dto.value && { value: dto.value }),
+                ...(dto.startDate && { startDate: new Date(dto.startDate) }),
+                ...(dto.endDate && { endDate: new Date(dto.endDate) }),
+            },
+        });
+        await this.scheduleBuilder.invalidateCache(existing.startDate.toISOString().slice(0, 10), existing.endDate.toISOString().slice(0, 10), masjidId);
+        await this.scheduleBuilder.invalidateCache(start, end, masjidId);
+        await this.prisma.auditLog.create({
+            data: {
+                actorId: req.principal.actorId,
+                actorRole: req.principal.role,
+                masjidId,
+                action: 'OVERRIDE_UPDATED',
+                resourceType: 'Override',
+                resourceId: String(id),
+                beforeJson: JSON.stringify(existing),
+                afterJson: JSON.stringify(updated),
+            },
+        });
+        return updated;
+    }
+    async deleteOverride(id, req, target) {
+        const masjidId = this.tenant(req, target);
+        const existing = await this.prisma.override.findFirst({
+            where: { id, masjidId, deletedAt: null },
+        });
+        if (!existing)
+            throw new common_1.NotFoundException('Override not found');
+        await this.prisma.override.update({
+            where: { id },
+            data: { deletedAt: new Date() },
+        });
+        await this.scheduleBuilder.invalidateCache(existing.startDate.toISOString().slice(0, 10), existing.endDate.toISOString().slice(0, 10), masjidId);
+        await this.prisma.auditLog.create({
+            data: {
+                actorId: req.principal.actorId,
+                actorRole: req.principal.role,
+                masjidId,
+                action: 'OVERRIDE_DELETED',
+                resourceType: 'Override',
+                resourceId: String(id),
+                beforeJson: JSON.stringify(existing),
+            },
+        });
+        return { deleted: true };
+    }
+    async getIqama(req, id) {
+        const masjidId = this.tenant(req, id);
+        await this.requireMasjid(masjidId);
+        return this.iqama.getConfig(masjidId);
+    }
+    async previewIqama(dto, req, id) {
+        const masjidId = this.tenant(req, id);
+        await this.requireMasjid(masjidId);
+        return this.iqama.preview(dto, masjidId);
+    }
+    async saveIqama(dto, req, id) {
+        const tenant = this.tenant(req, id);
+        await this.requireMasjid(tenant);
+        const version = await this.iqama.createVersion(dto, req.principal.username, tenant);
+        await this.prisma.auditLog.create({
+            data: {
+                actorId: req.principal.actorId,
+                actorRole: req.principal.role,
+                masjidId: tenant,
+                action: 'IQAMA_RULE_VERSION_CREATED',
+                resourceType: 'IqamaRuleVersion',
+                resourceId: String(version.id),
+                afterJson: JSON.stringify({
+                    effectiveFrom: version.effectiveFrom,
+                    reason: version.reason,
+                }),
+            },
+        });
+        return version;
+    }
+    async getEid(req, id) {
+        const masjidId = this.tenant(req, id);
+        const masjid = await this.requireMasjid(masjidId);
+        const today = (0, dayjs_1.default)().tz(masjid.timezone).format('YYYY-MM-DD');
+        return this.calendar.getEidPrayers(today, true, masjidId, masjid.timezone);
+    }
+    async saveEid(dto, req, id) {
+        const masjidId = this.tenant(req, id);
+        await this.requireMasjid(masjidId);
+        if (!Array.isArray(dto.prayers) ||
+            dto.prayers.length < 1 ||
+            dto.prayers.length > 8 ||
+            dto.prayers.some((p) => !p.label || !/^([01]\d|2[0-3]):[0-5]\d$/.test(p.time))) {
+            throw new common_1.BadRequestException('Invalid Eid prayer slots');
+        }
+        await this.calendar.upsertSpecialPrayer(dto.type, dto.hijriYear, dto.date, dto.prayers, masjidId);
+        await this.scheduleBuilder.invalidateCache(dto.date, dto.date, masjidId);
+        await this.prisma.auditLog.create({
+            data: {
+                actorId: req.principal.actorId,
+                actorRole: req.principal.role,
+                masjidId,
+                action: 'EID_PRAYERS_UPDATED',
+                resourceType: 'SpecialPrayer',
+                resourceId: `${dto.hijriYear}:${dto.type}`,
+                afterJson: JSON.stringify({ date: dto.date, prayers: dto.prayers }),
+            },
+        });
+        return { saved: true };
+    }
+    async getQiyam(req, id) {
+        const masjidId = this.tenant(req, id);
+        const masjid = await this.requireMasjid(masjidId);
+        const hijriYear = (await this.calendar.getStatus(masjid.timezone))
+            .hijriYear;
+        return this.qiyam.getForYear(hijriYear, masjidId);
+    }
+    async saveQiyam(dto, req, id) {
+        const masjidId = this.tenant(req, id);
+        await this.requireMasjid(masjidId);
+        if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(dto.start_time)) {
+            throw new common_1.BadRequestException('start_time must be HH:mm');
+        }
+        await this.qiyam.upsert(dto.hijriYear, dto.start_time, masjidId);
+        await this.scheduleBuilder.invalidateCache(undefined, undefined, masjidId);
+        await this.prisma.auditLog.create({
+            data: {
+                actorId: req.principal.actorId,
+                actorRole: req.principal.role,
+                masjidId,
+                action: 'QIYAM_UPDATED',
+                resourceType: 'QiyamConfig',
+                resourceId: String(dto.hijriYear),
+                afterJson: JSON.stringify({ start_time: dto.start_time }),
+            },
+        });
+        return { saved: true };
+    }
+    getAdhanReadOnly() {
+        return this.adhan.getConfig();
+    }
+};
+exports.PartnerAdminController = PartnerAdminController;
+__decorate([
+    (0, common_1.Get)('masjid'),
+    __param(0, (0, common_1.Req)()),
+    __param(1, (0, common_1.Headers)('x-masjid-id')),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object, String]),
+    __metadata("design:returntype", Promise)
+], PartnerAdminController.prototype, "getMasjid", null);
+__decorate([
+    (0, common_1.Patch)('masjid'),
+    __param(0, (0, common_1.Body)()),
+    __param(1, (0, common_1.Req)()),
+    __param(2, (0, common_1.Headers)('x-masjid-id')),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [MasjidLocationDto, Object, String]),
+    __metadata("design:returntype", Promise)
+], PartnerAdminController.prototype, "updateMasjid", null);
+__decorate([
+    (0, common_1.Get)('overrides'),
+    __param(0, (0, common_1.Req)()),
+    __param(1, (0, common_1.Headers)('x-masjid-id')),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object, String]),
+    __metadata("design:returntype", Promise)
+], PartnerAdminController.prototype, "listOverrides", null);
+__decorate([
+    (0, common_1.Post)('overrides'),
+    __param(0, (0, common_1.Body)()),
+    __param(1, (0, common_1.Req)()),
+    __param(2, (0, common_1.Headers)('x-masjid-id')),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [create_override_dto_1.CreateOverrideDto, Object, String]),
+    __metadata("design:returntype", Promise)
+], PartnerAdminController.prototype, "createOverride", null);
+__decorate([
+    (0, common_1.Patch)('overrides/:id'),
+    __param(0, (0, common_1.Param)('id', common_1.ParseIntPipe)),
+    __param(1, (0, common_1.Body)()),
+    __param(2, (0, common_1.Req)()),
+    __param(3, (0, common_1.Headers)('x-masjid-id')),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Number, update_override_dto_1.UpdateOverrideDto, Object, String]),
+    __metadata("design:returntype", Promise)
+], PartnerAdminController.prototype, "updateOverride", null);
+__decorate([
+    (0, common_1.Post)('overrides/:id/delete'),
+    __param(0, (0, common_1.Param)('id', common_1.ParseIntPipe)),
+    __param(1, (0, common_1.Req)()),
+    __param(2, (0, common_1.Headers)('x-masjid-id')),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Number, Object, String]),
+    __metadata("design:returntype", Promise)
+], PartnerAdminController.prototype, "deleteOverride", null);
+__decorate([
+    (0, common_1.Get)('iqama-rules'),
+    __param(0, (0, common_1.Req)()),
+    __param(1, (0, common_1.Headers)('x-masjid-id')),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object, String]),
+    __metadata("design:returntype", Promise)
+], PartnerAdminController.prototype, "getIqama", null);
+__decorate([
+    (0, common_1.Post)('iqama-rules/preview'),
+    __param(0, (0, common_1.Body)()),
+    __param(1, (0, common_1.Req)()),
+    __param(2, (0, common_1.Headers)('x-masjid-id')),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [preview_iqama_rules_dto_1.PreviewIqamaRulesDto, Object, String]),
+    __metadata("design:returntype", Promise)
+], PartnerAdminController.prototype, "previewIqama", null);
+__decorate([
+    (0, common_1.Put)('iqama-rules/base'),
+    __param(0, (0, common_1.Body)()),
+    __param(1, (0, common_1.Req)()),
+    __param(2, (0, common_1.Headers)('x-masjid-id')),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [create_iqama_rules_version_dto_1.CreateIqamaRulesVersionDto, Object, String]),
+    __metadata("design:returntype", Promise)
+], PartnerAdminController.prototype, "saveIqama", null);
+__decorate([
+    (0, common_1.Get)('eid-prayers'),
+    __param(0, (0, common_1.Req)()),
+    __param(1, (0, common_1.Headers)('x-masjid-id')),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object, String]),
+    __metadata("design:returntype", Promise)
+], PartnerAdminController.prototype, "getEid", null);
+__decorate([
+    (0, common_1.Post)('eid-prayers'),
+    __param(0, (0, common_1.Body)()),
+    __param(1, (0, common_1.Req)()),
+    __param(2, (0, common_1.Headers)('x-masjid-id')),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [EidPrayerDto, Object, String]),
+    __metadata("design:returntype", Promise)
+], PartnerAdminController.prototype, "saveEid", null);
+__decorate([
+    (0, common_1.Get)('qiyam-config'),
+    __param(0, (0, common_1.Req)()),
+    __param(1, (0, common_1.Headers)('x-masjid-id')),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object, String]),
+    __metadata("design:returntype", Promise)
+], PartnerAdminController.prototype, "getQiyam", null);
+__decorate([
+    (0, common_1.Put)('qiyam-config'),
+    __param(0, (0, common_1.Body)()),
+    __param(1, (0, common_1.Req)()),
+    __param(2, (0, common_1.Headers)('x-masjid-id')),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [QiyamDto, Object, String]),
+    __metadata("design:returntype", Promise)
+], PartnerAdminController.prototype, "saveQiyam", null);
+__decorate([
+    (0, common_1.Get)('adhan-config'),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", []),
+    __metadata("design:returntype", void 0)
+], PartnerAdminController.prototype, "getAdhanReadOnly", null);
+exports.PartnerAdminController = PartnerAdminController = __decorate([
+    (0, common_1.Controller)('api/v1/partner/admin'),
+    (0, common_1.UseGuards)(admin_session_guard_1.AdminSessionGuard, roles_guard_1.RolesGuard),
+    (0, roles_decorator_1.Roles)('MASJID_ADMIN', 'PLATFORM_ADMIN'),
+    __metadata("design:paramtypes", [prisma_service_1.PrismaService, schedule_builder_service_1.ScheduleBuilderService, override_service_1.OverrideService, iqama_rules_service_1.IqamaRulesService, calendar_override_service_1.CalendarOverrideService, qiyam_config_service_1.QiyamConfigService, adhan_config_service_1.AdhanConfigService])
+], PartnerAdminController);
+//# sourceMappingURL=partner-admin.controller.js.map

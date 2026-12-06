@@ -1,0 +1,340 @@
+"use strict";
+var __decorate = (this && this.__decorate) || function (decorators, target, key, desc) {
+    var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
+    if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
+    else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
+    return c > 3 && r && Object.defineProperty(target, key, r), r;
+};
+var __metadata = (this && this.__metadata) || function (k, v) {
+    if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
+};
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.PlatformService = void 0;
+const common_1 = require("@nestjs/common");
+const prisma_service_1 = require("../prisma/prisma.service");
+const auth_crypto_1 = require("../auth/auth.crypto");
+const iqama_rules_seed_1 = require("../iqama-rules/iqama-rules.seed");
+function validateTimezone(timezone) {
+    try {
+        new Intl.DateTimeFormat('en-US', { timeZone: timezone }).format();
+    }
+    catch {
+        throw new common_1.BadRequestException('timezone must be a valid IANA timezone');
+    }
+}
+function isUniqueConstraintError(error) {
+    const code = error?.code;
+    return (code === 'P2002' ||
+        String(error).toLowerCase().includes('unique constraint'));
+}
+let PlatformService = class PlatformService {
+    prisma;
+    constructor(prisma) {
+        this.prisma = prisma;
+    }
+    async provision(dto, actorId) {
+        validateTimezone(dto.timezone);
+        if (dto.adminPassword.length < 12) {
+            throw new common_1.BadRequestException('adminPassword must be at least 12 characters');
+        }
+        const key = (0, auth_crypto_1.generateApiKey)();
+        try {
+            return await this.prisma.$transaction(async (tx) => {
+                const masjid = await tx.masjid.create({
+                    data: {
+                        name: dto.name.trim(),
+                        slug: dto.slug,
+                        address: dto.address,
+                        latitude: dto.latitude,
+                        longitude: dto.longitude,
+                        timezone: dto.timezone,
+                    },
+                });
+                const admin = await tx.adminAccount.create({
+                    data: {
+                        username: dto.adminUsername.trim().toLowerCase(),
+                        passwordHash: (0, auth_crypto_1.hashPassword)(dto.adminPassword),
+                        role: 'MASJID_ADMIN',
+                        masjidId: masjid.id,
+                    },
+                });
+                await tx.iqamaRuleVersion.create({
+                    data: {
+                        masjidId: masjid.id,
+                        effectiveFrom: '2026-11-13',
+                        settings: JSON.stringify(iqama_rules_seed_1.DEFAULT_RULE_SET),
+                        createdBy: `platform:${actorId}`,
+                        reason: 'Initial partner masjid defaults',
+                    },
+                });
+                const credential = await tx.apiCredential.create({
+                    data: {
+                        masjidId: masjid.id,
+                        name: dto.apiKeyName ?? 'Default integration',
+                        keyPrefix: key.prefix,
+                        keyHash: key.hash,
+                        scopes: JSON.stringify(['schedule:read', 'hijri:read']),
+                        createdBy: actorId,
+                    },
+                });
+                await tx.auditLog.create({
+                    data: {
+                        actorId,
+                        actorRole: 'PLATFORM_ADMIN',
+                        masjidId: masjid.id,
+                        action: 'MASJID_PROVISIONED',
+                        resourceType: 'Masjid',
+                        resourceId: String(masjid.id),
+                        afterJson: JSON.stringify({
+                            slug: masjid.slug,
+                            adminId: admin.id,
+                            credentialId: credential.id,
+                        }),
+                    },
+                });
+                return {
+                    masjid,
+                    admin: { id: admin.id, username: admin.username },
+                    apiCredential: {
+                        id: credential.id,
+                        name: credential.name,
+                        keyPrefix: credential.keyPrefix,
+                        key: key.plaintext,
+                    },
+                };
+            });
+        }
+        catch (error) {
+            if (isUniqueConstraintError(error)) {
+                throw new common_1.ConflictException('Masjid slug or administrator username already exists');
+            }
+            throw error;
+        }
+    }
+    list() {
+        return this.prisma.masjid.findMany({
+            orderBy: { name: 'asc' },
+            select: {
+                id: true,
+                slug: true,
+                name: true,
+                address: true,
+                latitude: true,
+                longitude: true,
+                timezone: true,
+                isActive: true,
+                createdAt: true,
+                updatedAt: true,
+                _count: { select: { admins: true, apiCredentials: true } },
+            },
+        });
+    }
+    async update(id, dto, actorId) {
+        const before = await this.prisma.masjid.findUnique({ where: { id } });
+        if (!before)
+            throw new common_1.NotFoundException('Masjid not found');
+        if (dto.timezone)
+            validateTimezone(dto.timezone);
+        const updated = await this.prisma.masjid.update({
+            where: { id },
+            data: dto,
+        });
+        await this.prisma.auditLog.create({
+            data: {
+                actorId,
+                actorRole: 'PLATFORM_ADMIN',
+                masjidId: id,
+                action: 'MASJID_UPDATED',
+                resourceType: 'Masjid',
+                resourceId: String(id),
+                beforeJson: JSON.stringify(before),
+                afterJson: JSON.stringify(updated),
+            },
+        });
+        return updated;
+    }
+    async createAdmin(masjidId, username, password, actorId) {
+        if (password.length < 12) {
+            throw new common_1.BadRequestException('password must be at least 12 characters');
+        }
+        if (!(await this.prisma.masjid.findUnique({ where: { id: masjidId } }))) {
+            throw new common_1.NotFoundException('Masjid not found');
+        }
+        let admin;
+        try {
+            admin = await this.prisma.adminAccount.create({
+                data: {
+                    username: username.trim().toLowerCase(),
+                    passwordHash: (0, auth_crypto_1.hashPassword)(password),
+                    role: 'MASJID_ADMIN',
+                    masjidId,
+                },
+            });
+        }
+        catch (error) {
+            if (isUniqueConstraintError(error)) {
+                throw new common_1.ConflictException('Administrator username already exists');
+            }
+            throw error;
+        }
+        await this.prisma.auditLog.create({
+            data: {
+                actorId,
+                actorRole: 'PLATFORM_ADMIN',
+                masjidId,
+                action: 'ADMIN_CREATED',
+                resourceType: 'AdminAccount',
+                resourceId: String(admin.id),
+                afterJson: JSON.stringify({
+                    username: admin.username,
+                    role: admin.role,
+                }),
+            },
+        });
+        return {
+            id: admin.id,
+            username: admin.username,
+            role: admin.role,
+            masjidId,
+        };
+    }
+    async createCredential(masjidId, name, scopes, actorId) {
+        if (!(await this.prisma.masjid.findUnique({ where: { id: masjidId } }))) {
+            throw new common_1.NotFoundException('Masjid not found');
+        }
+        const allowed = new Set(['schedule:read', 'hijri:read']);
+        if (!scopes.length || scopes.some((scope) => !allowed.has(scope))) {
+            throw new common_1.BadRequestException('Only schedule:read and hijri:read scopes are available');
+        }
+        const key = (0, auth_crypto_1.generateApiKey)();
+        const credential = await this.prisma.apiCredential.create({
+            data: {
+                masjidId,
+                name,
+                keyPrefix: key.prefix,
+                keyHash: key.hash,
+                scopes: JSON.stringify(scopes),
+                createdBy: actorId,
+            },
+        });
+        await this.prisma.auditLog.create({
+            data: {
+                actorId,
+                actorRole: 'PLATFORM_ADMIN',
+                masjidId,
+                action: 'API_CREDENTIAL_CREATED',
+                resourceType: 'ApiCredential',
+                resourceId: String(credential.id),
+                afterJson: JSON.stringify({ name, keyPrefix: key.prefix, scopes }),
+            },
+        });
+        return {
+            id: credential.id,
+            name,
+            keyPrefix: key.prefix,
+            scopes,
+            key: key.plaintext,
+        };
+    }
+    async listAdmins(masjidId) {
+        return this.prisma.adminAccount.findMany({
+            where: { masjidId, role: 'MASJID_ADMIN' },
+            select: {
+                id: true,
+                username: true,
+                isActive: true,
+                createdAt: true,
+                lastLoginAt: true,
+            },
+        });
+    }
+    async updateAdmin(masjidId, adminId, actorId, input) {
+        const existing = await this.prisma.adminAccount.findFirst({
+            where: { id: adminId, masjidId, role: 'MASJID_ADMIN' },
+        });
+        if (!existing) {
+            throw new common_1.NotFoundException('Masjid administrator not found');
+        }
+        if (!input.password && input.isActive === undefined) {
+            throw new common_1.BadRequestException('Provide a password reset or isActive change');
+        }
+        if (input.password && input.password.length < 12) {
+            throw new common_1.BadRequestException('password must be at least 12 characters');
+        }
+        const updated = await this.prisma.adminAccount.update({
+            where: { id: adminId },
+            data: {
+                ...(input.password
+                    ? { passwordHash: (0, auth_crypto_1.hashPassword)(input.password) }
+                    : {}),
+                ...(input.isActive !== undefined ? { isActive: input.isActive } : {}),
+            },
+        });
+        if (input.password || input.isActive === false) {
+            await this.prisma.adminSession.deleteMany({ where: { adminId } });
+        }
+        await this.prisma.auditLog.create({
+            data: {
+                actorId,
+                actorRole: 'PLATFORM_ADMIN',
+                masjidId,
+                action: input.password
+                    ? 'ADMIN_PASSWORD_RESET'
+                    : 'ADMIN_STATUS_UPDATED',
+                resourceType: 'AdminAccount',
+                resourceId: String(adminId),
+                beforeJson: JSON.stringify({ isActive: existing.isActive }),
+                afterJson: JSON.stringify({ isActive: updated.isActive }),
+            },
+        });
+        return {
+            id: updated.id,
+            username: updated.username,
+            isActive: updated.isActive,
+        };
+    }
+    async listCredentials(masjidId) {
+        return this.prisma.apiCredential.findMany({
+            where: { masjidId },
+            select: {
+                id: true,
+                name: true,
+                keyPrefix: true,
+                scopes: true,
+                createdAt: true,
+                lastUsedAt: true,
+                expiresAt: true,
+                revokedAt: true,
+            },
+            orderBy: { createdAt: 'desc' },
+        });
+    }
+    async revokeCredential(id, actorId, masjidId) {
+        const existing = await this.prisma.apiCredential.findFirst({
+            where: { id, masjidId },
+        });
+        if (!existing)
+            throw new common_1.NotFoundException('API credential not found');
+        const updated = await this.prisma.apiCredential.update({
+            where: { id },
+            data: { revokedAt: new Date() },
+        });
+        await this.prisma.auditLog.create({
+            data: {
+                actorId,
+                actorRole: 'PLATFORM_ADMIN',
+                masjidId: existing.masjidId,
+                action: 'API_CREDENTIAL_REVOKED',
+                resourceType: 'ApiCredential',
+                resourceId: String(id),
+            },
+        });
+        return { id: updated.id, revokedAt: updated.revokedAt };
+    }
+};
+exports.PlatformService = PlatformService;
+exports.PlatformService = PlatformService = __decorate([
+    (0, common_1.Injectable)(),
+    __metadata("design:paramtypes", [prisma_service_1.PrismaService])
+], PlatformService);
+//# sourceMappingURL=platform.service.js.map

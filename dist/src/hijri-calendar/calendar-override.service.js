@@ -64,8 +64,8 @@ let CalendarOverrideService = class CalendarOverrideService {
     constructor(prisma) {
         this.prisma = prisma;
     }
-    async getStatus() {
-        const now = (0, dayjs_1.default)();
+    async getStatus(timezone = 'America/Vancouver') {
+        const now = (0, dayjs_1.default)().tz(timezone);
         const { year: hijriYear, month: hijriMonth, day: hijriDay, } = (0, hijri_utils_1.getHijriComponents)(now);
         const gregorianDate = now.format('YYYY-MM-DD');
         const override = await this.prisma.calendarOverride.findUnique({
@@ -113,16 +113,18 @@ let CalendarOverrideService = class CalendarOverrideService {
             },
         });
     }
-    async upsertSpecialPrayer(type, hijriYear, date, prayers) {
+    async upsertSpecialPrayer(type, hijriYear, date, prayers, masjidId = 1) {
         const prayersJson = prayers;
         await this.prisma.specialPrayer.upsert({
             where: {
-                hijri_year_type: {
+                masjidId_hijri_year_type: {
+                    masjidId,
                     hijri_year: hijriYear,
                     type,
                 },
             },
             create: {
+                masjidId,
                 type,
                 hijri_year: hijriYear,
                 date,
@@ -134,19 +136,22 @@ let CalendarOverrideService = class CalendarOverrideService {
             },
         });
     }
-    async submitOverride(dto) {
+    async submitOverride(dto, masjidId = 1) {
         await this.upsertCalendarOverride(dto.hijriYear, dto.hijriMonth, dto.length);
         if (dto.eidConfig) {
-            await this.upsertSpecialPrayer(dto.eidConfig.type, dto.hijriYear, dto.eidConfig.date, dto.eidConfig.prayers);
+            await this.upsertSpecialPrayer(dto.eidConfig.type, dto.hijriYear, dto.eidConfig.date, dto.eidConfig.prayers, masjidId);
         }
     }
-    async getEidPrayers(today, admin = false) {
-        const { year: currentHijriYear } = (0, hijri_utils_1.getHijriComponents)((0, dayjs_1.default)(today));
+    async deleteSpecialPrayer(type, hijriYear, masjidId = 1) {
+        await this.prisma.specialPrayer.deleteMany({ where: { masjidId, type, hijri_year: hijriYear } });
+    }
+    async getEidPrayers(today, admin = false, masjidId = 1, timezone = 'America/Vancouver') {
+        const { year: currentHijriYear } = (0, hijri_utils_1.getHijriComponents)(dayjs_1.default.tz(today, timezone));
         const results = [];
         for (const eidType of ['EID_AL_FITR', 'EID_AL_ADHA']) {
             const specialPrayer = await this.prisma.specialPrayer.findUnique({
                 where: {
-                    hijri_year_type: { hijri_year: currentHijriYear, type: eidType },
+                    masjidId_hijri_year_type: { masjidId, hijri_year: currentHijriYear, type: eidType },
                 },
             });
             let eidDate;

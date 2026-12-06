@@ -33,6 +33,7 @@ let AdminController = class AdminController {
         await this.overrideService.assertNoOverlap(dto.prayer, new Date(dto.startDate).toISOString().slice(0, 10), new Date(dto.endDate).toISOString().slice(0, 10));
         const override = await this.prisma.override.create({
             data: {
+                masjidId: 1,
                 prayer: dto.prayer,
                 overrideType: dto.overrideType,
                 value: dto.value,
@@ -45,23 +46,23 @@ let AdminController = class AdminController {
     }
     async listOverrides() {
         const overrides = await this.prisma.override.findMany({
-            where: { deletedAt: null },
+            where: { masjidId: 1, deletedAt: null },
             orderBy: [{ startDate: 'desc' }, { prayer: 'asc' }],
         });
         return overrides;
     }
     async getOverride(id) {
-        const override = await this.prisma.override.findUnique({
-            where: { id },
+        const override = await this.prisma.override.findFirst({
+            where: { id, masjidId: 1, deletedAt: null },
         });
-        if (!override || override.deletedAt !== null) {
+        if (!override) {
             throw new common_1.NotFoundException(`Override with ID ${id} not found`);
         }
         return override;
     }
     async updateOverride(id, dto) {
-        const existing = await this.prisma.override.findUnique({
-            where: { id },
+        const existing = await this.prisma.override.findFirst({
+            where: { id, masjidId: 1, deletedAt: null },
         });
         if (!existing) {
             throw new common_1.NotFoundException(`Override with ID ${id} not found`);
@@ -92,10 +93,10 @@ let AdminController = class AdminController {
         return updated;
     }
     async deleteOverride(id) {
-        const existing = await this.prisma.override.findUnique({
-            where: { id },
+        const existing = await this.prisma.override.findFirst({
+            where: { id, masjidId: 1, deletedAt: null },
         });
-        if (!existing || existing.deletedAt !== null) {
+        if (!existing) {
             throw new common_1.NotFoundException(`Override with ID ${id} not found`);
         }
         await this.prisma.override.update({
@@ -107,14 +108,14 @@ let AdminController = class AdminController {
         await this.scheduleBuilder.invalidateCache(startDate, endDate);
     }
     async clearCache() {
-        await this.scheduleBuilder.invalidateCache();
+        await this.scheduleBuilder.invalidateCache(undefined, undefined, 0);
     }
     async clearAllOverrides() {
         await this.prisma.override.updateMany({
-            where: { deletedAt: null },
+            where: { masjidId: 1, deletedAt: null },
             data: { deletedAt: new Date() },
         });
-        await this.scheduleBuilder.invalidateCache();
+        await this.scheduleBuilder.invalidateCache(undefined, undefined, 1);
     }
 };
 exports.AdminController = AdminController;

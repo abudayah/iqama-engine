@@ -21,16 +21,16 @@ let ScheduleService = class ScheduleService {
     constructor(scheduleBuilder) {
         this.scheduleBuilder = scheduleBuilder;
     }
-    async getScheduleForDate(date) {
+    async getScheduleForDate(date, masjidId = 1) {
         const yearMonth = date.substring(0, 7);
-        const schedules = await this.scheduleBuilder.getMonth(yearMonth);
+        const schedules = await this.scheduleBuilder.getMonth(yearMonth, masjidId);
         const schedule = schedules.find((s) => s.date === date);
         if (!schedule) {
             throw new common_1.NotFoundException(`No schedule found for date ${date}`);
         }
         return schedule;
     }
-    async getScheduleForRange(startDate, endDate) {
+    async getScheduleForRange(startDate, endDate, masjidId = 1) {
         const start = (0, dayjs_1.default)(startDate);
         const end = (0, dayjs_1.default)(endDate);
         const monthsNeeded = new Set();
@@ -41,7 +41,7 @@ let ScheduleService = class ScheduleService {
         }
         const allSchedules = [];
         for (const yearMonth of monthsNeeded) {
-            const schedules = await this.scheduleBuilder.getMonth(yearMonth);
+            const schedules = await this.scheduleBuilder.getMonth(yearMonth, masjidId);
             allSchedules.push(...schedules);
         }
         return allSchedules.filter((s) => s.date >= startDate && s.date <= endDate);

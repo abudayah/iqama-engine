@@ -21,7 +21,8 @@
     "test:cov": "TZ=UTC vitest run --coverage",
     "test:debug": "TZ=UTC vitest run --inspect-brk --no-file-parallelism",
     "test:e2e": "TZ=UTC vitest run --config ./vitest.e2e.config.mts",
-    "prepare": "husky"
+    "prepare": "husky",
+    "admin:bootstrap": "ts-node scripts/bootstrap-platform-admin.ts"
   },
   "dependencies": {
     "@libsql/client": "^0.18.0",

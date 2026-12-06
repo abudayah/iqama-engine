@@ -21,6 +21,7 @@ exports.HijriCalendarModule = HijriCalendarModule = __decorate([
         imports: [prisma_module_1.PrismaModule, schedule_builder_module_1.ScheduleBuilderModule],
         controllers: [hijri_calendar_controller_1.HijriCalendarController],
         providers: [calendar_override_service_1.CalendarOverrideService, qiyam_config_service_1.QiyamConfigService],
+        exports: [calendar_override_service_1.CalendarOverrideService, qiyam_config_service_1.QiyamConfigService],
     })
 ], HijriCalendarModule);
 //# sourceMappingURL=hijri-calendar.module.js.map
