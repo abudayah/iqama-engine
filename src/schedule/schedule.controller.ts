@@ -1,4 +1,4 @@
-import { Controller, Get, Query, BadRequestException, UseGuards, Req } from '@nestjs/common';
+import { Controller, Get, Query, BadRequestException, NotFoundException, UseGuards, Req } from '@nestjs/common';
 import { PartnerApiKeyGuard } from '../auth/partner-api-key.guard';
 import type { AuthenticatedRequest } from '../auth/auth.types';
 import { PartnerScopes } from '../auth/partner-scopes.decorator';
@@ -7,7 +7,6 @@ import { ScheduleQueryDto } from './dto/schedule-query.dto';
 import { DailySchedule } from './daily-schedule.interface';
 import dayjs from '../dayjs';
 import { PrismaService } from '../prisma/prisma.service';
-import { NotFoundException } from '@nestjs/common';
 
 /** Maximum allowed date range for range queries (inclusive). */
 const MAX_RANGE_DAYS = 366;
