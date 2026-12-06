@@ -3,7 +3,7 @@ import {
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
-import { createPublicKey, verify as verifySignature } from 'crypto';
+import { createPublicKey, randomBytes, verify as verifySignature } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuthService } from './auth.service';
 
@@ -56,8 +56,7 @@ export class GoogleAuthService {
       throw new UnauthorizedException('Invalid Google credential');
     }
     if (header.alg !== 'RS256' || !header.kid) throw new UnauthorizedException('Unsupported Google token');
-    const jwk = (await this.googleKeys())[header.kid];
-    if (!jwk) {
+    if (!(await this.googleKeys())[header.kid]) {
       cachedKeys = undefined;
       const refreshed = (await this.googleKeys())[header.kid];
       if (!refreshed) throw new UnauthorizedException('Unknown Google signing key');
@@ -143,5 +142,5 @@ export class GoogleAuthService {
 }
 
 function cryptoRandomSuffix(): string {
-  return Math.random().toString(36).slice(2, 9);
+  return randomBytes(5).toString('hex');
 }
