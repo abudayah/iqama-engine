@@ -7,6 +7,7 @@ CREATE TABLE "Masjid" (
  "latitude" REAL NOT NULL,
  "longitude" REAL NOT NULL,
  "timezone" TEXT NOT NULL,
+ "themeColor" TEXT,
  "isActive" BOOLEAN NOT NULL DEFAULT true,
  "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
  "updatedAt" DATETIME NOT NULL
