@@ -3,7 +3,7 @@ import { AuthController } from './auth.controller';
 describe('AuthController',()=>{
   it('sets HttpOnly session and CSRF cookies on login',async()=>{
     const auth:any={login:vi.fn().mockResolvedValue({token:'opaque',csrf:'csrf',expiresAt:new Date('2027-01-01'),account:{id:1,role:'PLATFORM_ADMIN'}})};
-    const controller=new AuthController(auth);
+    const controller=new AuthController(auth, { signIn: vi.fn() } as any);
     const res:any={setHeader:vi.fn()};
     const result=await controller.login({username:'admin',password:'long-password'} as any,res);
     expect(result.account.id).toBe(1);
@@ -21,7 +21,7 @@ describe('AuthController',()=>{
     expect(res.setHeader.mock.calls[0][1][0]).toContain('Max-Age=0');
   });
   it('returns the principal for the current session',()=>{
-    const controller=new AuthController({} as any);
+    const controller=new AuthController({} as any, {} as any);
     const principal={actorId:1,username:'admin',role:'PLATFORM_ADMIN',masjidId:null};
     expect(controller.me({principal} as any)).toBe(principal);
   });
