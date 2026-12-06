@@ -1,4 +1,6 @@
-import { Controller, Get, Query, BadRequestException } from '@nestjs/common';
+import { Controller, Get, Query, BadRequestException, UseGuards, Req } from '@nestjs/common';
+import { PartnerApiKeyGuard } from '../auth/partner-api-key.guard';
+import type { AuthenticatedRequest } from '../auth/auth.types';
 import { ScheduleService } from './schedule.service';
 import { ScheduleQueryDto } from './dto/schedule-query.dto';
 import { DailySchedule } from './daily-schedule.interface';
@@ -61,4 +63,27 @@ export class ScheduleController {
 
     return this.scheduleService.getScheduleForRange(start_date!, end_date!);
   }
+
+  /** Partner API: tenant is resolved exclusively from the supplied masjid API key. */
+  @Get('partner')
+  @UseGuards(PartnerApiKeyGuard)
+  async getPartnerSchedule(
+    @Query() query: ScheduleQueryDto,
+    @Req() req: AuthenticatedRequest,
+  ): Promise<DailySchedule | DailySchedule[]> {
+    const masjidId = req.principal?.masjidId;
+    if (!masjidId) throw new BadRequestException('API key has no masjid context');
+    const { date, start_date, end_date } = query;
+    if (date && (start_date || end_date)) throw new BadRequestException("Cannot use 'date' together with 'start_date' or 'end_date'");
+    if ((start_date && !end_date) || (!start_date && end_date)) throw new BadRequestException("'start_date' and 'end_date' must be provided together");
+    if (!date && !start_date && !end_date) throw new BadRequestException("Provide either 'date' or both 'start_date' and 'end_date'");
+    if (start_date && end_date && start_date > end_date) throw new BadRequestException("'start_date' must not be after 'end_date'");
+    if (start_date && end_date) {
+      const rangeDays = dayjs(end_date).diff(dayjs(start_date), 'day') + 1;
+      if (rangeDays > MAX_RANGE_DAYS) throw new BadRequestException(`Date range must not exceed ${MAX_RANGE_DAYS} days (requested ${rangeDays})`);
+    }
+    if (date) return this.scheduleService.getScheduleForDate(date, masjidId);
+    return this.scheduleService.getScheduleForRange(start_date!, end_date!, masjidId);
+  }
+
 }
