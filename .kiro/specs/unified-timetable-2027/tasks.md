@@ -58,8 +58,8 @@ _(Builds on `docs/multi-masjid-backend-tasks.md` `MMB-01`–`MMB-16`, updated to
 
 - [ ] 5. Masjid, admin user, and API key data models (Prisma + migration)
   - [x] 5.1 Add `Masjid` model (`id`, `slug`, `name`, `address?`, `latitude`, `longitude`, `timezone`, `isActive`, timestamps)
-  - [x] 5.2 Add `AdminUser` model (`id`, `username` unique, `passwordHash`, `role: SUPER_ADMIN | MASJID_ADMIN`, `masjidId?` required for `MASJID_ADMIN`, `isActive`, timestamps)
-  - [x] 5.3 Add `MasjidApiKey` model (`id`, `masjidId`, `label`, `keyPrefix`, `keyHash`, `scopes`, `isActive`, `lastUsedAt?`, `revokedAt?`, timestamps) — store only hashed keys, never plaintext
+  - [x] 5.2 Add `AdminAccount` model (`id`, `username` unique, scrypt `passwordHash`, `role: PLATFORM_ADMIN | MASJID_ADMIN`, `masjidId?` required for `MASJID_ADMIN`, `isActive`, timestamps)
+  - [x] 5.3 Add `ApiCredential` model (`id`, `masjidId`, `name`, `keyPrefix`, `keyHash`, `scopes`, `lastUsedAt?`, `expiresAt?`, `revokedAt?`, timestamps) — store only hashed keys, never plaintext
   - [x] 5.4 Add `masjidId` foreign key + tenant-scoped unique constraints/indexes to masjid-owned models:
     - `IqamaRuleVersion`
     - `Override`
@@ -71,23 +71,23 @@ _(Builds on `docs/multi-masjid-backend-tasks.md` `MMB-01`–`MMB-16`, updated to
 - [ ] 6. Authentication: Super Admin & Partner Admin login + Per-Masjid API Keys
   - [x] 6.1 Implement login endpoints (`/api/v1/auth/login`, `/api/v1/auth/logout`, `/api/v1/auth/me`) using `username` + `password` (bcrypt/argon2 hashed) with session/JWT auth and strict login rate limiting
   - [x] 6.2 Implement per-masjid API key authentication (`x-api-key`) resolving `masjidId` and key scopes for public/partner app API calls (schedule, hijri status, eid prayers, qiyam config)
-  - [ ] 6.3 Keep `AdhanConfigVersion` and `AdhanConfigPeriod` platform-owned (super-admin write, partner read-only)
+  - [x] 6.3 Keep `AdhanConfigVersion` and `AdhanConfigPeriod` platform-owned (super-admin write, partner read-only)
 
 - [ ] 7. Super Admin Provisioning & Credential Management APIs (`/api/v1/super-admin/...`)
-  - [x] 7.1 `POST/GET/PATCH /api/v1/super-admin/masjids` — create, list, update, activate/deactivate partner masjids (validating coordinates + IANA timezone and seeding default Iqama rules)
-  - [ ] 7.2 `POST/GET/PATCH /api/v1/super-admin/masjids/:id/admins` — create partner admin accounts (`username` + `password`), reset passwords, activate/deactivate accounts
-  - [ ] 7.3 `POST/GET/DELETE /api/v1/super-admin/masjids/:id/api-keys` — generate new API key for a masjid (returned in plaintext **once** at creation), list key prefixes/labels/last-used, and revoke keys
+  - [x] 7.1 `POST/GET/PATCH /api/v1/platform/masjids` — create, list, update, activate/deactivate partner masjids (validating coordinates + IANA timezone and seeding default Iqama rules)
+  - [x] 7.2 `POST/GET/PATCH /api/v1/platform/masjids/:id/admins` — create partner admin accounts (`username` + `password`), reset passwords, activate/deactivate accounts
+  - [x] 7.3 `POST/GET/DELETE /api/v1/platform/masjids/:id/api-credentials` — generate new API key for a masjid (returned in plaintext **once** at creation), list key prefixes/labels/last-used, and revoke keys
 
 - [ ] 8. Role & Permission Guards + Tenant-Scoped Partner Admin APIs
   - [x] 8.1 Enforce role guards (`SUPER_ADMIN` vs `MASJID_ADMIN`) and derive `masjidId` strictly from the authenticated user/API key (never trust client-supplied `masjidId`)
-  - [ ] 8.2 Partner admin (`MASJID_ADMIN`) can manage **their own masjid**:
+  - [x] 8.2 Partner admin (`MASJID_ADMIN`) can manage **their own masjid**:
     - Masjid location (`PATCH /api/v1/admin/masjid` — latitude, longitude, timezone with validation + cache invalidation)
     - Iqama rules (`/api/v1/admin/iqama-rules`)
     - Prayer overrides (`/api/v1/admin/overrides`)
     - Hijri moon sighting / end-of-month (`/api/v1/hijri-calendar/override`)
     - Eid prayer times & Qiyam time (`/api/v1/hijri-calendar/...`)
   - [x] 8.3 Partner admin has **read-only** access to active Adhan calculation rules (`GET /api/v1/admin/adhan-config`); any write returns `403`
-  - [x] 8.4 Make `ScheduleBuilderService` and its in-memory cache tenant-aware (`schedule:<masjidId>:YYYY-MM`), including in-flight deduplication and tenant-scoped cache invalidation
+  - [x] 8.4 Make `ScheduleBuilderService` and its in-memory cache tenant-aware (tenant + global/tenant epoch cache keys), including in-flight deduplication and tenant-scoped cache invalidation
 
 ---
 
@@ -103,7 +103,7 @@ _(Builds on `docs/multi-masjid-backend-tasks.md` `MMB-01`–`MMB-16`, updated to
   - [x] 10.1 Sync updated ownership decisions (per-masjid Hijri override & location) into `docs/multi-masjid-backend-tasks.md` and `docs/multi-masjid-findings-and-recommendations.md`
   - [x] 10.2 Update `.kiro/steering/` docs and `README.md`
   - [x] 10.3 Run `npm run lint`, `npm run test:cov`, and `npm run build`
-  - [x] 10.4 Ship in focused PRs on feature branches into `main` (recommended: PR 1 = Phase 1 2027 timetable, PR 2 = Phase 2 multi-masjid auth/provisioning/tenancy)
+  - [x] 10.4 Ship Phase 2 and Phase 3 together in one feature PR into `main` (PR #19); Phase 1 was merged separately
 
 
 > PR #19 implements the tenant data foundation, auth/session flow, partner API-key schedule access, provisioning, partner admin routes and tenant cache. Task 9.3 remains a P0 release gate; do not onboard external masjids until the complete cross-tenant integration matrix passes.
