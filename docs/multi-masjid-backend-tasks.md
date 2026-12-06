@@ -10,24 +10,24 @@ Update this table as work is completed. The status values are: `Not started`, `I
 
 | ID     | Workstream                                         | Priority | Status      | Owner / PR | Notes                                                    |
 | ------ | -------------------------------------------------- | -------: | ----------- | ---------- | -------------------------------------------------------- |
-| MMB-01 | Confirm tenant and configuration rules             |       P0 | Not started | —          | Record the decisions in this document or an ADR          |
-| MMB-02 | Add masjid and administrator data models           |       P0 | Not started | —          | Prisma schema and migration                              |
-| MMB-03 | Add masjid-owned configuration relationships       |       P0 | Not started | —          | Iqama, overrides, Eid and Qiyam                          |
-| MMB-04 | Migrate existing single-masjid data                |       P0 | Not started | —          | Preserve current production data                         |
-| MMB-05 | Add masjid context and tenant resolution           |       P0 | Not started | —          | Trusted identity, never body-supplied tenant ID          |
-| MMB-06 | Implement authentication and API credentials       |       P0 | Not started | —          | Separate admin login from machine API keys               |
-| MMB-07 | Implement role and permission guards               |       P0 | Not started | —          | Platform admin vs masjid admin                           |
-| MMB-08 | Scope all admin APIs and database access           |       P0 | Not started | —          | Prevent cross-tenant reads and writes                    |
-| MMB-09 | Make schedule generation tenant-aware              |       P0 | Not started | —          | Location, timezone and configuration                     |
-| MMB-10 | Make schedule cache tenant-aware                   |       P0 | Not started | —          | Include in-flight work and invalidation                  |
-| MMB-11 | Protect platform-governed Adhan and Hijri settings |       P0 | Not started | —          | Partner read access; platform write access               |
-| MMB-12 | Add masjid provisioning and default configuration  |       P0 | Not started | —          | CLI/service initially; required by v1 Definition of Done |
-| MMB-13 | Add audit logging                                  |       P1 | Not started | —          | Actor, tenant, before/after, timestamp                   |
+| MMB-01 | Confirm tenant and configuration rules             |       P0 | Done        | PR #19      | Initial tenant and global policy ownership recorded below |
+| MMB-02 | Add masjid and administrator data models           |       P0 | Done        | PR #19      | Masjid, AdminAccount, ApiCredential, AdminSession, AuditLog |
+| MMB-03 | Add masjid-owned configuration relationships       |       P0 | Done        | PR #19      | Iqama rules, overrides, Eid and Qiyam |
+| MMB-04 | Migrate existing single-masjid data                |       P0 | Done        | PR #19      | Additive migration backfills tenant 1; backup still required |
+| MMB-05 | Add masjid context and tenant resolution           |       P0 | Done        | PR #19      | Session/API-key principals carry masjidId |
+| MMB-06 | Implement authentication and API credentials       |       P0 | In progress | PR #19      | Login/session, key hashing/revocation and bootstrap; account/key management remains |
+| MMB-07 | Implement role and permission guards               |       P0 | In progress | PR #19      | New platform/partner route guards; legacy route consolidation remains |
+| MMB-08 | Scope all admin APIs and database access           |       P0 | In progress | PR #19      | New partner endpoints tenant-scoped; legacy platform endpoints remain |
+| MMB-09 | Make schedule generation tenant-aware              |       P0 | In progress | PR #19      | Tenant location/timezone, Iqama, overrides, Eid and Qiyam paths |
+| MMB-10 | Make schedule cache tenant-aware                   |       P0 | Done        | PR #19      | Tenant/global epoch keys and in-flight isolation |
+| MMB-11 | Protect platform-governed Adhan and Hijri settings |       P0 | In progress | PR #19      | Partner read endpoints; legacy writes platform-key protected |
+| MMB-12 | Add masjid provisioning and default configuration  |       P0 | In progress | PR #19      | Provisioning, admin/key creation and revocation; account lifecycle remains |
+| MMB-13 | Add audit logging                                  |       P1 | In progress | PR #19      | Provisioning and partner mutations audited; legacy mutations remain |
 | MMB-14 | Harden validation and operational behavior         |       P1 | Not started | —          | Timezones, missing config, key revocation                |
-| MMB-15 | Add tenant-isolation and regression tests          |       P0 | Not started | —          | Release gate                                             |
-| MMB-16 | Update backend API and operations documentation    |       P1 | Not started | —          | OpenAPI, env vars, deployment and runbook                |
+| MMB-15 | Add tenant-isolation and regression tests          |       P0 | In progress | PR #19      | Credential tests added; full two-tenant isolation matrix remains a release gate |
+| MMB-16 | Update backend API and operations documentation    |       P1 | In progress | PR #19      | README, AGENTS and findings updated; runbook review remains |
 
-**Overall status:** Not started  
+**Overall status:** In progress — partner onboarding is blocked until all remaining P0 tenant-isolation tests pass.  
 **Release gate:** Do not enable partner masjids in production until all P0 tasks and their acceptance criteria are complete.
 
 ---
@@ -781,3 +781,13 @@ The backend is ready for a controlled partner pilot only when all of the followi
 - Rate limits and quotas per API credential or tenant.
 - Tenant-level data export, deletion and retention workflows.
 - Platform-level reporting across tenants.
+
+
+## Confirmed v1 decisions and PR #19 implementation notes
+
+- Tenant 1 is Masjid al-Hidayah (49.2652047, -122.7878735; America/Vancouver).
+- AdhanConfigVersion, AdhanConfigPeriod and CalendarOverride remain platform-owned and shared. Effective dates use each tenant's local calendar date.
+- IqamaRuleVersion, Override, SpecialPrayer and QiyamConfig are tenant-owned.
+- Legacy public schedule/Hijri endpoints remain bound to tenant 1. Partner schedule requests use the partner API-key route; tenant IDs are never selected from request bodies.
+- Human admin sessions and machine API keys are separate credentials. API keys are read-only and hashed at rest.
+- Migration and bootstrap instructions are in README. Remaining P0 work is tracked above; this implementation is not yet partner-pilot approval.

@@ -42,3 +42,8 @@ DB-stored `IqamaRuleVersion` (append-only, `/api/v1/admin/iqama-rules`) is the s
 
 - Feature branches -> PR into `main` (never push directly to `main` or edit `prod`). CI runs `npm ci`, `prisma generate`, `lint`, `test:cov`, `build`.
 - Keep PRs focused with tests; use short imperative commits (`feat(...): ...`, `fix(...): ...`). Never commit `.env`, DB files, or secrets.
+
+
+## Multi-masjid tenancy
+
+Tenant-owned models are Override, SpecialPrayer, QiyamConfig and IqamaRuleVersion. Partner tenant identity comes only from the authenticated session or hashed API credential, never a request body. Partner schedule generation must use the masjid record's coordinates and IANA timezone. Schedule cache and in-flight keys include tenant identity and global/tenant epochs. AdhanConfigVersion, AdhanConfigPeriod and CalendarOverride are platform-owned; partners may read but not write them. Never log passwords, hashes, API keys, session cookies or authorization headers. See README.md and docs/multi-masjid-backend-tasks.md for provisioning and migration details.

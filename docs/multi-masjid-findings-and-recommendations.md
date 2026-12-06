@@ -645,3 +645,10 @@ Keep the first release deliberately simple:
 7. Keep platform administration, centrally governed rules, credentials, and global operations under your control.
 
 **Make the system multi-tenant at the database and API level from the beginning, even if onboarding remains manual.** This is the most important architectural decision. Adding tenant boundaries later would require substantial changes to data models, service queries, schedule generation, caching, and authorization.
+
+
+## 19. Phase 2 implementation status (PR #19)
+
+The initial multi-tenant schema/migration, human admin sessions, machine API credentials, platform provisioning, tenant-aware schedule generation/cache, and tenant-scoped partner admin endpoints have been added. Adhan calculation and Hijri month-end settings remain centrally governed. Existing public schedule/Hijri routes continue to use the first tenant for compatibility.
+
+Known remaining work before partner pilot: complete the two-tenant integration matrix for ID-based reads/writes/previews, finish account reset/deactivation and API credential list/rotation management, audit legacy platform configuration writes, review all timezone-sensitive Hijri helpers, and complete full CI verification. Do not treat this PR as production-pilot approval until every P0 test passes.
