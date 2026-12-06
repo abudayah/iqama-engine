@@ -838,4 +838,254 @@ describe('McpToolsService — partner principal', () => {
       }),
     });
   });
+
+  it('exercises partner read tools scoped to principal.masjidId', async () => {
+    const profileRes = await ownerClient.callTool({
+      name: 'get_masjid_profile',
+      arguments: {},
+    });
+    expect(profileRes.isError).toBeFalsy();
+    const profile = JSON.parse(
+      (profileRes.content[0] as { text: string }).text,
+    );
+    expect(profile.id).toBe(2);
+    expect(profile.name).toBe('East Masjid');
+
+    // get_schedule range + validation errors
+    const rangeRes = await ownerClient.callTool({
+      name: 'get_schedule',
+      arguments: { start_date: '2026-12-06', end_date: '2026-12-08' },
+    });
+    expect(rangeRes.isError).toBeFalsy();
+    expect(h.scheduleService.getScheduleForRange).toHaveBeenCalledWith(
+      '2026-12-06',
+      '2026-12-08',
+      2,
+    );
+
+    expect(
+      (
+        await ownerClient.callTool({
+          name: 'get_schedule',
+          arguments: { date: '2026-12-06', start_date: '2026-12-06' },
+        })
+      ).isError,
+    ).toBe(true);
+    expect(
+      (
+        await ownerClient.callTool({
+          name: 'get_schedule',
+          arguments: { start_date: '2026-12-06' },
+        })
+      ).isError,
+    ).toBe(true);
+    expect(
+      (await ownerClient.callTool({ name: 'get_schedule', arguments: {} }))
+        .isError,
+    ).toBe(true);
+    expect(
+      (
+        await ownerClient.callTool({
+          name: 'get_schedule',
+          arguments: { start_date: '2026-12-10', end_date: '2026-12-06' },
+        })
+      ).isError,
+    ).toBe(true);
+    expect(
+      (
+        await ownerClient.callTool({
+          name: 'get_schedule',
+          arguments: { start_date: '2026-01-01', end_date: '2027-02-01' },
+        })
+      ).isError,
+    ).toBe(true);
+
+    // get_iqama_rules (summary, versionId found, versionId missing)
+    const rulesRes = await ownerClient.callTool({
+      name: 'get_iqama_rules',
+      arguments: { versionId: 1 },
+    });
+    expect(rulesRes.isError).toBeFalsy();
+    expect(h.iqamaRulesService.getConfig).toHaveBeenCalledWith(2);
+
+    const missingVer = await ownerClient.callTool({
+      name: 'get_iqama_rules',
+      arguments: { versionId: 999 },
+    });
+    expect(missingVer.isError).toBe(true);
+
+    // get_iqama_rules_catalog
+    const catalogRes = await ownerClient.callTool({
+      name: 'get_iqama_rules_catalog',
+      arguments: {},
+    });
+    expect(catalogRes.isError).toBeFalsy();
+
+    // preview_iqama_rules
+    const previewRes = await ownerClient.callTool({
+      name: 'preview_iqama_rules',
+      arguments: { rules: DEFAULT_RULE_SET, effectiveFrom: '2026-12-11' },
+    });
+    expect(previewRes.isError).toBeFalsy();
+    expect(h.iqamaRulesService.preview).toHaveBeenCalledWith(
+      expect.objectContaining({ effectiveFrom: '2026-12-11' }),
+      2,
+    );
+
+    // get_hijri_status
+    const hijriRes = await ownerClient.callTool({
+      name: 'get_hijri_status',
+      arguments: {},
+    });
+    expect(hijriRes.isError).toBeFalsy();
+    expect(h.calendarOverrideService.getStatus).toHaveBeenCalledWith(
+      'America/Toronto',
+    );
+
+    // get_eid_prayers
+    const eidRes = await ownerClient.callTool({
+      name: 'get_eid_prayers',
+      arguments: {},
+    });
+    expect(eidRes.isError).toBeFalsy();
+    expect(h.calendarOverrideService.getEidPrayers).toHaveBeenCalledWith(
+      expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+      true,
+      2,
+      'America/Toronto',
+    );
+
+    // get_qiyam_config
+    const qiyamRes = await ownerClient.callTool({
+      name: 'get_qiyam_config',
+      arguments: { hijriYear: 1448 },
+    });
+    expect(qiyamRes.isError).toBeFalsy();
+    expect(h.qiyamConfigService.getForYear).toHaveBeenCalledWith(1448, 2);
+
+    // list_overrides
+    const overridesRes = await ownerClient.callTool({
+      name: 'list_overrides',
+      arguments: {},
+    });
+    expect(overridesRes.isError).toBeFalsy();
+    expect(h.overrideService.listOverrides).toHaveBeenCalledWith(2);
+  });
+
+  it('exercises partner write tools (overrides, Qiyam, Eid) and partner prompts', async () => {
+    // create_or_update_override — missing fields
+    expect(
+      (
+        await editorClient.callTool({
+          name: 'create_or_update_override',
+          arguments: { prayer: 'fajr' },
+        })
+      ).isError,
+    ).toBe(true);
+
+    // create_or_update_override — create
+    const createOv = await editorClient.callTool({
+      name: 'create_or_update_override',
+      arguments: {
+        prayer: 'fajr',
+        overrideType: 'FIXED',
+        value: '05:45',
+        startDate: '2026-12-10',
+        endDate: '2026-12-12',
+      },
+    });
+    expect(createOv.isError).toBeFalsy();
+    expect(h.overrideService.createOverride).toHaveBeenCalledWith(
+      expect.objectContaining({ prayer: 'fajr', value: '05:45' }),
+      2,
+    );
+
+    // create_or_update_override — update missing fields
+    expect(
+      (
+        await editorClient.callTool({
+          name: 'create_or_update_override',
+          arguments: { id: 42 },
+        })
+      ).isError,
+    ).toBe(true);
+
+    // create_or_update_override — update
+    const updateOv = await editorClient.callTool({
+      name: 'create_or_update_override',
+      arguments: { id: 42, value: '06:00' },
+    });
+    expect(updateOv.isError).toBeFalsy();
+    expect(h.overrideService.updateOverride).toHaveBeenCalledWith(
+      42,
+      { value: '06:00' },
+      2,
+    );
+
+    // soft_delete_override
+    const delOv = await editorClient.callTool({
+      name: 'soft_delete_override',
+      arguments: { id: 42 },
+    });
+    expect(delOv.isError).toBeFalsy();
+    expect(h.overrideService.softDeleteOverride).toHaveBeenCalledWith(42, 2);
+
+    // set_qiyam_config
+    const qiyamSet = await editorClient.callTool({
+      name: 'set_qiyam_config',
+      arguments: { start_time: '02:45', hijriYear: 1448 },
+    });
+    expect(qiyamSet.isError).toBeFalsy();
+    expect(h.qiyamConfigService.upsert).toHaveBeenCalledWith(1448, '02:45', 2);
+
+    // set_eid_prayers
+    const eidSet = await editorClient.callTool({
+      name: 'set_eid_prayers',
+      arguments: {
+        type: 'EID_AL_FITR',
+        hijriYear: 1448,
+        date: '2027-03-10',
+        firstPrayerTime: '07:30',
+        secondPrayerTime: '09:00',
+      },
+    });
+    expect(eidSet.isError).toBeFalsy();
+    expect(h.calendarOverrideService.upsertSpecialPrayer).toHaveBeenCalledWith(
+      'EID_AL_FITR',
+      1448,
+      '2027-03-10',
+      [
+        { label: '1st Eid Prayer', time: '07:30' },
+        { label: '2nd Eid Prayer', time: '09:00' },
+      ],
+      2,
+    );
+
+    // save_iqama_rules_version far-future guard
+    const farFuture = await ownerClient.callTool({
+      name: 'save_iqama_rules_version',
+      arguments: {
+        rules: DEFAULT_RULE_SET,
+        previewId: 'ipv_123456',
+        expectedRevision: 2,
+        effectiveFrom: '2028-01-07',
+      },
+    });
+    expect(farFuture.isError).toBe(true);
+
+    // Partner prompts render masjid-specific text
+    for (const name of [
+      'this-weeks-schedule',
+      'update-iqama-times',
+      'temporary-override',
+      'eid-and-qiyam',
+      'update-masjid-profile',
+    ]) {
+      const prompt = await ownerClient.getPrompt({ name });
+      expect(prompt.messages).toHaveLength(1);
+      expect((prompt.messages[0].content as { text: string }).text).toContain(
+        'East Masjid',
+      );
+    }
+  });
 });
