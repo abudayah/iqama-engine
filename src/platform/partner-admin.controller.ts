@@ -38,6 +38,8 @@ import { QiyamConfigService } from '../hijri-calendar/qiyam-config.service';
 import { AdhanConfigService } from '../adhan-config/adhan-config.service';
 import { AdminSessionGuard } from '../auth/admin-session.guard';
 import { RolesGuard } from '../auth/roles.guard';
+import { PermissionsGuard } from '../auth/permissions.guard';
+import { Permissions } from '../auth/permissions.decorator';
 import { Roles } from '../auth/roles.decorator';
 import type { AuthenticatedRequest } from '../auth/auth.types';
 import { CreateOverrideDto } from '../admin/dto/create-override.dto';
@@ -99,8 +101,7 @@ class QiyamDto {
 }
 
 @Controller('api/v1/partner/admin')
-@UseGuards(AdminSessionGuard, RolesGuard)
-@Roles('MASJID_ADMIN', 'PLATFORM_ADMIN')
+@UseGuards(AdminSessionGuard, RolesGuard, PermissionsGuard)
 export class PartnerAdminController {
   constructor(
     private readonly prisma: PrismaService,
@@ -113,7 +114,7 @@ export class PartnerAdminController {
   ) {}
 
   private tenant(req: AuthenticatedRequest, header?: string): number {
-    if (req.principal?.role === 'MASJID_ADMIN' && req.principal.masjidId) {
+    if (['MASJID_OWNER', 'MASJID_ADMIN', 'MASJID_EDITOR'].includes(req.principal?.role ?? '') && req.principal?.masjidId) {
       return req.principal.masjidId;
     }
     if (
@@ -145,6 +146,7 @@ export class PartnerAdminController {
     return this.requireMasjid(this.tenant(req, id));
   }
 
+  @Permissions('masjid:profile:write')
   @Patch('masjid')
   async updateMasjid(
     @Body() dto: MasjidLocationDto,
@@ -192,6 +194,7 @@ export class PartnerAdminController {
     });
   }
 
+  @Permissions('masjid:overrides:write')
   @Post('overrides')
   async createOverride(
     @Body() dto: CreateOverrideDto,
@@ -239,6 +242,7 @@ export class PartnerAdminController {
     return result;
   }
 
+  @Permissions('masjid:overrides:write')
   @Patch('overrides/:id')
   async updateOverride(
     @Param('id', ParseIntPipe) id: number,
@@ -294,6 +298,7 @@ export class PartnerAdminController {
     return updated;
   }
 
+  @Permissions('masjid:overrides:write')
   @Post('overrides/:id/delete')
   async deleteOverride(
     @Param('id', ParseIntPipe) id: number,
@@ -343,6 +348,7 @@ export class PartnerAdminController {
     return this.iqama.getCatalog();
   }
 
+  @Permissions('masjid:iqama:write')
   @Post('iqama-rules/preview')
   async previewIqama(
     @Body() dto: PreviewIqamaRulesDto,
@@ -354,6 +360,7 @@ export class PartnerAdminController {
     return this.iqama.preview(dto, masjidId);
   }
 
+  @Permissions('masjid:iqama:write')
   @Put('iqama-rules/base')
   async saveIqama(
     @Body() dto: CreateIqamaRulesVersionDto,
@@ -395,6 +402,7 @@ export class PartnerAdminController {
     return this.calendar.getEidPrayers(today, true, masjidId, masjid.timezone);
   }
 
+  @Permissions('masjid:overrides:write')
   @Post('eid-prayers')
   async saveEid(
     @Body() dto: EidPrayerDto,
@@ -447,6 +455,7 @@ export class PartnerAdminController {
     return this.qiyam.getForYear(hijriYear, masjidId);
   }
 
+  @Permissions('masjid:overrides:write')
   @Put('qiyam-config')
   async saveQiyam(
     @Body() dto: QiyamDto,
