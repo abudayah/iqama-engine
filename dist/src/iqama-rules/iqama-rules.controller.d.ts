@@ -294,11 +294,11 @@ export declare class IqamaRulesController {
         };
     }>;
     createVersion(dto: CreateIqamaRulesVersionDto): Promise<{
+        id: number;
         effectiveFrom: string;
         settings: string;
         createdBy: string;
         createdAt: Date;
-        id: number;
         reason: string | null;
     }>;
 }

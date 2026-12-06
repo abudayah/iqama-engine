@@ -15,6 +15,7 @@ export interface DailySchedule {
     sunrise: string;
     dhuhr: PrayerEntry;
     asr: PrayerEntry;
+    asr_hanafi: string;
     maghrib: PrayerEntry;
     isha: PrayerEntry;
     eid_prayer_1?: string;

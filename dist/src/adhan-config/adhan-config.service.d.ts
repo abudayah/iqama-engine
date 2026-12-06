@@ -1,4 +1,5 @@
 import { ConfigService } from '@nestjs/config';
+import { AdhanAdapter } from '../adhan/adhan.adapter';
 import { PrismaService } from '../prisma/prisma.service';
 import { ScheduleBuilderService } from '../schedule-builder/schedule-builder.service';
 import type { AdhanConfigVersionRecord, AdhanConfigPeriodRecord } from './adhan-config.types';
@@ -10,13 +11,15 @@ export declare class AdhanConfigService {
     private readonly prisma;
     private readonly scheduleBuilder;
     private readonly configService;
+    private readonly adhanAdapter;
     private readonly previewTokens;
     private readonly timezone;
-    constructor(prisma: PrismaService, scheduleBuilder: ScheduleBuilderService, configService: ConfigService);
+    constructor(prisma: PrismaService, scheduleBuilder: ScheduleBuilderService, configService: ConfigService, adhanAdapter: AdhanAdapter);
     private todayInTimezone;
     private allVersions;
     private allActivePeriods;
     private latestVersionId;
+    private validateResolvedYear;
     private generatePreviewId;
     private consumePreviewId;
     getConfig(): Promise<{
@@ -45,17 +48,17 @@ export declare class AdhanConfigService {
         warnings: import("./adhan-config.validator").ValidationIssue[];
     }>;
     createVersion(dto: CreateVersionDto, actor: string): Promise<{
+        id: number;
         effectiveFrom: string;
         settings: string;
         createdBy: string;
         createdAt: Date;
-        id: number;
     }>;
     createPeriod(dto: CreatePeriodDto, actor: string): Promise<{
+        id: number;
         settings: string;
         createdBy: string;
         createdAt: Date;
-        id: number;
         label: string;
         startDate: string;
         endDate: string;
@@ -63,10 +66,10 @@ export declare class AdhanConfigService {
         deletedAt: Date | null;
     }>;
     updatePeriod(id: number, dto: UpdatePeriodDto): Promise<{
+        id: number;
         settings: string;
         createdBy: string;
         createdAt: Date;
-        id: number;
         label: string;
         startDate: string;
         endDate: string;

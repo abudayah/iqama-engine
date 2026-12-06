@@ -4,7 +4,7 @@ import { IqamaRuleVersionRecord, RuleSet } from './iqama-rules.types';
 export declare const TEST_TZ = "Etc/GMT+7";
 export declare const TEST_V1_DATE = "2026-11-13";
 export declare const versionRow: (id: number, effectiveFrom: string, rules?: RuleSet) => IqamaRuleVersionRecord;
-export declare function defaultAdhanConfig(): {
+export declare function defaultAdhanConfig(unified2027?: boolean): {
     versions: {
         id: number;
         effectiveFrom: string;
@@ -27,6 +27,7 @@ export declare function defaultAdhanConfig(): {
 export declare function makeStack(opts: {
     rows?: IqamaRuleVersionRecord[];
     adhanConfig?: boolean;
+    unified2027?: boolean;
     tz?: string;
     overrides?: unknown[];
 }): Promise<{

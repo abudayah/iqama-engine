@@ -9,8 +9,8 @@ export declare class AdminController {
     private readonly overrideService;
     constructor(prisma: PrismaService, scheduleBuilder: ScheduleBuilderService, overrideService: OverrideService);
     createOverride(dto: CreateOverrideDto): Promise<{
-        createdAt: Date;
         id: number;
+        createdAt: Date;
         startDate: Date;
         endDate: Date;
         updatedAt: Date;
@@ -20,8 +20,8 @@ export declare class AdminController {
         value: string;
     }>;
     listOverrides(): Promise<{
-        createdAt: Date;
         id: number;
+        createdAt: Date;
         startDate: Date;
         endDate: Date;
         updatedAt: Date;
@@ -31,8 +31,8 @@ export declare class AdminController {
         value: string;
     }[]>;
     getOverride(id: number): Promise<{
-        createdAt: Date;
         id: number;
+        createdAt: Date;
         startDate: Date;
         endDate: Date;
         updatedAt: Date;
@@ -42,8 +42,8 @@ export declare class AdminController {
         value: string;
     }>;
     updateOverride(id: number, dto: UpdateOverrideDto): Promise<{
-        createdAt: Date;
         id: number;
+        createdAt: Date;
         startDate: Date;
         endDate: Date;
         updatedAt: Date;

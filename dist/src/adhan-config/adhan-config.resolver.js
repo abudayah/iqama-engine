@@ -66,6 +66,8 @@ function resolveAdhanSettings(date, versions, periods) {
                 ? ps.maghribAngle
                 : (entry.maghribAngle ?? null),
             offsetMinutes: ps.offsetMinutes ?? 0,
+            notBefore: ps.notBefore !== undefined ? ps.notBefore : null,
+            notAfter: ps.notAfter !== undefined ? ps.notAfter : null,
             madhab: mergedGeneral.madhab,
             highLatitudeRule: mergedGeneral.highLatitudeRule,
             polarCircleResolution: mergedGeneral.polarCircleResolution,
@@ -88,6 +90,8 @@ function paramsKey(p) {
         ishaAngle: p.ishaAngle,
         ishaInterval: p.ishaInterval,
         maghribAngle: p.maghribAngle,
+        notBefore: p.notBefore,
+        notAfter: p.notAfter,
         madhab: p.madhab,
         highLatitudeRule: p.highLatitudeRule,
         polarCircleResolution: p.polarCircleResolution,

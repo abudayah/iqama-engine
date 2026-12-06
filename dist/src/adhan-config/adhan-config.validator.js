@@ -3,6 +3,8 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.validateAdhanSettings = validateAdhanSettings;
 exports.validatePartialAdhanSettings = validatePartialAdhanSettings;
 exports.validatePeriodDates = validatePeriodDates;
+exports.validateResolvedPrayerBounds = validateResolvedPrayerBounds;
+exports.validateYearSweep = validateYearSweep;
 const adhan_catalog_1 = require("./adhan-catalog");
 const VALID_METHODS = new Set(adhan_catalog_1.ADHAN_CATALOG.methods.map((m) => m.name));
 const VALID_MADHAB = new Set(adhan_catalog_1.ADHAN_CATALOG.madhabValues);
@@ -80,6 +82,24 @@ function validatePrayerSettings(prayer, ps, prefix) {
         if (ps.maghribAngle < ANGLE_MIN || ps.maghribAngle > ANGLE_MAX)
             issues.push(err(`${prefix}.maghribAngle`, `Maghrib angle must be ${ANGLE_MIN}–${ANGLE_MAX}°`));
     }
+    const timeBounds = [
+        ['notBefore', ps.notBefore],
+        ['notAfter', ps.notAfter],
+    ];
+    for (const [field, value] of timeBounds) {
+        if (value !== undefined &&
+            value !== null &&
+            !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value)) {
+            issues.push(err(`${prefix}.${field}`, `${field} must be a valid 24-hour HH:mm time (00:00–23:59)`));
+        }
+    }
+    if (ps.notBefore != null &&
+        ps.notAfter != null &&
+        /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(ps.notBefore) &&
+        /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(ps.notAfter) &&
+        ps.notBefore > ps.notAfter) {
+        issues.push(err(`${prefix}`, 'notBefore must be on or before notAfter'));
+    }
     if (ps.offsetMinutes !== undefined) {
         if (!Number.isInteger(ps.offsetMinutes))
             issues.push(err(`${prefix}.offsetMinutes`, 'offsetMinutes must be an integer'));
@@ -156,6 +176,61 @@ function validatePeriodDates(startDate, endDate) {
         const diffDays = (end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24);
         if (diffDays > 366)
             issues.push(warn('endDate', 'Period is longer than one year'));
+    }
+    return issues;
+}
+function validateResolvedPrayerBounds(perPrayer) {
+    const issues = [];
+    for (const prayer of VALID_PRAYERS) {
+        const params = perPrayer[prayer];
+        const { notBefore, notAfter } = params;
+        if (notBefore != null &&
+            notAfter != null &&
+            /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(notBefore) &&
+            /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(notAfter) &&
+            notBefore > notAfter) {
+            issues.push(err(`prayers.${prayer}`, 'Resolved notBefore must be on or before notAfter'));
+        }
+    }
+    return issues;
+}
+function validateYearSweep(startDate, getPrayerTimes) {
+    const issues = [];
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(startDate)) {
+        return [err('yearSweep.startDate', 'startDate must be YYYY-MM-DD')];
+    }
+    const cursor = new Date(`${startDate}T00:00:00.000Z`);
+    if (Number.isNaN(cursor.getTime()) ||
+        cursor.toISOString().slice(0, 10) !== startDate) {
+        return [err('yearSweep.startDate', 'startDate must be a valid calendar date')];
+    }
+    const order = [
+        'fajr',
+        'sunrise',
+        'dhuhr',
+        'asr',
+        'maghrib',
+        'isha',
+    ];
+    for (let offset = 0; offset < 365; offset++) {
+        const date = new Date(cursor);
+        date.setUTCDate(cursor.getUTCDate() + offset);
+        const dateString = date.toISOString().slice(0, 10);
+        try {
+            const times = getPrayerTimes(dateString);
+            for (let index = 0; index < order.length - 1; index++) {
+                const earlier = order[index];
+                const later = order[index + 1];
+                if (!(times[earlier].valueOf() < times[later].valueOf())) {
+                    issues.push(err(`yearSweep.${dateString}`, `Prayer order violated: ${earlier} must be before ${later}`));
+                    break;
+                }
+            }
+        }
+        catch (error) {
+            issues.push(err(`yearSweep.${dateString}`, `Unable to calculate prayer times: ${error instanceof Error ? error.message : String(error)}`));
+            break;
+        }
     }
     return issues;
 }

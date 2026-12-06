@@ -311,11 +311,11 @@ export declare class IqamaRulesService {
         };
     }>;
     createVersion(dto: CreateIqamaRulesVersionDto, actor: string): Promise<{
+        id: number;
         effectiveFrom: string;
         settings: string;
         createdBy: string;
         createdAt: Date;
-        id: number;
         reason: string | null;
     }>;
 }

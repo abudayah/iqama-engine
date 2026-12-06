@@ -33,17 +33,17 @@ export declare class AdhanConfigController {
         warnings: import("./adhan-config.validator").ValidationIssue[];
     }>;
     createVersion(dto: CreateVersionDto): Promise<{
+        id: number;
         effectiveFrom: string;
         settings: string;
         createdBy: string;
         createdAt: Date;
-        id: number;
     }>;
     createPeriod(dto: CreatePeriodDto): Promise<{
+        id: number;
         settings: string;
         createdBy: string;
         createdAt: Date;
-        id: number;
         label: string;
         startDate: string;
         endDate: string;
@@ -51,10 +51,10 @@ export declare class AdhanConfigController {
         deletedAt: Date | null;
     }>;
     updatePeriod(id: number, dto: UpdatePeriodDto): Promise<{
+        id: number;
         settings: string;
         createdBy: string;
         createdAt: Date;
-        id: number;
         label: string;
         startDate: string;
         endDate: string;

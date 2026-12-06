@@ -16,6 +16,8 @@ export interface PrayerSettings {
     ishaInterval?: number;
     maghribAngle?: number;
     offsetMinutes?: number;
+    notBefore?: string | null;
+    notAfter?: string | null;
 }
 export interface AdhanSettings {
     general: GeneralSettings;
@@ -33,6 +35,8 @@ export interface ResolvedPrayerParams {
     ishaInterval: number | null;
     maghribAngle: number | null;
     offsetMinutes: number;
+    notBefore?: string | null;
+    notAfter?: string | null;
     madhab: MadhabName;
     highLatitudeRule: HighLatitudeRuleName;
     polarCircleResolution: PolarCircleResolutionName;

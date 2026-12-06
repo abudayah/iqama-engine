@@ -8,10 +8,15 @@ var __decorate = (this && this.__decorate) || function (decorators, target, key,
 var __metadata = (this && this.__metadata) || function (k, v) {
     if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
 };
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.AdhanConfigService = void 0;
 const common_1 = require("@nestjs/common");
 const config_1 = require("@nestjs/config");
+const dayjs_1 = __importDefault(require("../dayjs"));
+const adhan_adapter_1 = require("../adhan/adhan.adapter");
 const crypto_1 = require("crypto");
 const prisma_service_1 = require("../prisma/prisma.service");
 const schedule_builder_service_1 = require("../schedule-builder/schedule-builder.service");
@@ -23,12 +28,14 @@ let AdhanConfigService = class AdhanConfigService {
     prisma;
     scheduleBuilder;
     configService;
+    adhanAdapter;
     previewTokens = new Map();
     timezone;
-    constructor(prisma, scheduleBuilder, configService) {
+    constructor(prisma, scheduleBuilder, configService, adhanAdapter) {
         this.prisma = prisma;
         this.scheduleBuilder = scheduleBuilder;
         this.configService = configService;
+        this.adhanAdapter = adhanAdapter;
         this.timezone =
             this.configService.get('app.masjidTimezone') ?? 'UTC';
     }
@@ -52,6 +59,23 @@ let AdhanConfigService = class AdhanConfigService {
             select: { id: true },
         });
         return latest?.id ?? 0;
+    }
+    validateResolvedYear(startDate, versions, periods) {
+        const latitude = this.configService.get('app.masjidLatitude');
+        const longitude = this.configService.get('app.masjidLongitude');
+        return (0, adhan_config_validator_1.validateYearSweep)(startDate, (date) => {
+            const resolved = (0, adhan_config_resolver_1.resolveAdhanSettings)(date, versions, periods);
+            const boundIssues = (0, adhan_config_validator_1.validateResolvedPrayerBounds)(resolved.perPrayer);
+            if (boundIssues.some((issue) => issue.severity === 'error')) {
+                throw new Error(boundIssues[0].message);
+            }
+            const localNoon = dayjs_1.default.tz(`${date}T12:00:00`, this.timezone).toDate();
+            return this.adhanAdapter.getPrayerTimesFromConfig(localNoon, resolved, {
+                ...(latitude === undefined ? {} : { latitude }),
+                ...(longitude === undefined ? {} : { longitude }),
+                timezone: this.timezone,
+            });
+        });
     }
     generatePreviewId(settingsJson, type, extraDates, currentRevision) {
         const payload = `${settingsJson}|${type}|${extraDates}|${currentRevision}`;
@@ -144,6 +168,26 @@ let AdhanConfigService = class AdhanConfigService {
                     issues: result.issues,
                 });
             }
+            const [versions, periods] = await Promise.all([
+                this.allVersions(),
+                this.allActivePeriods(),
+            ]);
+            const effectiveFrom = dto.effectiveFrom ?? this.todayInTimezone();
+            const candidate = {
+                id: Math.max(0, ...versions.map((version) => version.id)) + 1,
+                effectiveFrom,
+                settings: settingsJson,
+                createdBy: 'preview',
+                createdAt: new Date(),
+            };
+            const sweepIssues = this.validateResolvedYear(effectiveFrom, [...versions, candidate], periods);
+            validationIssues = [...validationIssues, ...sweepIssues];
+            if (sweepIssues.some((issue) => issue.severity === 'error')) {
+                throw new common_1.BadRequestException({
+                    message: 'Prayer order is invalid during the 365-day year sweep',
+                    issues: validationIssues,
+                });
+            }
         }
         else {
             const result = (0, adhan_config_validator_1.validatePartialAdhanSettings)(parsed);
@@ -163,6 +207,31 @@ let AdhanConfigService = class AdhanConfigService {
                     });
                 }
                 validationIssues = [...validationIssues, ...dateIssues];
+                if (!dateIssues.some((issue) => issue.severity === 'error')) {
+                    const [versions, periods] = await Promise.all([
+                        this.allVersions(),
+                        this.allActivePeriods(),
+                    ]);
+                    const candidate = {
+                        id: Math.max(0, ...periods.map((period) => period.id)) + 1,
+                        label: 'Preview period',
+                        startDate: dto.periodStartDate,
+                        endDate: dto.periodEndDate,
+                        settings: settingsJson,
+                        createdBy: 'preview',
+                        createdAt: new Date(),
+                        updatedAt: new Date(),
+                        deletedAt: null,
+                    };
+                    const sweepIssues = this.validateResolvedYear(dto.periodStartDate, versions, [...periods, candidate]);
+                    validationIssues = [...validationIssues, ...sweepIssues];
+                    if (sweepIssues.some((issue) => issue.severity === 'error')) {
+                        throw new common_1.BadRequestException({
+                            message: 'Prayer order is invalid during the 365-day year sweep',
+                            issues: validationIssues,
+                        });
+                    }
+                }
             }
         }
         const currentRevision = await this.latestVersionId();
@@ -315,6 +384,7 @@ exports.AdhanConfigService = AdhanConfigService = __decorate([
     (0, common_1.Injectable)(),
     __metadata("design:paramtypes", [prisma_service_1.PrismaService,
         schedule_builder_service_1.ScheduleBuilderService,
-        config_1.ConfigService])
+        config_1.ConfigService,
+        adhan_adapter_1.AdhanAdapter])
 ], AdhanConfigService);
 //# sourceMappingURL=adhan-config.service.js.map

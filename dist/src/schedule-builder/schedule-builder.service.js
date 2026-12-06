@@ -208,6 +208,7 @@ let ScheduleBuilderService = ScheduleBuilderService_1 = class ScheduleBuilderSer
                     ...(azanCustomized['asr'] ? { azan_customized: true } : {}),
                     ...(clamped['asr'] ? { iqama_clamped: true } : {}),
                 },
+                asr_hanafi: (0, time_utils_1.formatHHmm)(raw.asrHanafi ?? raw.asr),
                 maghrib: {
                     azan: (0, time_utils_1.formatHHmm)(raw.maghrib),
                     iqama: finalIqama.maghrib,
@@ -245,7 +246,8 @@ let ScheduleBuilderService = ScheduleBuilderService_1 = class ScheduleBuilderSer
                 for (const key of ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha']) {
                     azanCustomized[key] =
                         (resolved.perPrayer[key]
-                            ?.offsetMinutes ?? 0) !== 0;
+                            ?.offsetMinutes ?? 0) !== 0 ||
+                            raw.azanClamped[key] === true;
                 }
                 return {
                     raw,

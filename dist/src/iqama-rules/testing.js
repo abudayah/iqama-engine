@@ -25,7 +25,7 @@ const versionRow = (id, effectiveFrom, rules = iqama_rules_seed_1.DEFAULT_RULE_S
     createdAt: new Date(),
 });
 exports.versionRow = versionRow;
-function defaultAdhanConfig() {
+function defaultAdhanConfig(unified2027 = false) {
     const settings = JSON.stringify({
         general: {
             method: 'NorthAmerica',
@@ -36,6 +36,21 @@ function defaultAdhanConfig() {
         },
         prayers: {},
     });
+    const unifiedSettings = JSON.stringify({
+        general: {
+            method: 'NorthAmerica',
+            madhab: 'shafi',
+            highLatitudeRule: 'MiddleOfTheNight',
+            polarCircleResolution: 'Unresolved',
+            rounding: 'Nearest',
+        },
+        prayers: {
+            fajr: { notBefore: '03:15' },
+            dhuhr: { offsetMinutes: 2 },
+            maghrib: { offsetMinutes: 1 },
+            isha: { notAfter: '23:00' },
+        },
+    });
     const versions = [
         {
             id: 1,
@@ -44,8 +59,17 @@ function defaultAdhanConfig() {
             createdBy: 'test',
             createdAt: new Date(),
         },
+        ...(unified2027
+            ? [{
+                    id: 2,
+                    effectiveFrom: '2027-01-01',
+                    settings: unifiedSettings,
+                    createdBy: 'test',
+                    createdAt: new Date(),
+                }]
+            : []),
     ];
-    const periods = Array.from({ length: 12 }, (_, i) => ({
+    const allSummerPeriods = Array.from({ length: 12 }, (_, i) => ({
         id: i + 1,
         label: `Summer Isha Adjustment ${2026 + i}`,
         startDate: `${2026 + i}-05-01`,
@@ -56,11 +80,14 @@ function defaultAdhanConfig() {
         updatedAt: new Date(),
         deletedAt: null,
     }));
+    const periods = unified2027
+        ? allSummerPeriods.filter((period) => period.startDate.slice(0, 4) === '2026')
+        : allSummerPeriods;
     return { versions, periods };
 }
 async function makeStack(opts) {
     const adhan = opts.adhanConfig
-        ? defaultAdhanConfig()
+        ? defaultAdhanConfig(opts.unified2027)
         : { versions: [], periods: [] };
     const rows = opts.rows ?? [(0, exports.versionRow)(1, exports.TEST_V1_DATE)];
     const cfg = {

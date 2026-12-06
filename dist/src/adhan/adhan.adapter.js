@@ -17,6 +17,7 @@ const common_1 = require("@nestjs/common");
 const config_1 = require("@nestjs/config");
 const adhan_1 = require("adhan");
 const dayjs_1 = __importDefault(require("../dayjs"));
+const time_utils_1 = require("../rules/time-utils");
 function toAdhanMadhab(m) {
     return m === 'hanafi' ? adhan_1.Madhab.Hanafi : adhan_1.Madhab.Shafi;
 }
@@ -146,8 +147,9 @@ let AdhanAdapter = class AdhanAdapter {
         this.longitude = this.configService.get('app.masjidLongitude');
         this.timezone = this.configService.get('app.masjidTimezone');
     }
-    getPrayerTimes(date) {
-        const coordinates = new adhan_1.Coordinates(this.latitude, this.longitude);
+    getPrayerTimes(date, overrides = {}) {
+        const location = this.resolveLocation(overrides);
+        const coordinates = new adhan_1.Coordinates(location.latitude, location.longitude);
         const params = adhan_1.CalculationMethod.NorthAmerica();
         params.madhab = adhan_1.Madhab.Shafi;
         const month = date.getMonth() + 1;
@@ -156,10 +158,14 @@ let AdhanAdapter = class AdhanAdapter {
         }
         params.highLatitudeRule = adhan_1.HighLatitudeRule.TwilightAngle;
         const pt = new adhan_1.PrayerTimes(coordinates, date, params);
-        return this._toRaw(pt);
+        params.madhab = adhan_1.Madhab.Hanafi;
+        const hanafiPt = new adhan_1.PrayerTimes(coordinates, date, params);
+        return this._toRaw(pt, location.timezone, (0, dayjs_1.default)(hanafiPt.asr).tz(location.timezone));
     }
-    getPrayerTimesFromConfig(date, resolved) {
-        const coordinates = new adhan_1.Coordinates(this.latitude, this.longitude);
+    getPrayerTimesFromConfig(date, resolved, overrides = {}) {
+        const location = this.resolveLocation(overrides);
+        const coordinates = new adhan_1.Coordinates(location.latitude, location.longitude);
+        const calculationDate = (0, dayjs_1.default)(date).tz(location.timezone).format('YYYY-MM-DD');
         const prayers = [
             'fajr',
             'sunrise',
@@ -170,7 +176,8 @@ let AdhanAdapter = class AdhanAdapter {
         ];
         const groups = new Map();
         for (const prayer of prayers) {
-            const rp = resolved.perPrayer[prayer];
+            const configured = resolved.perPrayer[prayer];
+            const rp = prayer === 'asr' ? { ...configured, madhab: 'shafi' } : configured;
             const key = JSON.stringify({
                 method: rp.method,
                 fajrAngle: rp.fajrAngle,
@@ -193,21 +200,73 @@ let AdhanAdapter = class AdhanAdapter {
         const result = {};
         for (const { params, keys } of groups.values()) {
             const pt = new adhan_1.PrayerTimes(coordinates, date, params);
-            const raw = this._toRaw(pt);
+            const raw = this._toRaw(pt, location.timezone);
             for (const k of keys) {
                 result[k] = raw[k];
             }
         }
-        return result;
-    }
-    _toRaw(pt) {
+        const asrParams = resolved.perPrayer.asr;
+        const hanafiParams = buildParams(asrParams.method, {
+            ...asrParams,
+            madhab: 'hanafi',
+        });
+        const hanafiPt = new adhan_1.PrayerTimes(coordinates, date, hanafiParams);
+        let asrHanafi = (0, dayjs_1.default)(hanafiPt.asr).tz(location.timezone);
+        const azanClamped = {};
+        for (const prayer of prayers) {
+            const bounded = this.clampTime(result[prayer], resolved.perPrayer[prayer], location.timezone, calculationDate);
+            result[prayer] = bounded.time;
+            if (bounded.clamped)
+                azanClamped[prayer] = true;
+        }
+        const boundedHanafiAsr = this.clampTime(asrHanafi, asrParams, location.timezone, calculationDate);
+        asrHanafi = boundedHanafiAsr.time;
         return {
-            fajr: (0, dayjs_1.default)(pt.fajr).tz(this.timezone),
-            sunrise: (0, dayjs_1.default)(pt.sunrise).tz(this.timezone),
-            dhuhr: (0, dayjs_1.default)(pt.dhuhr).tz(this.timezone),
-            asr: (0, dayjs_1.default)(pt.asr).tz(this.timezone),
-            maghrib: (0, dayjs_1.default)(pt.maghrib).tz(this.timezone),
-            isha: (0, dayjs_1.default)(pt.isha).tz(this.timezone),
+            ...result,
+            asrHanafi,
+            azanClamped,
+        };
+    }
+    resolveLocation(overrides) {
+        return {
+            latitude: overrides.latitude ?? this.latitude,
+            longitude: overrides.longitude ?? this.longitude,
+            timezone: overrides.timezone ?? this.timezone,
+        };
+    }
+    clampTime(time, params, timezone, calculationDate) {
+        const localTime = time.tz(timezone);
+        let bounded = localTime;
+        const boundAnchor = dayjs_1.default.tz(`${calculationDate}T12:00:00`, timezone);
+        const boundTime = (value) => {
+            const [hours, minutes] = value.split(':').map(Number);
+            return (0, time_utils_1.setTimeInTz)(boundAnchor, hours, minutes);
+        };
+        if (params.notBefore) {
+            const floor = boundTime(params.notBefore);
+            if (bounded.isBefore(floor))
+                bounded = floor;
+        }
+        if (params.notAfter) {
+            const cap = boundTime(params.notAfter);
+            if (bounded.isAfter(cap))
+                bounded = cap;
+        }
+        return {
+            time: bounded,
+            clamped: bounded.valueOf() !== localTime.valueOf(),
+        };
+    }
+    _toRaw(pt, timezone = this.timezone, asrHanafi = (0, dayjs_1.default)(pt.asr).tz(timezone)) {
+        return {
+            fajr: (0, dayjs_1.default)(pt.fajr).tz(timezone),
+            sunrise: (0, dayjs_1.default)(pt.sunrise).tz(timezone),
+            dhuhr: (0, dayjs_1.default)(pt.dhuhr).tz(timezone),
+            asr: (0, dayjs_1.default)(pt.asr).tz(timezone),
+            asrHanafi,
+            maghrib: (0, dayjs_1.default)(pt.maghrib).tz(timezone),
+            isha: (0, dayjs_1.default)(pt.isha).tz(timezone),
+            azanClamped: {},
         };
     }
 };
