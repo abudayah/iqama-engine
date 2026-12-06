@@ -14,6 +14,7 @@ import type { Request, Response } from 'express';
 import { IsString, MinLength } from 'class-validator';
 import { Throttle } from '@nestjs/throttler';
 import { AuthService } from './auth.service';
+import { GoogleAuthService } from './google-auth.service';
 import { AdminSessionGuard } from './admin-session.guard';
 import { parseCookie } from './auth.crypto';
 import type { AuthenticatedRequest } from './auth.types';
@@ -37,7 +38,7 @@ class GoogleLoginDto {
 export class AuthController {
   constructor(
     private readonly auth: AuthService,
-    private readonly googleAuth: import('./google-auth.service').GoogleAuthService,
+    private readonly googleAuth: GoogleAuthService,
   ) {}
 
   @Post('login')
