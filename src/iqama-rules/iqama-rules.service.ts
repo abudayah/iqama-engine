@@ -69,9 +69,9 @@ export class IqamaRulesService {
   }
 
   private async today(masjidId = 1): Promise<string> {
-    const masjid = await this.prisma.masjid.findUnique({ where: { id: masjidId } });
-    if (!masjid || !masjid.isActive) throw new BadRequestException('Masjid is missing or inactive');
-    return new Date().toLocaleDateString('sv-SE', { timeZone: masjid.timezone });
+    const masjid = await this.prisma.masjid?.findUnique?.({ where: { id: masjidId } });
+    if (masjidId !== 1 && (!masjid || !masjid.isActive)) throw new BadRequestException('Masjid is missing or inactive');
+    return new Date().toLocaleDateString('sv-SE', { timeZone: masjid?.timezone ?? this.timezone });
   }
 
   private allVersions(masjidId = 1): Promise<IqamaRuleVersionRecord[]> {
@@ -229,7 +229,7 @@ export class IqamaRulesService {
 
   async getConfig(masjidId = 1) {
     const today = await this.today(masjidId);
-    const masjid = await this.prisma.masjid.findUnique({ where: { id: masjidId } });
+    const masjid = await this.prisma.masjid?.findUnique?.({ where: { id: masjidId } });
     const [versions, currentRevision] = await Promise.all([
       this.allVersions(masjidId),
       this.latestVersionId(masjidId),

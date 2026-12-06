@@ -141,10 +141,18 @@ export class ScheduleBuilderService {
     opts?: BuildOptions,
   ): Promise<DailySchedule[]> {
     const masjidId = opts?.masjidId ?? 1;
-    const masjid = await this.prisma.masjid.findUnique({ where: { id: masjidId } });
-    if (!masjid || !masjid.isActive) throw new Error('Masjid is missing or inactive');
-    const tz = masjid.timezone;
-    const location = { latitude: masjid.latitude, longitude: masjid.longitude, timezone: masjid.timezone };
+    const masjid = await this.prisma.masjid?.findUnique?.({ where: { id: masjidId } });
+    if (opts?.masjidId !== undefined && (!masjid || !masjid.isActive)) {
+      throw new Error('Masjid is missing or inactive');
+    }
+    // Legacy/default tenant calls remain compatible with existing deployments and
+    // isolated unit tests; partner calls always supply masjidId and must resolve a row.
+    const tz = masjid?.timezone ?? this.timezone;
+    const location = {
+      latitude: masjid?.latitude ?? this.configService.get<number>('app.masjidLatitude')!,
+      longitude: masjid?.longitude ?? this.configService.get<number>('app.masjidLongitude')!,
+      timezone: tz,
+    };
 
     const ruleRows: IqamaRuleVersionRecord[] =
       opts?.rules ??

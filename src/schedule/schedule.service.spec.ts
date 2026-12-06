@@ -60,7 +60,7 @@ describe('ScheduleService', () => {
 
       const result = await service.getScheduleForDate(date);
 
-      expect(scheduleBuilder.getMonth).toHaveBeenCalledWith('2026-06');
+      expect(scheduleBuilder.getMonth).toHaveBeenCalledWith('2026-06', 1);
       expect(result.date).toBe('2026-06-15');
     });
 
@@ -89,7 +89,7 @@ describe('ScheduleService', () => {
 
       await service.getScheduleForDate(date);
 
-      expect(scheduleBuilder.getMonth).toHaveBeenCalledWith('2026-12');
+      expect(scheduleBuilder.getMonth).toHaveBeenCalledWith('2026-12', 1);
     });
   });
 
@@ -110,7 +110,7 @@ describe('ScheduleService', () => {
 
       const result = await service.getScheduleForRange(startDate, endDate);
 
-      expect(scheduleBuilder.getMonth).toHaveBeenCalledWith('2026-06');
+      expect(scheduleBuilder.getMonth).toHaveBeenCalledWith('2026-06', 1);
       expect(result).toHaveLength(11); // Days 10-20 inclusive
       expect(result[0].date).toBe('2026-06-10');
       expect(result[10].date).toBe('2026-06-20');
@@ -143,7 +143,7 @@ describe('ScheduleService', () => {
       const result = await service.getScheduleForRange(startDate, endDate);
 
       expect(scheduleBuilder.getMonth).toHaveBeenCalledTimes(2);
-      expect(scheduleBuilder.getMonth).toHaveBeenCalledWith('2026-06');
+      expect(scheduleBuilder.getMonth).toHaveBeenCalledWith('2026-06', 1);
       expect(scheduleBuilder.getMonth).toHaveBeenCalledWith('2026-07');
       expect(result).toHaveLength(11); // June 25-30 (6 days) + July 1-5 (5 days)
       expect(result[0].date).toBe('2026-06-25');
@@ -186,8 +186,8 @@ describe('ScheduleService', () => {
       const result = await service.getScheduleForRange(startDate, endDate);
 
       expect(scheduleBuilder.getMonth).toHaveBeenCalledTimes(3);
-      expect(scheduleBuilder.getMonth).toHaveBeenCalledWith('2026-05');
-      expect(scheduleBuilder.getMonth).toHaveBeenCalledWith('2026-06');
+      expect(scheduleBuilder.getMonth).toHaveBeenCalledWith('2026-05', 1);
+      expect(scheduleBuilder.getMonth).toHaveBeenCalledWith('2026-06', 1);
       expect(scheduleBuilder.getMonth).toHaveBeenCalledWith('2026-07');
       // May 28-31 (4 days) + June 1-30 (30 days) + July 1-3 (3 days) = 37 days
       expect(result).toHaveLength(37);
@@ -256,7 +256,7 @@ describe('ScheduleService', () => {
 
       const result = await service.getScheduleForRange(startDate, endDate);
 
-      expect(scheduleBuilder.getMonth).toHaveBeenCalledWith('2025-12');
+      expect(scheduleBuilder.getMonth).toHaveBeenCalledWith('2025-12', 1);
       expect(scheduleBuilder.getMonth).toHaveBeenCalledWith('2026-01');
       // Dec 30-31 (2 days) + Jan 1-2 (2 days) = 4 days
       expect(result).toHaveLength(4);
