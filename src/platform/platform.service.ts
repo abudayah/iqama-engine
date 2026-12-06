@@ -67,7 +67,7 @@ export class PlatformService {
           data: {
             username: dto.adminUsername.trim().toLowerCase(),
             passwordHash: hashPassword(dto.adminPassword),
-            role: 'MASJID_ADMIN',
+            role: 'MASJID_OWNER',
             masjidId: masjid.id,
           },
         });
@@ -139,6 +139,9 @@ export class PlatformService {
         timezone: true,
         themeColor: true,
         isActive: true,
+        status: true,
+        logoUrl: true,
+        logoUpdatedAt: true,
         createdAt: true,
         updatedAt: true,
         _count: { select: { admins: true, apiCredentials: true } },
@@ -156,6 +159,7 @@ export class PlatformService {
       timezone?: string;
       themeColor?: string;
       isActive?: boolean;
+      status?: string;
     },
     actorId: number,
   ) {
@@ -164,7 +168,11 @@ export class PlatformService {
     if (dto.timezone) validateTimezone(dto.timezone);
     const updated = await this.prisma.masjid.update({
       where: { id },
-      data: dto,
+      data: {
+        ...dto,
+        ...(dto.status === 'SUSPENDED' ? { isActive: false } : {}),
+        ...(dto.status === 'ACTIVE' ? { isActive: true } : {}),
+      },
     });
     await this.prisma.auditLog.create({
       data: {
@@ -178,7 +186,8 @@ export class PlatformService {
         afterJson: JSON.stringify(updated),
       },
     });
-    return updated;
+    const { logoKey: _logoKey, ...safeUpdated } = updated;
+    return safeUpdated;
   }
 
   async createAdmin(
@@ -236,9 +245,21 @@ export class PlatformService {
     name: string,
     scopes: string[],
     actorId: number,
+    actorRole = 'PLATFORM_ADMIN',
   ) {
-    if (!(await this.prisma.masjid.findUnique({ where: { id: masjidId } }))) {
+    const masjid = await this.prisma.masjid.findUnique({
+      where: { id: masjidId },
+    });
+    if (!masjid) {
       throw new NotFoundException('Masjid not found');
+    }
+    if (
+      actorRole !== 'PLATFORM_ADMIN' &&
+      (!masjid.isActive || masjid.status !== 'ACTIVE')
+    ) {
+      throw new BadRequestException(
+        'API credentials can only be created after masjid approval',
+      );
     }
     const allowed = new Set(['schedule:read', 'hijri:read']);
     if (!scopes.length || scopes.some((scope) => !allowed.has(scope))) {
@@ -260,7 +281,7 @@ export class PlatformService {
     await this.prisma.auditLog.create({
       data: {
         actorId,
-        actorRole: 'PLATFORM_ADMIN',
+        actorRole,
         masjidId,
         action: 'API_CREDENTIAL_CREATED',
         resourceType: 'ApiCredential',
@@ -279,7 +300,10 @@ export class PlatformService {
 
   async listAdmins(masjidId: number) {
     return this.prisma.adminAccount.findMany({
-      where: { masjidId, role: 'MASJID_ADMIN' },
+      where: {
+        masjidId,
+        role: { in: ['MASJID_OWNER', 'MASJID_ADMIN', 'MASJID_EDITOR'] },
+      },
       select: {
         id: true,
         username: true,
@@ -297,7 +321,11 @@ export class PlatformService {
     input: { password?: string; isActive?: boolean },
   ) {
     const existing = await this.prisma.adminAccount.findFirst({
-      where: { id: adminId, masjidId, role: 'MASJID_ADMIN' },
+      where: {
+        id: adminId,
+        masjidId,
+        role: { in: ['MASJID_OWNER', 'MASJID_ADMIN', 'MASJID_EDITOR'] },
+      },
     });
     if (!existing) {
       throw new NotFoundException('Masjid administrator not found');
@@ -360,7 +388,12 @@ export class PlatformService {
     });
   }
 
-  async revokeCredential(id: number, actorId: number, masjidId: number) {
+  async revokeCredential(
+    id: number,
+    actorId: number,
+    masjidId: number,
+    actorRole = 'PLATFORM_ADMIN',
+  ) {
     const existing = await this.prisma.apiCredential.findFirst({
       where: { id, masjidId },
     });
@@ -372,7 +405,7 @@ export class PlatformService {
     await this.prisma.auditLog.create({
       data: {
         actorId,
-        actorRole: 'PLATFORM_ADMIN',
+        actorRole,
         masjidId: existing.masjidId,
         action: 'API_CREDENTIAL_REVOKED',
         resourceType: 'ApiCredential',

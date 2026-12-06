@@ -47,3 +47,13 @@ DB-stored `IqamaRuleVersion` (append-only, `/api/v1/admin/iqama-rules`) is the s
 ## Multi-masjid tenancy
 
 Tenant-owned models are Override, SpecialPrayer, QiyamConfig and IqamaRuleVersion. Partner tenant identity comes only from the authenticated session or hashed API credential, never a request body. Partner schedule generation must use the masjid record's coordinates and IANA timezone. Schedule cache and in-flight keys include tenant identity and global/tenant epochs. AdhanConfigVersion, AdhanConfigPeriod and CalendarOverride are platform-owned; partners may read but not write them. Never log passwords, hashes, API keys, session cookies or authorization headers. See README.md and docs/multi-masjid-backend-tasks.md for provisioning and migration details.
+
+
+## Authentication, permissions and media
+
+- Human browser sessions are authenticated by `AdminSessionGuard`; permission checks run after authentication through `PermissionsGuard`. Declare capabilities with `@Permissions(...)` and maintain the role matrix in `src/auth/permissions.ts`.
+- Tenant IDs for non-platform roles always come from `req.principal.masjidId`. Never accept tenant identity from a body or arbitrary header for partner accounts.
+- `Masjid.status` is `ACTIVE`, `PENDING_APPROVAL`, or `SUSPENDED`. Pending tenants may configure drafts; only active tenants receive API-key/public schedule access. Suspended tenants are blocked from sessions and API keys.
+- Google login verifies the ID token signature and claims on the server. Use immutable Google `sub` for identity mapping; never link an unverified email. Never log ID tokens or profile credentials.
+- Logo uploads must be decoded and re-encoded by Sharp, restricted to raster input formats, bounded to 2 MB and 512x512, and stored outside the public web root. Do not serve SVG or trust a client-provided MIME type.
+- Local logo storage requires a persistent `UPLOAD_DIR`; never commit uploaded media or storage keys in API responses.

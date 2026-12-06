@@ -23,6 +23,8 @@ import {
 } from 'class-validator';
 import { AdminSessionGuard } from '../auth/admin-session.guard';
 import { RolesGuard } from '../auth/roles.guard';
+import { PermissionsGuard } from '../auth/permissions.guard';
+import { Permissions } from '../auth/permissions.decorator';
 import { Roles } from '../auth/roles.decorator';
 import type { AuthenticatedRequest } from '../auth/auth.types';
 import { Req } from '@nestjs/common';
@@ -65,6 +67,7 @@ class CreateCredentialDto {
 class UpdateAdminDto {
   @IsOptional() @IsString() @MinLength(11) password?: string;
   @IsOptional() @IsBoolean() isActive?: boolean;
+  @IsOptional() @IsIn(['ACTIVE', 'PENDING_APPROVAL', 'SUSPENDED']) status?: string;
 }
 class UpdateMasjidDto {
   @IsOptional() @IsString() @MinLength(2) name?: string;
@@ -81,8 +84,9 @@ class UpdateMasjidDto {
   @IsOptional() @IsBoolean() isActive?: boolean;
 }
 @Controller('api/v1/platform/masjids')
-@UseGuards(AdminSessionGuard, RolesGuard)
+@UseGuards(AdminSessionGuard, RolesGuard, PermissionsGuard)
 @Roles('PLATFORM_ADMIN')
+@Permissions('platform:masjids:manage')
 export class PlatformController {
   constructor(private readonly platform: PlatformService) {}
   @Post()

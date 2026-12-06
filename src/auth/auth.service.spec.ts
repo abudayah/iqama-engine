@@ -73,7 +73,7 @@ describe('AuthService', () => {
     prisma.apiCredential.findUnique.mockResolvedValue({
       id: 7, keyHash: sha256('partner-key'), name: 'display', createdBy: 3, masjidId: 23,
       scopes: JSON.stringify(['schedule:read']), revokedAt: null, expiresAt: null,
-      masjid: { isActive: true },
+      masjid: { isActive: true, status: 'ACTIVE' },
     });
     const principal = await service.authenticateApiKey('partner-key');
     expect(principal?.masjidId).toBe(23);
@@ -81,4 +81,30 @@ describe('AuthService', () => {
     prisma.apiCredential.findUnique.mockResolvedValue({ revokedAt: new Date(), masjid: { isActive: true } });
     await expect(service.authenticateApiKey('revoked')).resolves.toBeNull();
   });
+  it('rejects password login for passwordless Google accounts', async () => {
+    const { prisma, service } = setup();
+    prisma.adminAccount.findUnique.mockResolvedValue({ ...account, passwordHash: null });
+    await expect(service.login(account.username, password)).rejects.toThrow('Invalid username or password');
+  });
+  it('blocks sessions for suspended masjids while allowing pending approval sessions', async () => {
+    const { prisma, service } = setup();
+    prisma.adminSession.findUnique.mockResolvedValue({
+      expiresAt: new Date(Date.now() + 60_000),
+      admin: { ...account, masjid: { ...account.masjid, status: 'PENDING_APPROVAL' } },
+    });
+    await expect(service.authenticateSession('pending')).resolves.toMatchObject({ masjidId: 23 });
+    prisma.adminSession.findUnique.mockResolvedValue({
+      expiresAt: new Date(Date.now() + 60_000),
+      admin: { ...account, masjid: { ...account.masjid, status: 'SUSPENDED' } },
+    });
+    await expect(service.authenticateSession('suspended')).resolves.toBeNull();
+  });
+  it('rejects API credentials belonging to pending or suspended masjids', async () => {
+    const { prisma, service } = setup();
+    prisma.apiCredential.findUnique.mockResolvedValue({
+      id: 8, revokedAt: null, expiresAt: null, masjid: { isActive: true, status: 'PENDING_APPROVAL' },
+    });
+    await expect(service.authenticateApiKey('pending-key')).resolves.toBeNull();
+  });
+
 });

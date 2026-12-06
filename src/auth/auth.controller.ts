@@ -14,6 +14,7 @@ import type { Request, Response } from 'express';
 import { IsString, MinLength } from 'class-validator';
 import { Throttle } from '@nestjs/throttler';
 import { AuthService } from './auth.service';
+import { GoogleAuthService } from './google-auth.service';
 import { AdminSessionGuard } from './admin-session.guard';
 import { parseCookie } from './auth.crypto';
 import type { AuthenticatedRequest } from './auth.types';
@@ -27,9 +28,18 @@ class LoginDto {
   password!: string;
 }
 
+class GoogleLoginDto {
+  @IsString()
+  @MinLength(20)
+  idToken!: string;
+}
+
 @Controller('api/v1/auth')
 export class AuthController {
-  constructor(private readonly auth: AuthService) {}
+  constructor(
+    private readonly auth: AuthService,
+    private readonly googleAuth: GoogleAuthService,
+  ) {}
 
   @Post('login')
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
@@ -45,6 +55,22 @@ export class AuthController {
       `iqama_csrf=${encodeURIComponent(result.csrf)}; Path=/; SameSite=Strict; Max-Age=604800${secure}`,
     ]);
     return { account: result.account, expiresAt: result.expiresAt };
+  }
+
+  @Post('google')
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @HttpCode(HttpStatus.OK)
+  async google(
+    @Body() dto: GoogleLoginDto,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const result = await this.googleAuth.signIn(dto.idToken);
+    const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
+    res.setHeader('Set-Cookie', [
+      `iqama_session=${encodeURIComponent(result.token)}; Path=/api/v1; HttpOnly; SameSite=Strict; Max-Age=604800${secure}`,
+      `iqama_csrf=${encodeURIComponent(result.csrf)}; Path=/; SameSite=Strict; Max-Age=604800${secure}`,
+    ]);
+    return { account: result.account, expiresAt: result.expiresAt, onboardingRequired: result.onboardingRequired };
   }
 
   @Post('logout')

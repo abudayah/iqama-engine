@@ -11,6 +11,7 @@ import {
   UsePipes,
   ValidationPipe,
   UnprocessableEntityException,
+  NotFoundException,
 } from '@nestjs/common';
 import { ApiKeyGuard } from '../auth/api-key.guard';
 import { CalendarOverrideService } from './calendar-override.service';
@@ -22,6 +23,7 @@ import { HijriCalendarStatusDto } from './dto/hijri-calendar-status.dto';
 import { EidPrayerRecordDto } from './dto/eid-prayer-record.dto';
 import { QiyamConfigDto } from './dto/qiyam-config.dto';
 import dayjs from '../dayjs';
+import { PrismaService } from '../prisma/prisma.service';
 
 @Controller('api/v1/hijri-calendar')
 @UsePipes(
@@ -36,7 +38,15 @@ export class HijriCalendarController {
     private readonly calendarOverrideService: CalendarOverrideService,
     private readonly qiyamConfigService: QiyamConfigService,
     private readonly scheduleBuilder: ScheduleBuilderService,
+    private readonly prisma: PrismaService,
   ) {}
+
+  private async assertPrimaryMasjidActive() {
+    const masjid = await this.prisma.masjid.findUnique({ where: { id: 1 } });
+    if (!masjid || !masjid.isActive || masjid.status !== 'ACTIVE') {
+      throw new NotFoundException('Hijri calendar not found');
+    }
+  }
 
   /**
    * GET /api/v1/hijri-calendar/status
@@ -45,6 +55,7 @@ export class HijriCalendarController {
    */
   @Get('status')
   async getStatus(): Promise<HijriCalendarStatusDto> {
+    await this.assertPrimaryMasjidActive();
     return this.calendarOverrideService.getStatus();
   }
 
@@ -92,6 +103,7 @@ export class HijriCalendarController {
     @Query('date') date?: string,
     @Query('admin') admin?: string,
   ): Promise<EidPrayerRecordDto[]> {
+    await this.assertPrimaryMasjidActive();
     const today =
       date && /^\d{4}-\d{2}-\d{2}$/.test(date)
         ? date
@@ -108,6 +120,7 @@ export class HijriCalendarController {
     hijri_year: number;
     start_time: string;
   } | null> {
+    await this.assertPrimaryMasjidActive();
     const { year: hijriYear } = getHijriComponents(dayjs());
     return this.qiyamConfigService.getForYear(hijriYear);
   }

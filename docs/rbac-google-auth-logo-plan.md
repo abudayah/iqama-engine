@@ -273,3 +273,13 @@ Create a small `StorageModule` with a `StorageService` interface (`putObject`, `
 2. **Google Auth transport:** Prefer **Google Identity Services ID token** (`POST /api/v1/auth/google`) from `iqama-ui`, or server-side **OAuth2 redirect**? _(Recommended: GIS ID token — cleaner with `SameSite=Strict` cookies.)_
 3. **Logo storage target:** Start with **local disk** (`UPLOAD_DIR` behind `StorageService`) or go straight to **Cloudflare R2 / S3**?
 4. **Role granularity for v1:** Do you want all 4 roles (`PLATFORM_ADMIN`, `MASJID_OWNER`, `MASJID_ADMIN`, `MASJID_EDITOR`) now, or start with `PLATFORM_ADMIN` + `MASJID_ADMIN` + `PENDING_USER`?
+
+
+## Implementation decisions for this release
+
+- Google Identity Services ID-token POST flow is used; server-side redirect OAuth is not implemented.
+- Self-service masjids start in `PENDING_APPROVAL`; `AUTO_APPROVE_SIGNUPS=true` is an explicit opt-in.
+- The full five-role model is introduced while retaining existing `MASJID_ADMIN` accounts.
+- Local persistent-volume storage is implemented for logos. S3/R2 is intentionally deferred; `StorageService` is not presented as an S3-ready abstraction yet.
+- Staff invitation acceptance is deferred. Platform administrators can still provision/manage staff; masjid owners can manage read-only API credentials.
+- The branch contains implementation and focused unit coverage, but build, Prisma generation/migration, lint and the full test suite remain pending local verification. The dependency lockfile must be regenerated with `npm install` after adding Sharp before using `npm ci`.

@@ -10,5 +10,8 @@ import { OverrideModule } from '../override/override.module';
 import { IqamaRulesModule } from '../iqama-rules/iqama-rules.module';
 import { HijriCalendarModule } from '../hijri-calendar/hijri-calendar.module';
 import { AdhanConfigModule } from '../adhan-config/adhan-config.module';
-@Module({ imports: [PrismaModule, AuthModule, ScheduleBuilderModule, OverrideModule, IqamaRulesModule, HijriCalendarModule, AdhanConfigModule], controllers: [PlatformController, PartnerAdminController, PartnerReadController], providers: [PlatformService] })
+import { MasjidLogoController } from './masjid-logo.controller';
+import { MasjidLogoService } from '../storage/masjid-logo.service';
+import { PartnerCredentialsController } from './partner-credentials.controller';
+@Module({ imports: [PrismaModule, AuthModule, ScheduleBuilderModule, OverrideModule, IqamaRulesModule, HijriCalendarModule, AdhanConfigModule], controllers: [PlatformController, PartnerAdminController, PartnerReadController, MasjidLogoController, PartnerCredentialsController], providers: [PlatformService, MasjidLogoService] })
 export class PlatformModule {}

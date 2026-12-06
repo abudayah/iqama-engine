@@ -27,6 +27,10 @@ See `.env.example`:
 | `CORS_ORIGIN`                         | Comma-separated allowed origins, `*` for any; empty disables CORS     |
 | `PORT`                                | HTTP port (default 3000)                                              |
 | `TRUST_PROXY`                         | `loopback`, proxy IPs/CIDRs (or hop count, less safe); default off    |
+| `GOOGLE_CLIENT_ID`                     | Google Identity Services audience for `/api/v1/auth/google`           |
+| `ALLOW_GOOGLE_SIGNUP`                  | Enables new Google accounts; default `false`                          |
+| `AUTO_APPROVE_SIGNUPS`                 | Makes self-registered masjids active immediately; default `false`     |
+| `UPLOAD_DIR`                           | Persistent local storage root for sanitized masjid logos              |
 
 ## Folder layout
 
