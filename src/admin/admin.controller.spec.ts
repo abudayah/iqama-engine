@@ -28,6 +28,7 @@ describe('AdminController', () => {
 
   beforeEach(async () => {
     const mockPrismaService = {
+      $queryRaw: vi.fn().mockResolvedValue([]),
       override: {
         create: vi.fn(),
         findMany: vi.fn(),
@@ -47,12 +48,9 @@ describe('AdminController', () => {
     const module: TestingModule = await Test.createTestingModule({
       controllers: [AdminController],
       providers: [
+        OverrideService,
         { provide: PrismaService, useValue: mockPrismaService },
         { provide: ScheduleBuilderService, useValue: mockScheduleBuilder },
-        {
-          provide: OverrideService,
-          useValue: { assertNoOverlap: vi.fn().mockResolvedValue(undefined) },
-        },
       ],
     })
       .overrideGuard(ApiKeyGuard)
@@ -274,6 +272,7 @@ describe('AdminController', () => {
 describe('AdminController: same-prayer override overlap', () => {
   const build = async (assertNoOverlap: Mock) => {
     const prisma = {
+      $queryRaw: vi.fn().mockResolvedValue([]),
       override: {
         create: vi.fn().mockResolvedValue({ id: 9 }),
         findFirst: vi.fn().mockResolvedValue({
@@ -287,15 +286,18 @@ describe('AdminController: same-prayer override overlap', () => {
         update: vi.fn().mockResolvedValue({ id: 3 }),
       },
     };
+    const scheduleBuilder = { invalidateCache: vi.fn() };
+    const overrideService = new OverrideService(
+      prisma as never,
+      scheduleBuilder as never,
+    );
+    overrideService.assertNoOverlap = assertNoOverlap;
     const module = await Test.createTestingModule({
       controllers: [AdminController],
       providers: [
         { provide: PrismaService, useValue: prisma },
-        {
-          provide: ScheduleBuilderService,
-          useValue: { invalidateCache: vi.fn() },
-        },
-        { provide: OverrideService, useValue: { assertNoOverlap } },
+        { provide: ScheduleBuilderService, useValue: scheduleBuilder },
+        { provide: OverrideService, useValue: overrideService },
       ],
     })
       .overrideGuard(ApiKeyGuard)
@@ -320,7 +322,13 @@ describe('AdminController: same-prayer override overlap', () => {
     await expect(controller.createOverride(dto)).rejects.toBeInstanceOf(
       ConflictException,
     );
-    expect(clash).toHaveBeenCalledWith('fajr', '2027-06-05', '2027-06-12');
+    expect(clash).toHaveBeenCalledWith(
+      'fajr',
+      '2027-06-05',
+      '2027-06-12',
+      undefined,
+      1,
+    );
     expect(prisma.override.create).not.toHaveBeenCalled();
   });
 
@@ -338,7 +346,13 @@ describe('AdminController: same-prayer override overlap', () => {
     await controller.updateOverride(3, {
       endDate: '2027-06-20',
     });
-    expect(check).toHaveBeenCalledWith('fajr', '2027-06-01', '2027-06-20', 3);
+    expect(check).toHaveBeenCalledWith(
+      'fajr',
+      '2027-06-01',
+      '2027-06-20',
+      3,
+      1,
+    );
   });
 
   it('update returns 409 and changes nothing on a clash', async () => {

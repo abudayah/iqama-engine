@@ -5,6 +5,7 @@ import { createHash } from 'crypto';
 import { ApiKeyGuard } from '../auth/api-key.guard';
 import { AdminSessionGuard } from '../auth/admin-session.guard';
 import { PartnerApiKeyGuard } from '../auth/partner-api-key.guard';
+import { McpAuthGuard } from '../mcp/mcp-auth.guard';
 
 /** Window for both limits. */
 export const THROTTLE_WINDOW_MS = 60_000;
@@ -26,13 +27,16 @@ export const ADMIN_LIMIT_PER_MIN = 120;
 export function isAdminRoute(context: ExecutionContext): boolean {
   const guards = [
     ...((Reflect.getMetadata(GUARDS_METADATA, context.getHandler()) as
-      | unknown[]
-      | undefined) ?? []),
+      unknown[] | undefined) ?? []),
     ...((Reflect.getMetadata(GUARDS_METADATA, context.getClass()) as
-      | unknown[]
-      | undefined) ?? []),
+      unknown[] | undefined) ?? []),
   ];
-  return guards.includes(ApiKeyGuard) || guards.includes(AdminSessionGuard) || guards.includes(PartnerApiKeyGuard);
+  return (
+    guards.includes(ApiKeyGuard) ||
+    guards.includes(AdminSessionGuard) ||
+    guards.includes(PartnerApiKeyGuard) ||
+    guards.includes(McpAuthGuard)
+  );
 }
 
 export const THROTTLER_OPTIONS: ThrottlerModuleOptions = [

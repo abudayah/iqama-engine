@@ -46,6 +46,11 @@ function setup() {
   };
   const overrides: any = {
     assertNoOverlap: vi.fn().mockResolvedValue(undefined),
+    listOverrides: vi.fn().mockResolvedValue([override]),
+    getOverride: vi.fn().mockResolvedValue(override),
+    createOverride: vi.fn().mockResolvedValue(override),
+    updateOverride: vi.fn().mockResolvedValue(override),
+    softDeleteOverride: vi.fn().mockResolvedValue(override),
   };
   const iqama: any = {
     getConfig: vi.fn().mockResolvedValue({}),
@@ -134,8 +139,9 @@ describe('PartnerAdminController tenant isolation', () => {
     );
   });
   it('lists, creates, updates and deletes tenant overrides with scoped overlap checks', async () => {
-    const { controller, prisma, overrides, schedule } = setup();
+    const { controller, overrides, prisma } = setup();
     await controller.listOverrides(req);
+    expect(overrides.listOverrides).toHaveBeenCalledWith(4);
     await controller.createOverride(
       {
         prayer: 'fajr',
@@ -146,26 +152,35 @@ describe('PartnerAdminController tenant isolation', () => {
       } as any,
       req,
     );
-    expect(overrides.assertNoOverlap).toHaveBeenCalledWith(
-      'fajr',
-      '2027-01-01',
-      '2027-01-31',
-      undefined,
+    expect(overrides.createOverride).toHaveBeenCalledWith(
+      {
+        prayer: 'fajr',
+        overrideType: 'FIXED',
+        value: '04:25',
+        startDate: '2027-01-01',
+        endDate: '2027-01-31',
+      },
       4,
     );
-    expect(prisma.override.create).toHaveBeenCalledWith({
-      data: expect.objectContaining({ masjidId: 4 }),
-    });
     await controller.updateOverride(5, { value: '04:30' } as any, req);
-    expect(prisma.override.findFirst).toHaveBeenCalledWith({
-      where: { id: 5, masjidId: 4, deletedAt: null },
-    });
+    expect(overrides.getOverride).toHaveBeenCalledWith(5, 4);
+    expect(overrides.updateOverride).toHaveBeenCalledWith(
+      5,
+      { value: '04:30' },
+      4,
+    );
     await controller.deleteOverride(5, req);
-    expect(schedule.invalidateCache).toHaveBeenCalled();
+    expect(overrides.softDeleteOverride).toHaveBeenCalledWith(5, 4);
+    expect(prisma.auditLog.create).toHaveBeenCalled();
   });
   it('does not expose another tenant override by ID', async () => {
-    const { controller, prisma } = setup();
-    prisma.override.findFirst.mockResolvedValue(null);
+    const { controller, overrides } = setup();
+    overrides.getOverride.mockRejectedValue(
+      new NotFoundException('Override with ID 77 not found'),
+    );
+    overrides.softDeleteOverride.mockRejectedValue(
+      new NotFoundException('Override with ID 77 not found'),
+    );
     await expect(controller.updateOverride(77, {}, req)).rejects.toBeInstanceOf(
       NotFoundException,
     );

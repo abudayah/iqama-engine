@@ -33,5 +33,6 @@ import { PartnerStaffController } from './partner-staff.controller';
     PartnerStaffController,
   ],
   providers: [PlatformService, MasjidLogoService],
+  exports: [PlatformService],
 })
 export class PlatformModule {}

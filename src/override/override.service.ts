@@ -1,6 +1,14 @@
-import { Injectable, ConflictException } from '@nestjs/common';
+import {
+  Injectable,
+  ConflictException,
+  NotFoundException,
+  Optional,
+  Inject,
+  forwardRef,
+} from '@nestjs/common';
 import { Dayjs } from 'dayjs';
 import { PrismaService } from '../prisma/prisma.service';
+import { ScheduleBuilderService } from '../schedule-builder/schedule-builder.service';
 import { IqamaTimes } from '../iqama-rules/iqama-rules.types';
 import {
   ceilingToNearest5,
@@ -12,8 +20,25 @@ import {
 const ymd = (v: Date | string): string =>
   (v instanceof Date ? v.toISOString() : String(v)).slice(0, 10);
 
+export interface CreateOverrideInput {
+  prayer: string;
+  overrideType: string;
+  value: string;
+  startDate: string;
+  endDate: string;
+}
+
+export interface UpdateOverrideInput {
+  prayer?: string;
+  overrideType?: string;
+  value?: string;
+  startDate?: string;
+  endDate?: string;
+}
+
 export interface Override {
   id: number;
+  masjidId?: number;
   prayer: string; // "fajr" | "dhuhr" | "asr" | "maghrib" | "isha"
   overrideType: string; // "FIXED" | "OFFSET"
   value: string; // HH:mm for FIXED, integer minutes as string for OFFSET
@@ -26,7 +51,115 @@ export interface Override {
 
 @Injectable()
 export class OverrideService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional()
+    @Inject(forwardRef(() => ScheduleBuilderService))
+    private readonly scheduleBuilder?: ScheduleBuilderService,
+  ) {}
+
+  async listOverrides(masjidId = 1): Promise<Override[]> {
+    return this.prisma.override.findMany({
+      where: { masjidId, deletedAt: null },
+      orderBy: [{ startDate: 'desc' }, { prayer: 'asc' }],
+    });
+  }
+
+  async getOverride(id: number, masjidId = 1): Promise<Override> {
+    const override = await this.prisma.override.findFirst({
+      where: { id, masjidId, deletedAt: null },
+    });
+    if (!override) {
+      throw new NotFoundException(`Override with ID ${id} not found`);
+    }
+    return override;
+  }
+
+  async createOverride(
+    dto: CreateOverrideInput,
+    masjidId = 1,
+  ): Promise<Override> {
+    const start = new Date(dto.startDate).toISOString().slice(0, 10);
+    const end = new Date(dto.endDate).toISOString().slice(0, 10);
+
+    await this.assertNoOverlap(dto.prayer, start, end, undefined, masjidId);
+
+    const created = await this.prisma.override.create({
+      data: {
+        masjidId,
+        prayer: dto.prayer,
+        overrideType: dto.overrideType,
+        value: dto.value,
+        startDate: new Date(dto.startDate),
+        endDate: new Date(dto.endDate),
+      },
+    });
+
+    await this.scheduleBuilder?.invalidateCache(start, end, masjidId);
+    return created;
+  }
+
+  async updateOverride(
+    id: number,
+    dto: UpdateOverrideInput,
+    masjidId = 1,
+  ): Promise<Override> {
+    const existing = await this.getOverride(id, masjidId);
+
+    const oldStart = ymd(existing.startDate);
+    const oldEnd = ymd(existing.endDate);
+    const newStart = dto.startDate
+      ? new Date(dto.startDate).toISOString().slice(0, 10)
+      : oldStart;
+    const newEnd = dto.endDate
+      ? new Date(dto.endDate).toISOString().slice(0, 10)
+      : oldEnd;
+
+    await this.assertNoOverlap(
+      dto.prayer ?? existing.prayer,
+      newStart,
+      newEnd,
+      id,
+      masjidId,
+    );
+
+    const updated = await this.prisma.override.update({
+      where: { id },
+      data: {
+        ...(dto.prayer && { prayer: dto.prayer }),
+        ...(dto.overrideType && { overrideType: dto.overrideType }),
+        ...(dto.value && { value: dto.value }),
+        ...(dto.startDate && { startDate: new Date(dto.startDate) }),
+        ...(dto.endDate && { endDate: new Date(dto.endDate) }),
+      },
+    });
+
+    await this.scheduleBuilder?.invalidateCache(oldStart, oldEnd, masjidId);
+    if (dto.startDate || dto.endDate) {
+      await this.scheduleBuilder?.invalidateCache(newStart, newEnd, masjidId);
+    }
+
+    return updated;
+  }
+
+  /**
+   * Soft-deletes an active override, invalidates the affected cache range,
+   * and returns the pre-delete override record (useful for AuditLog beforeJson).
+   */
+  async softDeleteOverride(id: number, masjidId = 1): Promise<Override> {
+    const existing = await this.getOverride(id, masjidId);
+
+    await this.prisma.override.update({
+      where: { id },
+      data: { deletedAt: new Date() },
+    });
+
+    const startDate = ymd(existing.startDate);
+    const endDate = ymd(existing.endDate);
+    await this.scheduleBuilder?.invalidateCache(startDate, endDate, masjidId);
+
+    return existing;
+  }
 
   /**
    * Overrides overlapping [startDate, endDate] (YYYY-MM-DD, inclusive),

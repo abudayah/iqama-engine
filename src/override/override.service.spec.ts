@@ -79,21 +79,46 @@ describe('OverrideService', () => {
     it('filters the range query by the trusted masjid ID', async () => {
       mockPrismaService.$queryRaw.mockResolvedValue([]);
       await service.getOverridesForRange('2027-01-01', '2027-01-31', 23);
-      const [sql, masjidId, endDate, startDate] = mockPrismaService.$queryRaw.mock.calls[0];
+      const [sql, masjidId, endDate, startDate] =
+        mockPrismaService.$queryRaw.mock.calls[0];
       expect(sql.join('')).toContain('"masjidId"');
-      expect([masjidId, endDate, startDate]).toEqual([23, '2027-01-31', '2027-01-01']);
+      expect([masjidId, endDate, startDate]).toEqual([
+        23,
+        '2027-01-31',
+        '2027-01-01',
+      ]);
     });
     it('filters overlap checks by masjid and keeps overlap conflicts tenant-local', async () => {
       mockPrismaService.$queryRaw.mockResolvedValue([]);
-      await service.assertNoOverlap('fajr', '2027-01-01', '2027-01-31', undefined, 23);
+      await service.assertNoOverlap(
+        'fajr',
+        '2027-01-01',
+        '2027-01-31',
+        undefined,
+        23,
+      );
       const [sql, masjidId] = mockPrismaService.$queryRaw.mock.calls[0];
       expect(sql.join('')).toContain('"masjidId"');
       expect(masjidId).toBe(23);
-      mockPrismaService.$queryRaw.mockResolvedValue([{
-        id: 12, prayer: 'fajr', overrideType: 'FIXED', value: '04:20',
-        startDate: new Date('2027-01-02'), endDate: new Date('2027-01-04'),
-      }]);
-      await expect(service.assertNoOverlap('fajr','2027-01-01','2027-01-31',undefined,23)).rejects.toBeInstanceOf(ConflictException);
+      mockPrismaService.$queryRaw.mockResolvedValue([
+        {
+          id: 12,
+          prayer: 'fajr',
+          overrideType: 'FIXED',
+          value: '04:20',
+          startDate: new Date('2027-01-02'),
+          endDate: new Date('2027-01-04'),
+        },
+      ]);
+      await expect(
+        service.assertNoOverlap(
+          'fajr',
+          '2027-01-01',
+          '2027-01-31',
+          undefined,
+          23,
+        ),
+      ).rejects.toBeInstanceOf(ConflictException);
     });
   });
 
@@ -344,5 +369,143 @@ describe('OverrideService: precedence and overlap', () => {
     expect((err as ConflictException).message).toContain(
       '2027-06-15 to 2027-06-15',
     );
+  });
+});
+
+describe('OverrideService: CRUD and cache invalidation', () => {
+  let service: OverrideService;
+  const prisma = {
+    $queryRaw: vi.fn(),
+    override: {
+      findMany: vi.fn(),
+      findFirst: vi.fn(),
+      create: vi.fn(),
+      update: vi.fn(),
+    },
+  };
+  const scheduleBuilder = {
+    invalidateCache: vi.fn().mockResolvedValue(undefined),
+  };
+
+  const baseOverride = {
+    id: 10,
+    masjidId: 2,
+    prayer: 'fajr',
+    overrideType: 'FIXED',
+    value: '04:30',
+    startDate: new Date('2027-06-01'),
+    endDate: new Date('2027-06-10'),
+    createdAt: new Date(),
+    updatedAt: new Date(),
+    deletedAt: null,
+  };
+
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    prisma.$queryRaw.mockResolvedValue([]);
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        OverrideService,
+        { provide: PrismaService, useValue: prisma },
+        { provide: 'ScheduleBuilderService', useValue: scheduleBuilder },
+      ],
+    })
+      .overrideProvider(OverrideService)
+      .useFactory({
+        factory: () =>
+          new OverrideService(prisma as never, scheduleBuilder as never),
+      })
+      .compile();
+    service = module.get(OverrideService);
+  });
+
+  it('lists active overrides scoped by masjidId', async () => {
+    prisma.override.findMany.mockResolvedValue([baseOverride]);
+    const list = await service.listOverrides(2);
+    expect(prisma.override.findMany).toHaveBeenCalledWith({
+      where: { masjidId: 2, deletedAt: null },
+      orderBy: [{ startDate: 'desc' }, { prayer: 'asc' }],
+    });
+    expect(list).toEqual([baseOverride]);
+  });
+
+  it('creates an override after overlap check and invalidates cache', async () => {
+    prisma.override.create.mockResolvedValue(baseOverride);
+    const created = await service.createOverride(
+      {
+        prayer: 'fajr',
+        overrideType: 'FIXED',
+        value: '04:30',
+        startDate: '2027-06-01',
+        endDate: '2027-06-10',
+      },
+      2,
+    );
+    expect(prisma.$queryRaw).toHaveBeenCalled();
+    expect(prisma.override.create).toHaveBeenCalledWith({
+      data: {
+        masjidId: 2,
+        prayer: 'fajr',
+        overrideType: 'FIXED',
+        value: '04:30',
+        startDate: new Date('2027-06-01'),
+        endDate: new Date('2027-06-10'),
+      },
+    });
+    expect(scheduleBuilder.invalidateCache).toHaveBeenCalledWith(
+      '2027-06-01',
+      '2027-06-10',
+      2,
+    );
+    expect(created).toEqual(baseOverride);
+  });
+
+  it('updates an override and invalidates both old and new date ranges', async () => {
+    const updated = {
+      ...baseOverride,
+      startDate: new Date('2027-07-01'),
+      endDate: new Date('2027-07-15'),
+    };
+    prisma.override.findFirst.mockResolvedValue(baseOverride);
+    prisma.override.update.mockResolvedValue(updated);
+
+    const result = await service.updateOverride(
+      10,
+      { startDate: '2027-07-01', endDate: '2027-07-15' },
+      2,
+    );
+
+    expect(scheduleBuilder.invalidateCache).toHaveBeenCalledWith(
+      '2027-06-01',
+      '2027-06-10',
+      2,
+    );
+    expect(scheduleBuilder.invalidateCache).toHaveBeenCalledWith(
+      '2027-07-01',
+      '2027-07-15',
+      2,
+    );
+    expect(result).toEqual(updated);
+  });
+
+  it('soft-deletes an override, invalidates cache, and returns the pre-delete record', async () => {
+    prisma.override.findFirst.mockResolvedValue(baseOverride);
+    prisma.override.update.mockResolvedValue({
+      ...baseOverride,
+      deletedAt: new Date(),
+    });
+
+    const deleted = await service.softDeleteOverride(10, 2);
+
+    expect(prisma.override.update).toHaveBeenCalledWith({
+      where: { id: 10 },
+      data: { deletedAt: expect.any(Date) },
+    });
+    expect(scheduleBuilder.invalidateCache).toHaveBeenCalledWith(
+      '2027-06-01',
+      '2027-06-10',
+      2,
+    );
+    expect(deleted).toEqual(baseOverride);
   });
 });
