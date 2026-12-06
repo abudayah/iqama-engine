@@ -191,7 +191,7 @@ describe('IqamaRulesService', () => {
       expect(v.effectiveFrom).toBe('2026-11-13');
       expect(prisma.iqamaRuleVersion.create).toHaveBeenCalledTimes(1);
       expect(rows).toHaveLength(2); // append-only: old row kept
-      expect(invalidate).toHaveBeenCalledWith('2026-11-13', '2027-12-31');
+      expect(invalidate).toHaveBeenCalledWith('2026-11-13', '2027-12-31', 1);
     }, 60_000);
 
     it('stores the reason and returns it with the versions', async () => {

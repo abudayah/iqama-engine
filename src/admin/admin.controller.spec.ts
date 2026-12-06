@@ -83,6 +83,7 @@ describe('AdminController', () => {
 
       expect(prismaService.override.create).toHaveBeenCalledWith({
         data: {
+          masjidId: 1,
           prayer: 'fajr',
           overrideType: 'FIXED',
           value: '04:30',
