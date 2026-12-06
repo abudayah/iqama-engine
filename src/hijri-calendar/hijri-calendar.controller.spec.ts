@@ -93,6 +93,7 @@ describe('HijriCalendarController', () => {
         { provide: QiyamConfigService, useValue: mockQiyamConfigService },
         { provide: ScheduleBuilderService, useValue: mockScheduleBuilder },
         { provide: PrismaService, useValue: { masjid: { findUnique: vi.fn().mockResolvedValue({ isActive: true, status: 'ACTIVE' }) } } },
+        { provide: PrismaService, useValue: { masjid: { findUnique: vi.fn().mockResolvedValue({ isActive: true, status: 'ACTIVE' }) } } },
       ],
     })
       // Override ApiKeyGuard so we can test 401 separately
@@ -185,6 +186,7 @@ describe('HijriCalendarController', () => {
           },
           { provide: QiyamConfigService, useValue: mockQiyamConfigService },
           { provide: ScheduleBuilderService, useValue: mockScheduleBuilder },
+        { provide: PrismaService, useValue: { masjid: { findUnique: vi.fn().mockResolvedValue({ isActive: true, status: 'ACTIVE' }) } } },
         ],
       })
         .overrideGuard(ApiKeyGuard)
