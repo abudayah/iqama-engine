@@ -1,5 +1,6 @@
 import { Controller, Get, Query, Req, UseGuards } from '@nestjs/common';
 import { PartnerApiKeyGuard } from '../auth/partner-api-key.guard';
+import { PartnerScopes } from '../auth/partner-scopes.decorator';
 import type { AuthenticatedRequest } from '../auth/auth.types';
 import { CalendarOverrideService } from '../hijri-calendar/calendar-override.service';
 import { QiyamConfigService } from '../hijri-calendar/qiyam-config.service';
@@ -9,6 +10,7 @@ import { getHijriComponents } from '../hijri-calendar/hijri-utils';
 import dayjs from '../dayjs';
 @Controller('api/v1/partner')
 @UseGuards(PartnerApiKeyGuard)
+@PartnerScopes('hijri:read')
 export class PartnerReadController {
   constructor(private readonly prisma:PrismaService,private readonly calendar:CalendarOverrideService,private readonly qiyam:QiyamConfigService,private readonly adhan:AdhanConfigService){}
   @Get('governance/adhan-config') getAdhan(){return this.adhan.getConfig();}

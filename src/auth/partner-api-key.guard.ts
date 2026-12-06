@@ -1,11 +1,13 @@
 import { CanActivate, ExecutionContext, Injectable, UnauthorizedException, ForbiddenException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { Reflector } from '@nestjs/core';
+import { PARTNER_SCOPES_KEY } from './partner-scopes.decorator';
 import { sha256 } from './auth.crypto';
 import type { AuthenticatedRequest } from './auth.types';
 
 @Injectable()
 export class PartnerApiKeyGuard implements CanActivate {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService, private readonly reflector: Reflector) {}
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
     const value = request.headers['x-api-key'];
@@ -18,7 +20,8 @@ export class PartnerApiKeyGuard implements CanActivate {
       throw new UnauthorizedException('Invalid or inactive masjid API key');
     }
     const scopes = JSON.parse(credential.scopes) as string[];
-    if (!scopes.includes('schedule:read')) throw new ForbiddenException('API key lacks schedule:read scope');
+    const required = this.reflector.getAllAndOverride<string[]>(PARTNER_SCOPES_KEY, [context.getHandler(), context.getClass()]) ?? ['schedule:read'];
+    if (required.some(scope => !scopes.includes(scope))) throw new ForbiddenException(`API key lacks required scope: ${required.join(', ')}`);
     request.principal = {
       actorId: credential.createdBy ?? 0,
       username: credential.name,

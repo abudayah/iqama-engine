@@ -55,6 +55,21 @@ export class PlatformService {
     await this.prisma.auditLog.create({ data: { actorId, actorRole: 'PLATFORM_ADMIN', masjidId, action: 'API_CREDENTIAL_CREATED', resourceType: 'ApiCredential', resourceId: String(credential.id), afterJson: JSON.stringify({ name, keyPrefix: key.prefix, scopes }) } });
     return { id: credential.id, name, keyPrefix: key.prefix, scopes, key: key.plaintext };
   }
+  async listAdmins(masjidId: number) {
+    return this.prisma.adminAccount.findMany({ where: { masjidId, role: 'MASJID_ADMIN' }, select: { id: true, username: true, isActive: true, createdAt: true, lastLoginAt: true } });
+  }
+  async updateAdmin(masjidId: number, adminId: number, actorId: number, input: { password?: string; isActive?: boolean }) {
+    const existing = await this.prisma.adminAccount.findFirst({ where: { id: adminId, masjidId, role: 'MASJID_ADMIN' } });
+    if (!existing) throw new NotFoundException('Masjid administrator not found');
+    if (input.password && input.password.length < 12) throw new BadRequestException('password must be at least 12 characters');
+    const updated = await this.prisma.adminAccount.update({ where: { id: adminId }, data: { ...(input.password ? { passwordHash: hashPassword(input.password) } : {}), ...(input.isActive !== undefined ? { isActive: input.isActive } : {}) } });
+    if (input.isActive === false) await this.prisma.adminSession.deleteMany({ where: { adminId } });
+    await this.prisma.auditLog.create({ data: { actorId, actorRole: 'PLATFORM_ADMIN', masjidId, action: input.password ? 'ADMIN_PASSWORD_RESET' : 'ADMIN_STATUS_UPDATED', resourceType: 'AdminAccount', resourceId: String(adminId), beforeJson: JSON.stringify({ isActive: existing.isActive }), afterJson: JSON.stringify({ isActive: updated.isActive }) } });
+    return { id: updated.id, username: updated.username, isActive: updated.isActive };
+  }
+  async listCredentials(masjidId: number) {
+    return this.prisma.apiCredential.findMany({ where: { masjidId }, select: { id: true, name: true, keyPrefix: true, scopes: true, createdAt: true, lastUsedAt: true, expiresAt: true, revokedAt: true }, orderBy: { createdAt: 'desc' } });
+  }
   async revokeCredential(id: number, actorId: number, masjidId: number) {
     const existing = await this.prisma.apiCredential.findFirst({ where: { id, masjidId } });
     if (!existing) throw new NotFoundException('API credential not found');

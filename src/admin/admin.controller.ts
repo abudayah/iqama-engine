@@ -176,7 +176,7 @@ export class AdminController {
   @Delete('cache')
   @HttpCode(HttpStatus.NO_CONTENT)
   async clearCache() {
-    await this.scheduleBuilder.invalidateCache();
+    await this.scheduleBuilder.invalidateCache(undefined, undefined, 0);
   }
 
   /**

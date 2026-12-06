@@ -1,6 +1,7 @@
 import { Controller, Get, Query, BadRequestException, UseGuards, Req } from '@nestjs/common';
 import { PartnerApiKeyGuard } from '../auth/partner-api-key.guard';
 import type { AuthenticatedRequest } from '../auth/auth.types';
+import { PartnerScopes } from '../auth/partner-scopes.decorator';
 import { ScheduleService } from './schedule.service';
 import { ScheduleQueryDto } from './dto/schedule-query.dto';
 import { DailySchedule } from './daily-schedule.interface';
@@ -66,6 +67,7 @@ export class ScheduleController {
 
   /** Partner API: tenant is resolved exclusively from the supplied masjid API key. */
   @Get('partner')
+  @PartnerScopes('schedule:read')
   @UseGuards(PartnerApiKeyGuard)
   async getPartnerSchedule(
     @Query() query: ScheduleQueryDto,
