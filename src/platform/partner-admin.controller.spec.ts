@@ -48,6 +48,7 @@ function setup() {
   };
   const iqama: any = {
     getConfig: vi.fn().mockResolvedValue({}),
+    getCatalog: vi.fn().mockResolvedValue({ modifiers: [] }),
     preview: vi.fn().mockResolvedValue({ previewId: 'p' }),
     createVersion: vi.fn().mockResolvedValue({ id: 2 }),
   };

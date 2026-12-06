@@ -332,6 +332,11 @@ export class PartnerAdminController {
     return this.iqama.getConfig(masjidId);
   }
 
+  @Get('iqama-rules/catalog')
+  getIqamaCatalog() {
+    return this.iqama.getCatalog();
+  }
+
   @Post('iqama-rules/preview')
   async previewIqama(
     @Body() dto: PreviewIqamaRulesDto,

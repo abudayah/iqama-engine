@@ -48,9 +48,22 @@ export function configureApp(app: NestExpressApplication): void {
       .filter(Boolean);
 
     app.enableCors({
-      origin: origins.length === 1 && origins[0] === '*' ? (() => { throw new Error('CORS_ORIGIN cannot be * when cookie-based admin sessions are enabled'); })() : origins,
+      origin:
+        origins.length === 1 && origins[0] === '*'
+          ? (() => {
+              throw new Error(
+                'CORS_ORIGIN cannot be * when cookie-based admin sessions are enabled',
+              );
+            })()
+          : origins,
       methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-      allowedHeaders: ['Content-Type', 'x-api-key', 'x-csrf-token', 'Cache-Control'],
+      allowedHeaders: [
+        'Content-Type',
+        'x-api-key',
+        'x-csrf-token',
+        'x-masjid-id',
+        'Cache-Control',
+      ],
       credentials: true,
     });
   }
