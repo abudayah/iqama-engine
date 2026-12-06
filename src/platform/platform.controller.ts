@@ -31,6 +31,7 @@ import { Roles } from '../auth/roles.decorator';
 import type { AuthenticatedRequest } from '../auth/auth.types';
 import { Req } from '@nestjs/common';
 import { PlatformService } from './platform.service';
+import { NotificationsService } from './notifications.service';
 
 class ProvisionMasjidDto {
   @IsString() @MinLength(2) name!: string;
@@ -99,7 +100,10 @@ class UpdateMasjidDto {
 @Roles('PLATFORM_ADMIN')
 @Permissions('platform:masjids:manage')
 export class PlatformController {
-  constructor(private readonly platform: PlatformService) {}
+  constructor(
+    private readonly platform: PlatformService,
+    private readonly notifications: NotificationsService,
+  ) {}
   @Post()
   provision(@Body() dto: ProvisionMasjidDto, @Req() req: AuthenticatedRequest) {
     return this.platform.provision(dto, req.principal!.actorId);
@@ -130,18 +134,20 @@ export class PlatformController {
     return this.platform.updateAdmin(id, adminId, req.principal!.actorId, dto);
   }
   @Post(':id/admins')
-  createAdmin(
+  async createAdmin(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: CreateAdminDto,
     @Req() req: AuthenticatedRequest,
   ) {
-    return this.platform.createAdmin(
+    const created = await this.platform.createAdmin(
       id,
       dto.email,
       dto.password,
       req.principal!.actorId,
       dto.role ?? 'MASJID_ADMIN',
     );
+    await this.notifications.notifyMasjidTeam(id, req.principal!.actorId, created.email);
+    return created;
   }
   @Get(':id/api-credentials')
   listCredentials(@Param('id', ParseIntPipe) id: number) {
