@@ -11,6 +11,7 @@ import { QiyamConfigService } from './qiyam-config.service';
 import { ScheduleBuilderService } from '../schedule-builder/schedule-builder.service';
 import { QiyamConfigDto } from './dto/qiyam-config.dto';
 import { ApiKeyGuard } from '../auth/api-key.guard';
+import { PrismaService } from '../prisma/prisma.service';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -91,6 +92,7 @@ describe('HijriCalendarController', () => {
         },
         { provide: QiyamConfigService, useValue: mockQiyamConfigService },
         { provide: ScheduleBuilderService, useValue: mockScheduleBuilder },
+        { provide: PrismaService, useValue: { masjid: { findUnique: vi.fn().mockResolvedValue({ isActive: true, status: 'ACTIVE' }) } } },
       ],
     })
       // Override ApiKeyGuard so we can test 401 separately
