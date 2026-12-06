@@ -1,0 +1,130 @@
+import {
+  BadRequestException,
+  Controller,
+  Delete,
+  Get,
+  NotFoundException,
+  Param,
+  Post,
+  Req,
+  Res,
+  StreamableFile,
+  UploadedFile,
+  UseGuards,
+  UseInterceptors,
+} from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { memoryStorage } from 'multer';
+import type { Response } from 'express';
+import { AdminSessionGuard } from '../auth/admin-session.guard';
+import { PermissionsGuard } from '../auth/permissions.guard';
+import { Permissions } from '../auth/permissions.decorator';
+import type { AuthenticatedRequest } from '../auth/auth.types';
+import { PrismaService } from '../prisma/prisma.service';
+import { MasjidLogoService } from '../storage/masjid-logo.service';
+
+@Controller()
+export class MasjidLogoController {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly logos: MasjidLogoService,
+  ) {}
+
+  @Post('api/v1/partner/admin/masjid/logo')
+  @UseGuards(AdminSessionGuard, PermissionsGuard)
+  @Permissions('masjid:profile:write')
+  @UseInterceptors(FileInterceptor('file', {
+    storage: memoryStorage(),
+    limits: { fileSize: 2 * 1024 * 1024, files: 1 },
+  }))
+  async upload(
+    @UploadedFile() file: { buffer: Buffer } | undefined,
+    @Req() req: AuthenticatedRequest,
+  ) {
+    const masjidId = req.principal?.masjidId;
+    if (!masjidId) throw new BadRequestException('Masjid account required');
+    if (!file?.buffer?.length) throw new BadRequestException('An image file is required');
+    let saved: { key: string; bytes: number; mimeType: 'image/webp' };
+    try {
+      saved = await this.logos.save(masjidId, file.buffer);
+    } catch {
+      throw new BadRequestException('Upload must be a valid PNG, JPEG or WebP image');
+    }
+    const before = await this.prisma.masjid.findUnique({ where: { id: masjidId } });
+    if (!before) {
+      await this.logos.delete(saved.key);
+      throw new NotFoundException('Masjid not found');
+    }
+    const updatedAt = new Date();
+    const logoUrl = `/api/v1/masjids/${before.slug}/logo?v=${updatedAt.getTime()}`;
+    try {
+      await this.prisma.$transaction([
+        this.prisma.masjid.update({
+          where: { id: masjidId },
+          data: { logoKey: saved.key, logoUrl, logoMimeType: saved.mimeType, logoUpdatedAt: updatedAt },
+        }),
+        this.prisma.auditLog.create({
+          data: {
+            actorId: req.principal!.actorId,
+            actorRole: req.principal!.role,
+            masjidId,
+            action: 'MASJID_LOGO_UPDATED',
+            resourceType: 'Masjid',
+            resourceId: String(masjidId),
+            beforeJson: JSON.stringify({ logoKey: before.logoKey }),
+            afterJson: JSON.stringify({ logoKey: saved.key, bytes: saved.bytes }),
+          },
+        }),
+      ]);
+    } catch (error) {
+      await this.logos.delete(saved.key);
+      throw error;
+    }
+    await this.logos.delete(before.logoKey);
+    return { logoUrl, logoUpdatedAt: updatedAt };
+  }
+
+  @Delete('api/v1/partner/admin/masjid/logo')
+  @UseGuards(AdminSessionGuard, PermissionsGuard)
+  @Permissions('masjid:profile:write')
+  async remove(@Req() req: AuthenticatedRequest) {
+    const masjidId = req.principal?.masjidId;
+    if (!masjidId) throw new BadRequestException('Masjid account required');
+    const before = await this.prisma.masjid.findUnique({ where: { id: masjidId } });
+    if (!before) throw new NotFoundException('Masjid not found');
+    await this.prisma.$transaction([
+      this.prisma.masjid.update({
+        where: { id: masjidId },
+        data: { logoKey: null, logoUrl: null, logoMimeType: null, logoUpdatedAt: null },
+      }),
+      this.prisma.auditLog.create({
+        data: {
+          actorId: req.principal!.actorId,
+          actorRole: req.principal!.role,
+          masjidId,
+          action: 'MASJID_LOGO_DELETED',
+          resourceType: 'Masjid',
+          resourceId: String(masjidId),
+          beforeJson: JSON.stringify({ logoKey: before.logoKey }),
+        },
+      }),
+    ]);
+    await this.logos.delete(before.logoKey);
+  }
+
+  @Get('api/v1/masjids/:slug/logo')
+  async publicLogo(
+    @Param('slug') slug: string,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    const masjid = await this.prisma.masjid.findUnique({ where: { slug } });
+    if (!masjid || !masjid.isActive || masjid.status !== 'ACTIVE' || !masjid.logoKey) {
+      throw new NotFoundException('Masjid logo not found');
+    }
+    const bytes = await this.logos.read(masjid.logoKey);
+    response.setHeader('Content-Type', 'image/webp');
+    response.setHeader('Cache-Control', 'public, max-age=86400');
+    response.setHeader('X-Content-Type-Options', 'nosniff');
+    return new StreamableFile(bytes);
+  }
+}
