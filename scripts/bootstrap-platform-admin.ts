@@ -1,3 +1,4 @@
+import 'dotenv/config';
 import { PrismaClient } from '@prisma/client';
 import { PrismaLibSql } from '@prisma/adapter-libsql';
 import { hashPassword } from '../src/auth/auth.crypto';
@@ -5,13 +6,33 @@ async function main() {
   const username = process.env.PLATFORM_ADMIN_USERNAME?.trim().toLowerCase();
   const password = process.env.PLATFORM_ADMIN_PASSWORD;
   const url = process.env.DATABASE_URL;
-  if (!username || !password || !url) throw new Error('Set PLATFORM_ADMIN_USERNAME, PLATFORM_ADMIN_PASSWORD and DATABASE_URL');
-  if (password.length < 16) throw new Error('PLATFORM_ADMIN_PASSWORD must be at least 16 characters');
+  if (!username || !password || !url)
+    throw new Error(
+      'Set PLATFORM_ADMIN_USERNAME, PLATFORM_ADMIN_PASSWORD and DATABASE_URL',
+    );
+  if (password.length < 16)
+    throw new Error('PLATFORM_ADMIN_PASSWORD must be at least 16 characters');
   const prisma = new PrismaClient({ adapter: new PrismaLibSql({ url }) });
   try {
-    if (await prisma.adminAccount.findUnique({ where: { username } })) throw new Error('Administrator already exists; use the password-reset procedure');
-    await prisma.adminAccount.create({ data: { username, passwordHash: hashPassword(password), role: 'PLATFORM_ADMIN' } });
-    console.log(`Created platform administrator "${username}". Password was not printed or stored in plaintext.`);
-  } finally { await prisma.$disconnect(); }
+    if (await prisma.adminAccount.findUnique({ where: { username } }))
+      throw new Error(
+        'Administrator already exists; use the password-reset procedure',
+      );
+    await prisma.adminAccount.create({
+      data: {
+        username,
+        passwordHash: hashPassword(password),
+        role: 'PLATFORM_ADMIN',
+      },
+    });
+    console.log(
+      `Created platform administrator "${username}". Password was not printed or stored in plaintext.`,
+    );
+  } finally {
+    await prisma.$disconnect();
+  }
 }
-main().catch(error => { console.error(error instanceof Error ? error.message : error); process.exit(1); });
+main().catch((error) => {
+  console.error(error instanceof Error ? error.message : error);
+  process.exit(1);
+});
