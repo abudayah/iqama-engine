@@ -137,4 +137,85 @@ export declare class PlatformService {
         id: number;
         revokedAt: Date | null;
     }>;
+    listAccessRequests(status?: 'PENDING' | 'APPROVED' | 'REJECTED'): Promise<{
+        id: number;
+        status: string;
+        message: string;
+        requestedMasjidId: number | null;
+        requestedMasjidName: string | null;
+        requestedMasjid: {
+            id: number;
+            name: string;
+            slug: string;
+        } | null;
+        reviewNote: string | null;
+        reviewedAt: Date | null;
+        createdAt: Date;
+        updatedAt: Date;
+        applicant: {
+            avatarUrl: string | null;
+            displayName: string | null;
+            email: string;
+            id: number;
+            isActive: boolean;
+            masjidId: number | null;
+            role: string;
+        };
+    }[]>;
+    approveAccessRequest(requestId: number, dto: {
+        masjidId: number;
+        role: 'MASJID_OWNER' | 'MASJID_ADMIN' | 'MASJID_EDITOR';
+        reviewNote?: string;
+    }, actorId: number): Promise<{
+        id: number;
+        status: string;
+        message: string;
+        requestedMasjidId: number | null;
+        requestedMasjidName: string | null;
+        requestedMasjid: {
+            id: number;
+            name: string;
+            slug: string;
+        } | null;
+        reviewNote: string | null;
+        reviewedAt: Date | null;
+        createdAt: Date;
+        updatedAt: Date;
+        applicant: {
+            avatarUrl: string | null;
+            displayName: string | null;
+            email: string;
+            id: number;
+            isActive: boolean;
+            masjidId: number | null;
+            role: string;
+        };
+    }>;
+    rejectAccessRequest(requestId: number, dto: {
+        reviewNote?: string;
+    }, actorId: number): Promise<{
+        id: number;
+        status: string;
+        message: string;
+        requestedMasjidId: number | null;
+        requestedMasjidName: string | null;
+        requestedMasjid: {
+            id: number;
+            name: string;
+            slug: string;
+        } | null;
+        reviewNote: string | null;
+        reviewedAt: Date | null;
+        createdAt: Date;
+        updatedAt: Date;
+        applicant: {
+            avatarUrl: string | null;
+            displayName: string | null;
+            email: string;
+            id: number;
+            isActive: boolean;
+            masjidId: number | null;
+            role: string;
+        };
+    }>;
 }

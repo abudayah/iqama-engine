@@ -9,9 +9,63 @@ declare class CreateMasjidOnboardingDto {
     timezone: string;
     themeColor?: string;
 }
+declare class CreateAccessRequestDto {
+    masjidId?: number;
+    requestedMasjidName?: string;
+    message: string;
+}
 export declare class OnboardingController {
     private readonly prisma;
     constructor(prisma: PrismaService);
+    private assertPendingUser;
+    listAvailableMasjids(req: AuthenticatedRequest): Promise<{
+        address: string | null;
+        id: number;
+        name: string;
+        slug: string;
+    }[]>;
+    getMyAccessRequest(req: AuthenticatedRequest): Promise<{
+        request: ({
+            requestedMasjid: {
+                id: number;
+                name: string;
+                slug: string;
+            } | null;
+        } & {
+            id: number;
+            adminAccountId: number;
+            requestedMasjidId: number | null;
+            requestedMasjidName: string | null;
+            message: string;
+            status: string;
+            reviewedBy: number | null;
+            reviewedAt: Date | null;
+            reviewNote: string | null;
+            createdAt: Date;
+            updatedAt: Date;
+        }) | null;
+    }>;
+    submitAccessRequest(dto: CreateAccessRequestDto, req: AuthenticatedRequest): Promise<{
+        request: {
+            requestedMasjid: {
+                id: number;
+                name: string;
+                slug: string;
+            } | null;
+        } & {
+            id: number;
+            adminAccountId: number;
+            requestedMasjidId: number | null;
+            requestedMasjidName: string | null;
+            message: string;
+            status: string;
+            reviewedBy: number | null;
+            reviewedAt: Date | null;
+            reviewNote: string | null;
+            createdAt: Date;
+            updatedAt: Date;
+        };
+    }>;
     createMasjid(dto: CreateMasjidOnboardingDto, req: AuthenticatedRequest): Promise<{
         masjid: {
             id: number;

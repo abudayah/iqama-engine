@@ -387,6 +387,210 @@ let PlatformService = class PlatformService {
         });
         return { id: updated.id, revokedAt: updated.revokedAt };
     }
+    async listAccessRequests(status) {
+        const requests = await this.prisma.accessRequest.findMany({
+            where: status ? { status } : undefined,
+            include: {
+                adminAccount: {
+                    select: {
+                        id: true,
+                        email: true,
+                        displayName: true,
+                        avatarUrl: true,
+                        role: true,
+                        masjidId: true,
+                        isActive: true,
+                    },
+                },
+                requestedMasjid: {
+                    select: { id: true, name: true, slug: true },
+                },
+            },
+            orderBy: [{ createdAt: 'desc' }],
+        });
+        return requests.map((item) => ({
+            id: item.id,
+            status: item.status,
+            message: item.message,
+            requestedMasjidId: item.requestedMasjidId,
+            requestedMasjidName: item.requestedMasjidName,
+            requestedMasjid: item.requestedMasjid,
+            reviewNote: item.reviewNote,
+            reviewedAt: item.reviewedAt,
+            createdAt: item.createdAt,
+            updatedAt: item.updatedAt,
+            applicant: item.adminAccount,
+        }));
+    }
+    async approveAccessRequest(requestId, dto, actorId) {
+        return this.prisma.$transaction(async (tx) => {
+            const request = await tx.accessRequest.findUnique({
+                where: { id: requestId },
+                include: {
+                    adminAccount: {
+                        select: { id: true, email: true, role: true, masjidId: true },
+                    },
+                },
+            });
+            if (!request) {
+                throw new common_1.NotFoundException('Access request not found');
+            }
+            if (request.status !== 'PENDING') {
+                throw new common_1.ConflictException(`Access request has already been ${request.status.toLowerCase()}`);
+            }
+            const masjid = await tx.masjid.findUnique({
+                where: { id: dto.masjidId },
+                select: {
+                    id: true,
+                    name: true,
+                    slug: true,
+                    isActive: true,
+                    status: true,
+                },
+            });
+            if (!masjid) {
+                throw new common_1.NotFoundException('Target masjid not found');
+            }
+            if (!masjid.isActive || masjid.status === 'SUSPENDED') {
+                throw new common_1.BadRequestException('Cannot assign a user to a suspended or inactive masjid');
+            }
+            const assigned = await tx.adminAccount.updateMany({
+                where: {
+                    id: request.adminAccountId,
+                    role: 'PENDING_USER',
+                    masjidId: null,
+                },
+                data: {
+                    role: dto.role,
+                    masjidId: masjid.id,
+                    isActive: true,
+                },
+            });
+            if (assigned.count !== 1) {
+                throw new common_1.ConflictException('Applicant account has already been assigned to a masjid');
+            }
+            const updatedRequest = await tx.accessRequest.update({
+                where: { id: requestId },
+                data: {
+                    status: 'APPROVED',
+                    requestedMasjidId: masjid.id,
+                    reviewedBy: actorId,
+                    reviewedAt: new Date(),
+                    reviewNote: dto.reviewNote?.trim() || null,
+                },
+                include: {
+                    adminAccount: {
+                        select: {
+                            id: true,
+                            email: true,
+                            displayName: true,
+                            avatarUrl: true,
+                            role: true,
+                            masjidId: true,
+                            isActive: true,
+                        },
+                    },
+                    requestedMasjid: {
+                        select: { id: true, name: true, slug: true },
+                    },
+                },
+            });
+            await tx.auditLog.create({
+                data: {
+                    actorId,
+                    actorRole: 'PLATFORM_ADMIN',
+                    masjidId: masjid.id,
+                    action: 'ACCESS_REQUEST_APPROVED',
+                    resourceType: 'AccessRequest',
+                    resourceId: String(requestId),
+                    afterJson: JSON.stringify({
+                        adminAccountId: request.adminAccountId,
+                        email: request.adminAccount.email,
+                        masjidId: masjid.id,
+                        role: dto.role,
+                    }),
+                },
+            });
+            return {
+                id: updatedRequest.id,
+                status: updatedRequest.status,
+                message: updatedRequest.message,
+                requestedMasjidId: updatedRequest.requestedMasjidId,
+                requestedMasjidName: updatedRequest.requestedMasjidName,
+                requestedMasjid: updatedRequest.requestedMasjid,
+                reviewNote: updatedRequest.reviewNote,
+                reviewedAt: updatedRequest.reviewedAt,
+                createdAt: updatedRequest.createdAt,
+                updatedAt: updatedRequest.updatedAt,
+                applicant: updatedRequest.adminAccount,
+            };
+        });
+    }
+    async rejectAccessRequest(requestId, dto, actorId) {
+        return this.prisma.$transaction(async (tx) => {
+            const request = await tx.accessRequest.findUnique({
+                where: { id: requestId },
+            });
+            if (!request) {
+                throw new common_1.NotFoundException('Access request not found');
+            }
+            if (request.status !== 'PENDING') {
+                throw new common_1.ConflictException(`Access request has already been ${request.status.toLowerCase()}`);
+            }
+            const updatedRequest = await tx.accessRequest.update({
+                where: { id: requestId },
+                data: {
+                    status: 'REJECTED',
+                    reviewedBy: actorId,
+                    reviewedAt: new Date(),
+                    reviewNote: dto.reviewNote?.trim() || null,
+                },
+                include: {
+                    adminAccount: {
+                        select: {
+                            id: true,
+                            email: true,
+                            displayName: true,
+                            avatarUrl: true,
+                            role: true,
+                            masjidId: true,
+                            isActive: true,
+                        },
+                    },
+                    requestedMasjid: {
+                        select: { id: true, name: true, slug: true },
+                    },
+                },
+            });
+            await tx.auditLog.create({
+                data: {
+                    actorId,
+                    actorRole: 'PLATFORM_ADMIN',
+                    masjidId: request.requestedMasjidId,
+                    action: 'ACCESS_REQUEST_REJECTED',
+                    resourceType: 'AccessRequest',
+                    resourceId: String(requestId),
+                    afterJson: JSON.stringify({
+                        adminAccountId: request.adminAccountId,
+                        reviewNote: updatedRequest.reviewNote,
+                    }),
+                },
+            });
+            return {
+                id: updatedRequest.id,
+                status: updatedRequest.status,
+                message: updatedRequest.message,
+                requestedMasjidId: updatedRequest.requestedMasjidId,
+                requestedMasjidName: updatedRequest.requestedMasjidName,
+                requestedMasjid: updatedRequest.requestedMasjid,
+                reviewNote: updatedRequest.reviewNote,
+                reviewedAt: updatedRequest.reviewedAt,
+                createdAt: updatedRequest.createdAt,
+                updatedAt: updatedRequest.updatedAt,
+                applicant: updatedRequest.adminAccount,
+            };
+        });
+    }
 };
 exports.PlatformService = PlatformService;
 exports.PlatformService = PlatformService = __decorate([

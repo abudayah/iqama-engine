@@ -65,10 +65,127 @@ __decorate([
     (0, class_validator_1.Matches)(/^#[0-9a-fA-F]{6}$/),
     __metadata("design:type", String)
 ], CreateMasjidOnboardingDto.prototype, "themeColor", void 0);
+class CreateAccessRequestDto {
+    masjidId;
+    requestedMasjidName;
+    message;
+}
+__decorate([
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsInt)(),
+    (0, class_validator_1.Min)(1),
+    __metadata("design:type", Number)
+], CreateAccessRequestDto.prototype, "masjidId", void 0);
+__decorate([
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsString)(),
+    (0, class_validator_1.MaxLength)(120),
+    __metadata("design:type", String)
+], CreateAccessRequestDto.prototype, "requestedMasjidName", void 0);
+__decorate([
+    (0, class_validator_1.IsString)(),
+    (0, class_validator_1.MinLength)(10),
+    (0, class_validator_1.MaxLength)(500),
+    __metadata("design:type", String)
+], CreateAccessRequestDto.prototype, "message", void 0);
 let OnboardingController = class OnboardingController {
     prisma;
     constructor(prisma) {
         this.prisma = prisma;
+    }
+    assertPendingUser(principal) {
+        if (!principal ||
+            principal.role !== 'PENDING_USER' ||
+            principal.masjidId !== null) {
+            throw new common_1.BadRequestException('Only users without a masjid can complete onboarding');
+        }
+        return principal;
+    }
+    async listAvailableMasjids(req) {
+        this.assertPendingUser(req.principal);
+        return this.prisma.masjid.findMany({
+            where: { isActive: true, status: 'ACTIVE' },
+            select: { id: true, name: true, slug: true, address: true },
+            orderBy: { name: 'asc' },
+        });
+    }
+    async getMyAccessRequest(req) {
+        const principal = this.assertPendingUser(req.principal);
+        const request = await this.prisma.accessRequest.findUnique({
+            where: { adminAccountId: principal.actorId },
+            include: {
+                requestedMasjid: { select: { id: true, name: true, slug: true } },
+            },
+        });
+        return { request };
+    }
+    async submitAccessRequest(dto, req) {
+        const principal = this.assertPendingUser(req.principal);
+        const message = dto.message.trim();
+        if (message.length < 10) {
+            throw new common_1.BadRequestException('Please write a short message (at least 10 characters) explaining who you are');
+        }
+        const requestedMasjidName = dto.requestedMasjidName?.trim() || null;
+        if (!dto.masjidId &&
+            (!requestedMasjidName || requestedMasjidName.length < 2)) {
+            throw new common_1.BadRequestException('Choose an existing masjid or enter a masjid name');
+        }
+        let resolvedMasjidId = null;
+        if (dto.masjidId !== undefined) {
+            const masjid = await this.prisma.masjid.findFirst({
+                where: { id: dto.masjidId, isActive: true, status: 'ACTIVE' },
+                select: { id: true },
+            });
+            if (!masjid) {
+                throw new common_1.NotFoundException('Selected masjid was not found');
+            }
+            resolvedMasjidId = masjid.id;
+        }
+        return this.prisma.$transaction(async (tx) => {
+            const existing = await tx.accessRequest.findUnique({
+                where: { adminAccountId: principal.actorId },
+            });
+            if (existing?.status === 'APPROVED') {
+                throw new common_1.ConflictException('Access request has already been approved');
+            }
+            const request = await tx.accessRequest.upsert({
+                where: { adminAccountId: principal.actorId },
+                update: {
+                    requestedMasjidId: resolvedMasjidId,
+                    requestedMasjidName: resolvedMasjidId ? null : requestedMasjidName,
+                    message,
+                    status: 'PENDING',
+                    reviewedBy: null,
+                    reviewedAt: null,
+                    reviewNote: null,
+                },
+                create: {
+                    adminAccountId: principal.actorId,
+                    requestedMasjidId: resolvedMasjidId,
+                    requestedMasjidName: resolvedMasjidId ? null : requestedMasjidName,
+                    message,
+                    status: 'PENDING',
+                },
+                include: {
+                    requestedMasjid: { select: { id: true, name: true, slug: true } },
+                },
+            });
+            await tx.auditLog.create({
+                data: {
+                    actorId: principal.actorId,
+                    actorRole: principal.role,
+                    masjidId: resolvedMasjidId,
+                    action: 'ACCESS_REQUEST_SUBMITTED',
+                    resourceType: 'AccessRequest',
+                    resourceId: String(request.id),
+                    afterJson: JSON.stringify({
+                        requestedMasjidId: resolvedMasjidId,
+                        requestedMasjidName: request.requestedMasjidName,
+                    }),
+                },
+            });
+            return { request };
+        });
     }
     async createMasjid(dto, req) {
         const principal = req.principal;
@@ -141,6 +258,29 @@ let OnboardingController = class OnboardingController {
     }
 };
 exports.OnboardingController = OnboardingController;
+__decorate([
+    (0, common_1.Get)('masjids'),
+    __param(0, (0, common_1.Req)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object]),
+    __metadata("design:returntype", Promise)
+], OnboardingController.prototype, "listAvailableMasjids", null);
+__decorate([
+    (0, common_1.Get)('access-request'),
+    __param(0, (0, common_1.Req)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object]),
+    __metadata("design:returntype", Promise)
+], OnboardingController.prototype, "getMyAccessRequest", null);
+__decorate([
+    (0, common_1.Post)('access-request'),
+    (0, throttler_1.Throttle)({ admin: { limit: 5, ttl: 300_000 } }),
+    __param(0, (0, common_1.Body)()),
+    __param(1, (0, common_1.Req)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [CreateAccessRequestDto, Object]),
+    __metadata("design:returntype", Promise)
+], OnboardingController.prototype, "submitAccessRequest", null);
 __decorate([
     (0, common_1.Post)('masjid'),
     (0, throttler_1.Throttle)({ admin: { limit: 3, ttl: 300_000 } }),
