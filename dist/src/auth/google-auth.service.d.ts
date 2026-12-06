@@ -19,6 +19,7 @@ export declare class GoogleAuthService implements OnModuleInit {
             avatarUrl: any;
             role: any;
             masjidId: any;
+            permissions: import("./permissions").Permission[];
             masjid: {
                 id: any;
                 slug: any;

@@ -31,6 +31,7 @@ __decorate([
 __decorate([
     (0, class_validator_1.IsString)(),
     (0, class_validator_1.MinLength)(1),
+    (0, class_validator_1.MaxLength)(128),
     __metadata("design:type", String)
 ], LoginDto.prototype, "password", void 0);
 class GoogleLoginDto {
@@ -74,10 +75,11 @@ let AuthController = class AuthController {
         const token = (0, auth_crypto_1.parseCookie)(req.headers.cookie, 'iqama_session');
         if (token)
             await this.auth.logout(token);
+        const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
         res.setHeader('Set-Cookie', [
-            'iqama_session=; Path=/api/v1; HttpOnly; SameSite=Strict; Max-Age=0',
-            'iqama_csrf=; Path=/; SameSite=Strict; Max-Age=0',
-            'iqama_csrf=; Path=/api/v1; SameSite=Strict; Max-Age=0',
+            `iqama_session=; Path=/api/v1; HttpOnly; SameSite=Strict; Max-Age=0${secure}`,
+            `iqama_csrf=; Path=/; SameSite=Strict; Max-Age=0${secure}`,
+            `iqama_csrf=; Path=/api/v1; SameSite=Strict; Max-Age=0${secure}`,
         ]);
     }
     me(req) {

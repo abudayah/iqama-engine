@@ -31,7 +31,7 @@ let AdminSessionGuard = class AdminSessionGuard {
             const csrf = req.headers['x-csrf-token'];
             if (!csrf ||
                 typeof csrf !== 'string' ||
-                session.csrfHash !== (0, auth_crypto_1.sha256)(csrf)) {
+                !(0, auth_crypto_1.safeEqualHex)(session.csrfHash, (0, auth_crypto_1.sha256)(csrf))) {
                 throw new common_1.ForbiddenException('CSRF validation failed');
             }
         }

@@ -42,34 +42,44 @@ let HijriCalendarController = class HijriCalendarController {
         if (!masjid || !masjid.isActive || masjid.status !== 'ACTIVE') {
             throw new common_1.NotFoundException('Hijri calendar not found');
         }
+        return masjid;
+    }
+    async primaryTimezone() {
+        const masjid = await this.prisma.masjid.findUnique({
+            where: { id: 1 },
+            select: { timezone: true },
+        });
+        return masjid?.timezone ?? 'America/Vancouver';
     }
     async getStatus() {
-        await this.assertPrimaryMasjidActive();
-        return this.calendarOverrideService.getStatus();
+        const masjid = await this.assertPrimaryMasjidActive();
+        return this.calendarOverrideService.getStatus(masjid.timezone);
     }
     async submitOverride(dto) {
         await this.calendarOverrideService.submitOverride(dto);
         await this.scheduleBuilder.invalidateCache(undefined, undefined, 0);
     }
     async deleteOverride() {
-        const { year: hijriYear, month: hijriMonth } = (0, hijri_utils_1.getHijriComponents)((0, dayjs_1.default)());
+        const tz = await this.primaryTimezone();
+        const { year: hijriYear, month: hijriMonth } = (0, hijri_utils_1.getHijriComponents)((0, dayjs_1.default)().tz(tz));
         await this.calendarOverrideService.deleteCalendarOverride(hijriYear, hijriMonth);
         await this.scheduleBuilder.invalidateCache(undefined, undefined, 0);
     }
     async getEidPrayers(date, admin) {
-        await this.assertPrimaryMasjidActive();
+        const masjid = await this.assertPrimaryMasjidActive();
         const today = date && /^\d{4}-\d{2}-\d{2}$/.test(date)
             ? date
-            : (0, dayjs_1.default)().format('YYYY-MM-DD');
-        return this.calendarOverrideService.getEidPrayers(today, admin === 'true');
+            : (0, dayjs_1.default)().tz(masjid.timezone).format('YYYY-MM-DD');
+        return this.calendarOverrideService.getEidPrayers(today, admin === 'true', 1, masjid.timezone);
     }
     async getQiyamConfig() {
-        await this.assertPrimaryMasjidActive();
-        const { year: hijriYear } = (0, hijri_utils_1.getHijriComponents)((0, dayjs_1.default)());
+        const masjid = await this.assertPrimaryMasjidActive();
+        const { year: hijriYear } = (0, hijri_utils_1.getHijriComponents)((0, dayjs_1.default)().tz(masjid.timezone));
         return this.qiyamConfigService.getForYear(hijriYear);
     }
     async saveQiyamConfig(dto) {
-        const { year: hijriYear } = (0, hijri_utils_1.getHijriComponents)((0, dayjs_1.default)());
+        const tz = await this.primaryTimezone();
+        const { year: hijriYear } = (0, hijri_utils_1.getHijriComponents)((0, dayjs_1.default)().tz(tz));
         await this.qiyamConfigService.upsert(hijriYear, dto.start_time);
         await this.scheduleBuilder.invalidateCache(undefined, undefined, 1);
     }

@@ -1,7 +1,9 @@
 import { PrismaService } from '../prisma/prisma.service';
+import { ScheduleBuilderService } from '../schedule-builder/schedule-builder.service';
 export declare class PlatformService {
     private readonly prisma;
-    constructor(prisma: PrismaService);
+    private readonly scheduleBuilder?;
+    constructor(prisma: PrismaService, scheduleBuilder?: ScheduleBuilderService | undefined);
     provision(dto: {
         name: string;
         slug: string;

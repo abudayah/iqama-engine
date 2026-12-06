@@ -1,14 +1,20 @@
 import { ConfigService } from '@nestjs/config';
 import type { Cache } from 'cache-manager';
-import { AdhanAdapter } from '../adhan/adhan.adapter';
+import { AdhanAdapter, RawPrayerTimes } from '../adhan/adhan.adapter';
 import { OverrideService } from '../override/override.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { QiyamConfigService } from '../hijri-calendar/qiyam-config.service';
 import { IqamaRuleVersionRecord } from '../iqama-rules/iqama-rules.types';
 import { DailySchedule } from '../schedule/daily-schedule.interface';
+export interface ResolvedRawDay {
+    raw: RawPrayerTimes;
+    effectiveMethod: string;
+    azanCustomized: Partial<Record<string, boolean>>;
+}
 export interface BuildOptions {
     rules?: IqamaRuleVersionRecord[];
     masjidId?: number;
+    rawTimesCache?: Map<string, ResolvedRawDay>;
 }
 export declare class ScheduleBuilderService {
     private readonly adhanAdapter;

@@ -7,7 +7,10 @@ export interface PrayerEntry {
 }
 export interface DailySchedule {
     date: string;
+    timezone?: string;
     hijri_date: string;
+    hijri_day?: number;
+    hijri_month?: number;
     day_of_week: string;
     is_dst: boolean;
     iqama_conflict?: boolean;

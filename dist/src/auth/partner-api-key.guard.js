@@ -34,7 +34,8 @@ let PartnerApiKeyGuard = class PartnerApiKeyGuard {
         if (!credential ||
             credential.revokedAt ||
             (credential.expiresAt && credential.expiresAt <= new Date()) ||
-            !credential.masjid.isActive) {
+            !credential.masjid.isActive ||
+            credential.masjid.status !== 'ACTIVE') {
             throw new common_1.UnauthorizedException('Invalid or inactive masjid API key');
         }
         const scopes = JSON.parse(credential.scopes);

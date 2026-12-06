@@ -11,6 +11,18 @@ const PRAYER_KEYS = [
     'maghrib',
     'isha',
 ];
+const parsedSettingsCache = new Map();
+function parseCachedJson(raw) {
+    let parsed = parsedSettingsCache.get(raw);
+    if (parsed === undefined) {
+        parsed = JSON.parse(raw);
+        if (parsedSettingsCache.size >= 500) {
+            parsedSettingsCache.clear();
+        }
+        parsedSettingsCache.set(raw, parsed);
+    }
+    return parsed;
+}
 function resolveAdhanSettings(date, versions, periods) {
     const sortedVersions = [...versions].sort((a, b) => {
         if (a.effectiveFrom !== b.effectiveFrom) {
@@ -25,7 +37,7 @@ function resolveAdhanSettings(date, versions, periods) {
         throw new Error(`No AdhanConfigVersion found with effectiveFrom <= ${date}. ` +
             'Ensure the seed migration has run.');
     }
-    const base = JSON.parse(activeVersion.settings);
+    const base = parseCachedJson(activeVersion.settings);
     const activePeriods = periods.filter((p) => p.deletedAt === null && p.startDate <= date && p.endDate >= date);
     let mergedGeneral = { ...base.general };
     const mergedPrayers = {};
@@ -36,7 +48,7 @@ function resolveAdhanSettings(date, versions, periods) {
     }
     const sortedPeriods = [...activePeriods].sort((a, b) => a.createdAt < b.createdAt ? -1 : 1);
     for (const period of sortedPeriods) {
-        const partial = JSON.parse(period.settings);
+        const partial = parseCachedJson(period.settings);
         if (partial.general) {
             mergedGeneral = { ...mergedGeneral, ...partial.general };
         }

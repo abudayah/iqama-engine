@@ -62,6 +62,7 @@ let AuthService = class AuthService {
                 avatarUrl: account.avatarUrl ?? null,
                 role: account.role,
                 masjidId: account.masjidId,
+                permissions: [...(permissions_1.ROLE_PERMISSIONS[account.role] ?? [])],
                 masjid: account.masjid
                     ? {
                         id: account.masjid.id,
@@ -92,7 +93,7 @@ let AuthService = class AuthService {
             where: { email: normalized },
             include: { masjid: true },
         });
-        const valid = (0, auth_crypto_1.verifyPassword)(password, account?.passwordHash ?? auth_crypto_1.DUMMY_PASSWORD_HASH);
+        const valid = await (0, auth_crypto_1.verifyPasswordAsync)(password, account?.passwordHash ?? auth_crypto_1.DUMMY_PASSWORD_HASH);
         if (!account ||
             !account.passwordHash ||
             !valid ||

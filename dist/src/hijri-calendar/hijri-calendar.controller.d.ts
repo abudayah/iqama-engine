@@ -13,6 +13,7 @@ export declare class HijriCalendarController {
     private readonly prisma;
     constructor(calendarOverrideService: CalendarOverrideService, qiyamConfigService: QiyamConfigService, scheduleBuilder: ScheduleBuilderService, prisma: PrismaService);
     private assertPrimaryMasjidActive;
+    private primaryTimezone;
     getStatus(): Promise<HijriCalendarStatusDto>;
     submitOverride(dto: SubmitOverrideDto): Promise<void>;
     deleteOverride(): Promise<void>;

@@ -52,10 +52,14 @@ let IqamaRulesService = class IqamaRulesService {
     }
     async today(masjidId = 1) {
         const prismaWithMasjid = this.prisma;
-        const masjid = await prismaWithMasjid.masjid?.findUnique?.({ where: { id: masjidId } });
+        const masjid = await prismaWithMasjid.masjid?.findUnique?.({
+            where: { id: masjidId },
+        });
         if (prismaWithMasjid.masjid?.findUnique && (!masjid || !masjid.isActive))
             throw new common_1.BadRequestException('Masjid is missing or inactive');
-        return new Date().toLocaleDateString('sv-SE', { timeZone: masjid?.timezone ?? this.timezone });
+        return new Date().toLocaleDateString('sv-SE', {
+            timeZone: masjid?.timezone ?? this.timezone,
+        });
     }
     allVersions(masjidId = 1) {
         return this.prisma.iqamaRuleVersion.findMany({
@@ -159,7 +163,9 @@ let IqamaRulesService = class IqamaRulesService {
     }
     async getConfig(masjidId = 1) {
         const today = await this.today(masjidId);
-        const masjid = await this.prisma.masjid?.findUnique?.({ where: { id: masjidId } });
+        const masjid = await this.prisma.masjid?.findUnique?.({
+            where: { id: masjidId },
+        });
         const [versions, currentRevision] = await Promise.all([
             this.allVersions(masjidId),
             this.latestVersionId(masjidId),
@@ -234,14 +240,17 @@ let IqamaRulesService = class IqamaRulesService {
         const inRange = (d) => d.date >= effectiveFrom && d.date <= to;
         const current = [];
         const proposed = [];
+        const sharedRawCache = new Map();
         for (const m of months) {
             const cur = await this.scheduleBuilder.buildMonth(m, {
                 rules: currentRules,
                 masjidId,
+                rawTimesCache: sharedRawCache,
             });
             const prop = await this.scheduleBuilder.buildMonth(m, {
                 rules: proposedRules,
                 masjidId,
+                rawTimesCache: sharedRawCache,
             });
             current.push(...cur.filter(inRange));
             proposed.push(...prop.filter(inRange));

@@ -80,6 +80,7 @@ __decorate([
 __decorate([
     (0, class_validator_1.IsString)(),
     (0, class_validator_1.MinLength)(11),
+    (0, class_validator_1.MaxLength)(128),
     __metadata("design:type", String)
 ], ProvisionMasjidDto.prototype, "adminPassword", void 0);
 __decorate([
@@ -99,6 +100,7 @@ __decorate([
 __decorate([
     (0, class_validator_1.IsString)(),
     (0, class_validator_1.MinLength)(11),
+    (0, class_validator_1.MaxLength)(128),
     __metadata("design:type", String)
 ], CreateAdminDto.prototype, "password", void 0);
 __decorate([
@@ -131,6 +133,7 @@ __decorate([
     (0, class_validator_1.IsOptional)(),
     (0, class_validator_1.IsString)(),
     (0, class_validator_1.MinLength)(11),
+    (0, class_validator_1.MaxLength)(128),
     __metadata("design:type", String)
 ], UpdateAdminDto.prototype, "password", void 0);
 __decorate([

@@ -152,7 +152,7 @@ let AdhanAdapter = class AdhanAdapter {
         const coordinates = new adhan_1.Coordinates(location.latitude, location.longitude);
         const params = adhan_1.CalculationMethod.NorthAmerica();
         params.madhab = adhan_1.Madhab.Shafi;
-        const month = date.getMonth() + 1;
+        const month = (0, dayjs_1.default)(date).tz(location.timezone).month() + 1;
         if (month >= 5 && month <= 7) {
             params.methodAdjustments.isha = -6;
         }
@@ -204,12 +204,18 @@ let AdhanAdapter = class AdhanAdapter {
             }
         }
         const asrParams = resolved.perPrayer.asr;
-        const hanafiParams = buildParams(asrParams.method, {
-            ...asrParams,
-            madhab: 'hanafi',
-        });
-        const hanafiPt = new adhan_1.PrayerTimes(coordinates, date, hanafiParams);
-        let asrHanafi = (0, dayjs_1.default)(hanafiPt.asr).tz(location.timezone);
+        let asrHanafi;
+        if (asrParams.madhab === 'hanafi') {
+            asrHanafi = result.asr;
+        }
+        else {
+            const hanafiParams = buildParams(asrParams.method, {
+                ...asrParams,
+                madhab: 'hanafi',
+            });
+            const hanafiPt = new adhan_1.PrayerTimes(coordinates, date, hanafiParams);
+            asrHanafi = (0, dayjs_1.default)(hanafiPt.asr).tz(location.timezone);
+        }
         const calculationDate = result
             .dhuhr.tz(location.timezone)
             .format('YYYY-MM-DD');

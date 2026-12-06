@@ -14,6 +14,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.CalendarOverrideService = void 0;
 exports.isInApproachWindow = isInApproachWindow;
+exports.hijriToGregorian = hijriToGregorian;
 exports.computeFallbackDate = computeFallbackDate;
 const common_1 = require("@nestjs/common");
 const prisma_service_1 = require("../prisma/prisma.service");
@@ -30,6 +31,7 @@ const ASTRONOMICAL_FALLBACK_PRAYERS = [
 function hijriToGregorian(hijriYear, hijriMonth1Based, hijriDay) {
     const h = (0, dayjs_1.default)()
         .calendar('hijri')
+        .set('date', 1)
         .set('year', hijriYear)
         .set('month', hijriMonth1Based - 1)
         .set('date', hijriDay);
@@ -143,7 +145,9 @@ let CalendarOverrideService = class CalendarOverrideService {
         }
     }
     async deleteSpecialPrayer(type, hijriYear, masjidId = 1) {
-        await this.prisma.specialPrayer.deleteMany({ where: { masjidId, type, hijri_year: hijriYear } });
+        await this.prisma.specialPrayer.deleteMany({
+            where: { masjidId, type, hijri_year: hijriYear },
+        });
     }
     async getEidPrayers(today, admin = false, masjidId = 1, timezone = 'America/Vancouver') {
         const { year: currentHijriYear } = (0, hijri_utils_1.getHijriComponents)(dayjs_1.default.tz(today, timezone));
@@ -151,7 +155,11 @@ let CalendarOverrideService = class CalendarOverrideService {
         for (const eidType of ['EID_AL_FITR', 'EID_AL_ADHA']) {
             const specialPrayer = await this.prisma.specialPrayer.findUnique({
                 where: {
-                    masjidId_hijri_year_type: { masjidId, hijri_year: currentHijriYear, type: eidType },
+                    masjidId_hijri_year_type: {
+                        masjidId,
+                        hijri_year: currentHijriYear,
+                        type: eidType,
+                    },
                 },
             });
             let eidDate;

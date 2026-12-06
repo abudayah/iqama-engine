@@ -81,7 +81,9 @@ let OnboardingController = class OnboardingController {
         catch {
             throw new common_1.BadRequestException('timezone must be a valid IANA timezone');
         }
-        const status = process.env.AUTO_APPROVE_SIGNUPS === 'true' ? 'ACTIVE' : 'PENDING_APPROVAL';
+        const status = process.env.AUTO_APPROVE_SIGNUPS === 'true'
+            ? 'ACTIVE'
+            : 'PENDING_APPROVAL';
         try {
             return await this.prisma.$transaction(async (tx) => {
                 const masjid = await tx.masjid.create({
@@ -105,10 +107,17 @@ let OnboardingController = class OnboardingController {
                         reason: 'Initial self-service masjid defaults',
                     },
                 });
-                await tx.adminAccount.update({
-                    where: { id: principal.actorId },
+                const claimed = await tx.adminAccount.updateMany({
+                    where: {
+                        id: principal.actorId,
+                        role: 'PENDING_USER',
+                        masjidId: null,
+                    },
                     data: { role: 'MASJID_OWNER', masjidId: masjid.id },
                 });
+                if (claimed.count !== 1) {
+                    throw new common_1.ConflictException('Account has already completed onboarding');
+                }
                 await tx.auditLog.create({
                     data: {
                         actorId: principal.actorId,
@@ -134,7 +143,7 @@ let OnboardingController = class OnboardingController {
 exports.OnboardingController = OnboardingController;
 __decorate([
     (0, common_1.Post)('masjid'),
-    (0, throttler_1.Throttle)({ default: { limit: 3, ttl: 300_000 } }),
+    (0, throttler_1.Throttle)({ admin: { limit: 3, ttl: 300_000 } }),
     __param(0, (0, common_1.Body)()),
     __param(1, (0, common_1.Req)()),
     __metadata("design:type", Function),

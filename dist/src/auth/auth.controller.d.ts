@@ -21,6 +21,7 @@ export declare class AuthController {
             avatarUrl: any;
             role: any;
             masjidId: any;
+            permissions: import("./permissions").Permission[];
             masjid: {
                 id: any;
                 slug: any;
@@ -38,6 +39,7 @@ export declare class AuthController {
             avatarUrl: any;
             role: any;
             masjidId: any;
+            permissions: import("./permissions").Permission[];
             masjid: {
                 id: any;
                 slug: any;

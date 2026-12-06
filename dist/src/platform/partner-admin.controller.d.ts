@@ -10,6 +10,8 @@ import { CreateOverrideDto } from '../admin/dto/create-override.dto';
 import { UpdateOverrideDto } from '../admin/dto/update-override.dto';
 import { PreviewIqamaRulesDto } from '../iqama-rules/dto/preview-iqama-rules.dto';
 import { CreateIqamaRulesVersionDto } from '../iqama-rules/dto/create-iqama-rules-version.dto';
+import { CreatePeriodDto, CreateVersionDto, PreviewDto, UpdatePeriodDto } from '../adhan-config/dto';
+import { SubmitOverrideDto } from '../hijri-calendar/dto/submit-override.dto';
 declare class MasjidLocationDto {
     latitude?: number;
     longitude?: number;
@@ -425,6 +427,12 @@ export declare class PartnerAdminController {
     saveQiyam(dto: QiyamDto, req: AuthenticatedRequest, id?: string): Promise<{
         saved: boolean;
     }>;
+    getAdminSchedule(date: string | undefined, req: AuthenticatedRequest, id?: string): Promise<import("../schedule/daily-schedule.interface").DailySchedule>;
+    getHijriStatus(req: AuthenticatedRequest, id?: string): Promise<import("../hijri-calendar/dto/hijri-calendar-status.dto").HijriCalendarStatusDto>;
+    submitHijriOverride(dto: SubmitOverrideDto, req: AuthenticatedRequest, id?: string): Promise<{
+        saved: boolean;
+    }>;
+    deleteHijriOverride(req: AuthenticatedRequest, id?: string): Promise<void>;
     getAdhanReadOnly(): Promise<{
         currentRevision: number;
         versions: import("../adhan-config/adhan-config.types").AdhanConfigVersionRecord[];
@@ -436,5 +444,49 @@ export declare class PartnerAdminController {
         latitude: number;
         longitude: number;
     }>;
+    getAdhanCatalog(): {
+        methods: import("../adhan-config/adhan-catalog").MethodCatalogEntry[];
+        madhabValues: import("../adhan-config/adhan-catalog").MadhabName[];
+        highLatitudeRuleValues: import("../adhan-config/adhan-catalog").HighLatitudeRuleName[];
+        roundingValues: import("../adhan-config/adhan-catalog").RoundingName[];
+        shafaqValues: import("../adhan-config/adhan-catalog").ShafaqName[];
+        polarCircleResolutionValues: import("../adhan-config/adhan-catalog").PolarCircleResolutionName[];
+        recommendedHighLatitudeRule: import("../adhan-config/adhan-catalog").HighLatitudeRuleName;
+    };
+    previewAdhan(dto: PreviewDto): Promise<{
+        previewId: string;
+        currentRevision: number;
+        warnings: import("../adhan-config/adhan-config.validator").ValidationIssue[];
+    }>;
+    createAdhanVersion(dto: CreateVersionDto, req: AuthenticatedRequest): Promise<{
+        id: number;
+        effectiveFrom: string;
+        settings: string;
+        createdBy: string;
+        createdAt: Date;
+    }>;
+    createAdhanPeriod(dto: CreatePeriodDto, req: AuthenticatedRequest): Promise<{
+        id: number;
+        label: string;
+        startDate: string;
+        endDate: string;
+        settings: string;
+        createdBy: string;
+        createdAt: Date;
+        updatedAt: Date;
+        deletedAt: Date | null;
+    }>;
+    updateAdhanPeriod(id: number, dto: UpdatePeriodDto): Promise<{
+        id: number;
+        label: string;
+        startDate: string;
+        endDate: string;
+        settings: string;
+        createdBy: string;
+        createdAt: Date;
+        updatedAt: Date;
+        deletedAt: Date | null;
+    }>;
+    deleteAdhanPeriod(id: number, previewId: string): Promise<void>;
 }
 export {};

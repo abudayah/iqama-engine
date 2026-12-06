@@ -35,6 +35,9 @@ const create_override_dto_1 = require("../admin/dto/create-override.dto");
 const update_override_dto_1 = require("../admin/dto/update-override.dto");
 const preview_iqama_rules_dto_1 = require("../iqama-rules/dto/preview-iqama-rules.dto");
 const create_iqama_rules_version_dto_1 = require("../iqama-rules/dto/create-iqama-rules-version.dto");
+const dto_1 = require("../adhan-config/dto");
+const submit_override_dto_1 = require("../hijri-calendar/dto/submit-override.dto");
+const hijri_utils_1 = require("../hijri-calendar/hijri-utils");
 const dayjs_1 = __importDefault(require("../dayjs"));
 class MasjidLocationDto {
     latitude;
@@ -406,8 +409,85 @@ let PartnerAdminController = class PartnerAdminController {
         });
         return { saved: true };
     }
+    async getAdminSchedule(date, req, id) {
+        const masjidId = this.tenant(req, id);
+        const masjid = await this.requireMasjid(masjidId);
+        const targetDate = date && /^\d{4}-\d{2}-\d{2}$/.test(date)
+            ? date
+            : (0, dayjs_1.default)().tz(masjid.timezone).format('YYYY-MM-DD');
+        const schedules = await this.scheduleBuilder.getMonth(targetDate.slice(0, 7), masjidId);
+        const match = schedules.find((s) => s.date === targetDate);
+        if (!match)
+            throw new common_1.NotFoundException(`No schedule for ${targetDate}`);
+        return match;
+    }
+    async getHijriStatus(req, id) {
+        const masjidId = this.tenant(req, id);
+        const masjid = await this.requireMasjid(masjidId);
+        return this.calendar.getStatus(masjid.timezone);
+    }
+    async submitHijriOverride(dto, req, id) {
+        const masjidId = req.principal?.role === 'PLATFORM_ADMIN' && id && /^\d+$/.test(id)
+            ? Number(id)
+            : (req.principal?.masjidId ?? 1);
+        await this.calendar.submitOverride(dto, masjidId);
+        await this.scheduleBuilder.invalidateCache(undefined, undefined, 0);
+        await this.prisma.auditLog.create({
+            data: {
+                actorId: req.principal.actorId,
+                actorRole: req.principal.role,
+                masjidId: null,
+                action: 'HIJRI_OVERRIDE_SUBMITTED',
+                resourceType: 'CalendarOverride',
+                resourceId: `${dto.hijriYear}:${dto.hijriMonth}`,
+                afterJson: JSON.stringify({ length: dto.length }),
+            },
+        });
+        return { saved: true };
+    }
+    async deleteHijriOverride(req, id) {
+        const masjidId = req.principal?.role === 'PLATFORM_ADMIN' && id && /^\d+$/.test(id)
+            ? Number(id)
+            : (req.principal?.masjidId ?? 1);
+        const masjid = await this.prisma.masjid.findUnique({
+            where: { id: masjidId },
+            select: { timezone: true },
+        });
+        const tz = masjid?.timezone ?? 'America/Vancouver';
+        const { year: hijriYear, month: hijriMonth } = (0, hijri_utils_1.getHijriComponents)((0, dayjs_1.default)().tz(tz));
+        await this.calendar.deleteCalendarOverride(hijriYear, hijriMonth);
+        await this.scheduleBuilder.invalidateCache(undefined, undefined, 0);
+        await this.prisma.auditLog.create({
+            data: {
+                actorId: req.principal.actorId,
+                actorRole: req.principal.role,
+                masjidId: null,
+                action: 'HIJRI_OVERRIDE_DELETED',
+                resourceType: 'CalendarOverride',
+                resourceId: `${hijriYear}:${hijriMonth}`,
+            },
+        });
+    }
     getAdhanReadOnly() {
         return this.adhan.getConfig();
+    }
+    getAdhanCatalog() {
+        return this.adhan.getCatalog();
+    }
+    previewAdhan(dto) {
+        return this.adhan.preview(dto);
+    }
+    createAdhanVersion(dto, req) {
+        return this.adhan.createVersion(dto, req.principal.email);
+    }
+    createAdhanPeriod(dto, req) {
+        return this.adhan.createPeriod(dto, req.principal.email);
+    }
+    updateAdhanPeriod(id, dto) {
+        return this.adhan.updatePeriod(id, dto);
+    }
+    deleteAdhanPeriod(id, previewId) {
+        return this.adhan.deletePeriod(id, previewId);
     }
 };
 exports.PartnerAdminController = PartnerAdminController;
@@ -539,11 +619,102 @@ __decorate([
     __metadata("design:returntype", Promise)
 ], PartnerAdminController.prototype, "saveQiyam", null);
 __decorate([
+    (0, common_1.Get)('schedule'),
+    __param(0, (0, common_1.Query)('date')),
+    __param(1, (0, common_1.Req)()),
+    __param(2, (0, common_1.Headers)('x-masjid-id')),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object, Object, String]),
+    __metadata("design:returntype", Promise)
+], PartnerAdminController.prototype, "getAdminSchedule", null);
+__decorate([
+    (0, common_1.Get)('hijri-calendar/status'),
+    __param(0, (0, common_1.Req)()),
+    __param(1, (0, common_1.Headers)('x-masjid-id')),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object, String]),
+    __metadata("design:returntype", Promise)
+], PartnerAdminController.prototype, "getHijriStatus", null);
+__decorate([
+    (0, permissions_decorator_1.Permissions)('platform:governance:write'),
+    (0, common_1.Post)('hijri-calendar/override'),
+    (0, common_1.HttpCode)(common_1.HttpStatus.CREATED),
+    __param(0, (0, common_1.Body)()),
+    __param(1, (0, common_1.Req)()),
+    __param(2, (0, common_1.Headers)('x-masjid-id')),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [submit_override_dto_1.SubmitOverrideDto, Object, String]),
+    __metadata("design:returntype", Promise)
+], PartnerAdminController.prototype, "submitHijriOverride", null);
+__decorate([
+    (0, permissions_decorator_1.Permissions)('platform:governance:write'),
+    (0, common_1.Delete)('hijri-calendar/override'),
+    (0, common_1.HttpCode)(common_1.HttpStatus.NO_CONTENT),
+    __param(0, (0, common_1.Req)()),
+    __param(1, (0, common_1.Headers)('x-masjid-id')),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object, String]),
+    __metadata("design:returntype", Promise)
+], PartnerAdminController.prototype, "deleteHijriOverride", null);
+__decorate([
     (0, common_1.Get)('adhan-config'),
     __metadata("design:type", Function),
     __metadata("design:paramtypes", []),
     __metadata("design:returntype", void 0)
 ], PartnerAdminController.prototype, "getAdhanReadOnly", null);
+__decorate([
+    (0, common_1.Get)('adhan-config/catalog'),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", []),
+    __metadata("design:returntype", void 0)
+], PartnerAdminController.prototype, "getAdhanCatalog", null);
+__decorate([
+    (0, permissions_decorator_1.Permissions)('platform:governance:write'),
+    (0, common_1.Post)('adhan-config/preview'),
+    (0, common_1.HttpCode)(common_1.HttpStatus.OK),
+    __param(0, (0, common_1.Body)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [dto_1.PreviewDto]),
+    __metadata("design:returntype", void 0)
+], PartnerAdminController.prototype, "previewAdhan", null);
+__decorate([
+    (0, permissions_decorator_1.Permissions)('platform:governance:write'),
+    (0, common_1.Put)('adhan-config/base'),
+    __param(0, (0, common_1.Body)()),
+    __param(1, (0, common_1.Req)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [dto_1.CreateVersionDto, Object]),
+    __metadata("design:returntype", void 0)
+], PartnerAdminController.prototype, "createAdhanVersion", null);
+__decorate([
+    (0, permissions_decorator_1.Permissions)('platform:governance:write'),
+    (0, common_1.Post)('adhan-config/periods'),
+    (0, common_1.HttpCode)(common_1.HttpStatus.CREATED),
+    __param(0, (0, common_1.Body)()),
+    __param(1, (0, common_1.Req)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [dto_1.CreatePeriodDto, Object]),
+    __metadata("design:returntype", void 0)
+], PartnerAdminController.prototype, "createAdhanPeriod", null);
+__decorate([
+    (0, permissions_decorator_1.Permissions)('platform:governance:write'),
+    (0, common_1.Put)('adhan-config/periods/:id'),
+    __param(0, (0, common_1.Param)('id', common_1.ParseIntPipe)),
+    __param(1, (0, common_1.Body)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Number, dto_1.UpdatePeriodDto]),
+    __metadata("design:returntype", void 0)
+], PartnerAdminController.prototype, "updateAdhanPeriod", null);
+__decorate([
+    (0, permissions_decorator_1.Permissions)('platform:governance:write'),
+    (0, common_1.Delete)('adhan-config/periods/:id'),
+    (0, common_1.HttpCode)(common_1.HttpStatus.NO_CONTENT),
+    __param(0, (0, common_1.Param)('id', common_1.ParseIntPipe)),
+    __param(1, (0, common_1.Query)('previewId')),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Number, String]),
+    __metadata("design:returntype", void 0)
+], PartnerAdminController.prototype, "deleteAdhanPeriod", null);
 exports.PartnerAdminController = PartnerAdminController = __decorate([
     (0, common_1.Controller)('api/v1/partner/admin'),
     (0, common_1.UseGuards)(admin_session_guard_1.AdminSessionGuard, roles_guard_1.RolesGuard, permissions_guard_1.PermissionsGuard),

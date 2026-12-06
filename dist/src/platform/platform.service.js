@@ -8,12 +8,16 @@ var __decorate = (this && this.__decorate) || function (decorators, target, key,
 var __metadata = (this && this.__metadata) || function (k, v) {
     if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
 };
+var __param = (this && this.__param) || function (paramIndex, decorator) {
+    return function (target, key) { decorator(target, key, paramIndex); }
+};
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.PlatformService = void 0;
 const common_1 = require("@nestjs/common");
 const prisma_service_1 = require("../prisma/prisma.service");
 const auth_crypto_1 = require("../auth/auth.crypto");
 const iqama_rules_seed_1 = require("../iqama-rules/iqama-rules.seed");
+const schedule_builder_service_1 = require("../schedule-builder/schedule-builder.service");
 function validateTimezone(timezone) {
     try {
         new Intl.DateTimeFormat('en-US', { timeZone: timezone }).format();
@@ -29,8 +33,10 @@ function isUniqueConstraintError(error) {
 }
 let PlatformService = class PlatformService {
     prisma;
-    constructor(prisma) {
+    scheduleBuilder;
+    constructor(prisma, scheduleBuilder) {
         this.prisma = prisma;
+        this.scheduleBuilder = scheduleBuilder;
     }
     async provision(dto, actorId) {
         validateTimezone(dto.timezone);
@@ -38,6 +44,7 @@ let PlatformService = class PlatformService {
             throw new common_1.BadRequestException('adminPassword must be at least 11 characters');
         }
         const key = (0, auth_crypto_1.generateApiKey)();
+        const passwordHash = await (0, auth_crypto_1.hashPasswordAsync)(dto.adminPassword);
         try {
             return await this.prisma.$transaction(async (tx) => {
                 const masjid = await tx.masjid.create({
@@ -54,7 +61,7 @@ let PlatformService = class PlatformService {
                 const admin = await tx.adminAccount.create({
                     data: {
                         email: dto.adminEmail.trim().toLowerCase(),
-                        passwordHash: (0, auth_crypto_1.hashPassword)(dto.adminPassword),
+                        passwordHash,
                         role: 'MASJID_OWNER',
                         masjidId: masjid.id,
                     },
@@ -148,6 +155,7 @@ let PlatformService = class PlatformService {
                 ...(dto.status === 'ACTIVE' ? { isActive: true } : {}),
             },
         });
+        await this.scheduleBuilder?.invalidateCache(undefined, undefined, id);
         await this.prisma.auditLog.create({
             data: {
                 actorId,
@@ -170,12 +178,13 @@ let PlatformService = class PlatformService {
         if (!(await this.prisma.masjid.findUnique({ where: { id: masjidId } }))) {
             throw new common_1.NotFoundException('Masjid not found');
         }
+        const passwordHash = await (0, auth_crypto_1.hashPasswordAsync)(password);
         let admin;
         try {
             admin = await this.prisma.adminAccount.create({
                 data: {
                     email: email.trim().toLowerCase(),
-                    passwordHash: (0, auth_crypto_1.hashPassword)(password),
+                    passwordHash,
                     role,
                     masjidId,
                 },
@@ -295,12 +304,13 @@ let PlatformService = class PlatformService {
         if (input.password && input.password.length < 11) {
             throw new common_1.BadRequestException('password must be at least 11 characters');
         }
+        const passwordHash = input.password
+            ? await (0, auth_crypto_1.hashPasswordAsync)(input.password)
+            : undefined;
         const updated = await this.prisma.adminAccount.update({
             where: { id: adminId },
             data: {
-                ...(input.password
-                    ? { passwordHash: (0, auth_crypto_1.hashPassword)(input.password) }
-                    : {}),
+                ...(passwordHash ? { passwordHash } : {}),
                 ...(input.isActive !== undefined ? { isActive: input.isActive } : {}),
                 ...(input.role !== undefined ? { role: input.role } : {}),
             },
@@ -381,6 +391,7 @@ let PlatformService = class PlatformService {
 exports.PlatformService = PlatformService;
 exports.PlatformService = PlatformService = __decorate([
     (0, common_1.Injectable)(),
-    __metadata("design:paramtypes", [prisma_service_1.PrismaService])
+    __param(1, (0, common_1.Optional)()),
+    __metadata("design:paramtypes", [prisma_service_1.PrismaService, schedule_builder_service_1.ScheduleBuilderService])
 ], PlatformService);
 //# sourceMappingURL=platform.service.js.map

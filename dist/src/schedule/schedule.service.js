@@ -39,11 +39,8 @@ let ScheduleService = class ScheduleService {
             monthsNeeded.add(current.format('YYYY-MM'));
             current = current.add(1, 'month');
         }
-        const allSchedules = [];
-        for (const yearMonth of monthsNeeded) {
-            const schedules = await this.scheduleBuilder.getMonth(yearMonth, masjidId);
-            allSchedules.push(...schedules);
-        }
+        const monthResults = await Promise.all(Array.from(monthsNeeded, (yearMonth) => this.scheduleBuilder.getMonth(yearMonth, masjidId)));
+        const allSchedules = monthResults.flat();
         return allSchedules.filter((s) => s.date >= startDate && s.date <= endDate);
     }
 };
