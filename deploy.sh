@@ -41,9 +41,10 @@ echo "==> Seeding initial Adhan + Iqama rule configuration (idempotent)..."
 npx prisma db seed
 
 echo "==> Building application..."
-# TypeScript 7 (tsgo) uses a Go runtime that spawns OS threads based on host CPUs,
-# which can exceed cPanel's ulimit -u cap (fatal error: newosproc).
-GOMAXPROCS=1 npm run build
+# TypeScript 7 (tsgo) fans out parallel file-read goroutines that can exceed
+# cPanel's ulimit -u OS thread cap (fatal error: newosproc). --singleThreaded
+# disables the parallel workgroup so the build stays well below the thread limit.
+rm -rf dist && GOMAXPROCS=1 npx tsc -p tsconfig.build.json --singleThreaded
 
 echo ""
 echo "==> Verifying build..."
