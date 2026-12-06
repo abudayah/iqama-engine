@@ -10,8 +10,8 @@ async function main() {
     throw new Error(
       'Set PLATFORM_ADMIN_USERNAME, PLATFORM_ADMIN_PASSWORD and DATABASE_URL',
     );
-  if (password.length < 16)
-    throw new Error('PLATFORM_ADMIN_PASSWORD must be at least 16 characters');
+  if (password.length < 12)
+    throw new Error('PLATFORM_ADMIN_PASSWORD must be at least 12 characters');
   const prisma = new PrismaClient({ adapter: new PrismaLibSql({ url }) });
   try {
     if (await prisma.adminAccount.findUnique({ where: { username } }))
