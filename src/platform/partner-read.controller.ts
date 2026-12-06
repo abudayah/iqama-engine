@@ -14,7 +14,10 @@ import dayjs from '../dayjs';
 export class PartnerReadController {
   constructor(private readonly prisma:PrismaService,private readonly calendar:CalendarOverrideService,private readonly qiyam:QiyamConfigService,private readonly adhan:AdhanConfigService){}
   @Get('governance/adhan-config') getAdhan(){return this.adhan.getConfig();}
-  @Get('governance/hijri-calendar') getHijri(){return this.calendar.getStatus();}
+  @Get('governance/hijri-calendar') async getHijri(@Req() req:AuthenticatedRequest){
+    const masjid=await this.prisma.masjid.findUnique({where:{id:req.principal!.masjidId!}});
+    return this.calendar.getStatus(masjid!.timezone);
+  }
   @Get('hijri-calendar/eid-prayers') async getEid(@Req() req:AuthenticatedRequest,@Query('date') date?:string){
     const masjid=await this.prisma.masjid.findUnique({where:{id:req.principal!.masjidId!}});
     const today=date&&/^\d{4}-\d{2}-\d{2}$/.test(date)?date:dayjs().tz(masjid!.timezone).format('YYYY-MM-DD');

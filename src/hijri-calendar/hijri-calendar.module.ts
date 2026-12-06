@@ -9,5 +9,6 @@ import { ScheduleBuilderModule } from '../schedule-builder/schedule-builder.modu
   imports: [PrismaModule, ScheduleBuilderModule],
   controllers: [HijriCalendarController],
   providers: [CalendarOverrideService, QiyamConfigService],
+  exports: [CalendarOverrideService, QiyamConfigService],
 })
 export class HijriCalendarModule {}

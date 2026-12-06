@@ -16,6 +16,7 @@ import { CreateOverrideDto } from '../admin/dto/create-override.dto';
 import { UpdateOverrideDto } from '../admin/dto/update-override.dto';
 import { PreviewIqamaRulesDto } from '../iqama-rules/dto/preview-iqama-rules.dto';
 import { CreateIqamaRulesVersionDto } from '../iqama-rules/dto/create-iqama-rules-version.dto';
+import dayjs from '../dayjs';
 
 class MasjidLocationDto {
   @IsOptional() @IsNumber() @Min(-90) @Max(90) latitude?: number;
@@ -111,7 +112,12 @@ export class PartnerAdminController {
   @Put('iqama-rules/base')
   saveIqama(@Body() dto: CreateIqamaRulesVersionDto, @Req() req: AuthenticatedRequest, @Headers('x-masjid-id') id?: string) { const tenant=this.tenant(req,id); return this.iqama.createVersion(dto,req.principal!.username,tenant); }
   @Get('eid-prayers')
-  getEid(@Req() req: AuthenticatedRequest, @Headers('x-masjid-id') id?: string) { const masjidId=this.tenant(req,id); return this.calendar.getEidPrayers(new Date().toISOString().slice(0,10),true,masjidId); }
+  async getEid(@Req() req: AuthenticatedRequest, @Headers('x-masjid-id') id?: string) {
+    const masjidId=this.tenant(req,id);
+    const masjid=await this.prisma.masjid.findUnique({where:{id:masjidId}});
+    const today=dayjs().tz(masjid!.timezone).format('YYYY-MM-DD');
+    return this.calendar.getEidPrayers(today,true,masjidId,masjid!.timezone);
+  }
   @Post('eid-prayers')
   async saveEid(@Body() dto: EidPrayerDto, @Req() req: AuthenticatedRequest, @Headers('x-masjid-id') id?: string) {
     const masjidId=this.tenant(req,id);
