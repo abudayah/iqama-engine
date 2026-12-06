@@ -30,7 +30,7 @@ describe('nextFriday', () => {
 
 describe('IqamaRulesService', () => {
   beforeEach(() => freezeDate(NOW));
-  afterEach(() => jest.useRealTimers());
+  afterEach(() => vi.useRealTimers());
 
   it('getConfig returns versions, effective rules and the default date', async () => {
     const { service } = await makeStack({});
@@ -47,7 +47,7 @@ describe('IqamaRulesService', () => {
   });
 
   it('getConfig returns the effective rules and reports bad stored rules', async () => {
-    jest.useRealTimers();
+    vi.useRealTimers();
     freezeDate('2026-11-20T20:00:00Z');
     const ok = await makeStack({});
     expect((await ok.service.getConfig()).effective?.rules).toEqual(
@@ -177,7 +177,7 @@ describe('IqamaRulesService', () => {
   describe('createVersion (PUT /base)', () => {
     it('saves a new version, defaulting to next Friday, and invalidates cache', async () => {
       const { service, prisma, rows, builder } = await makeStack({});
-      const invalidate = jest
+      const invalidate = vi
         .spyOn(builder, 'invalidateCache')
         .mockResolvedValue(undefined);
       const settings = json(withMaghrib(10));
@@ -196,7 +196,7 @@ describe('IqamaRulesService', () => {
 
     it('stores the reason and returns it with the versions', async () => {
       const { service, rows, builder } = await makeStack({});
-      jest.spyOn(builder, 'invalidateCache').mockResolvedValue(undefined);
+      vi.spyOn(builder, 'invalidateCache').mockResolvedValue(undefined);
       const settings = json(withMaghrib(10));
       const { previewId } = await service.preview({ settings });
       await service.createVersion(
@@ -220,7 +220,7 @@ describe('IqamaRulesService', () => {
       const withConflicts = (builder: ScheduleBuilderService) => {
         const original: ScheduleBuilderService['buildMonth'] =
           builder.buildMonth.bind(builder);
-        jest.spyOn(builder, 'buildMonth').mockImplementation(async (m, o) => {
+        vi.spyOn(builder, 'buildMonth').mockImplementation(async (m, o) => {
           const days = await original(m, o);
           days[14].fajr = { ...days[14].fajr, iqama_conflict: true };
           return days;
@@ -245,7 +245,7 @@ describe('IqamaRulesService', () => {
       it('PUT needs acknowledgeConflicts: true (422 otherwise), and the token survives the refusal', async () => {
         const { service, builder, rows } = await makeStack({});
         withConflicts(builder);
-        jest.spyOn(builder, 'invalidateCache').mockResolvedValue(undefined);
+        vi.spyOn(builder, 'invalidateCache').mockResolvedValue(undefined);
         const settings = json(withMaghrib(10));
         const { previewId } = await service.preview({ settings });
         await expect(
@@ -304,9 +304,10 @@ describe('IqamaRulesService', () => {
       ).rejects.toBeInstanceOf(UnprocessableEntityException);
 
       const ok = await service.preview({ settings });
-      jest
-        .spyOn((service as any).scheduleBuilder, 'invalidateCache')
-        .mockResolvedValue(undefined);
+      vi.spyOn(
+        (service as any).scheduleBuilder,
+        'invalidateCache',
+      ).mockResolvedValue(undefined);
       await service.createVersion(
         { settings, previewId: ok.previewId, expectedRevision: 1 },
         'admin',

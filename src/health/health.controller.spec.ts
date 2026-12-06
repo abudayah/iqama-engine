@@ -1,15 +1,16 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import type { Mocked } from 'vitest';
 import { Logger, ServiceUnavailableException } from '@nestjs/common';
 import { HealthController } from './health.controller';
 import { PrismaService } from '../prisma/prisma.service';
 
 describe('HealthController', () => {
   let controller: HealthController;
-  let prismaService: jest.Mocked<PrismaService>;
+  let prismaService: Mocked<PrismaService>;
 
   beforeEach(async () => {
     const mockPrismaService = {
-      $queryRaw: jest.fn(),
+      $queryRaw: vi.fn(),
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -21,7 +22,7 @@ describe('HealthController', () => {
     prismaService = module.get(PrismaService);
   });
 
-  afterEach(() => jest.restoreAllMocks());
+  afterEach(() => vi.restoreAllMocks());
 
   it('should be defined', () => {
     expect(controller).toBeDefined();
@@ -41,7 +42,9 @@ describe('HealthController', () => {
     });
 
     it('returns 503 with a generic body and never the raw error text', async () => {
-      const logged = jest.spyOn(Logger.prototype, 'error').mockImplementation();
+      const logged = vi
+        .spyOn(Logger.prototype, 'error')
+        .mockImplementation(() => undefined);
       prismaService.$queryRaw.mockRejectedValue(
         new Error('Connection refused: file:/secret/path/db.sqlite'),
       );
@@ -59,7 +62,7 @@ describe('HealthController', () => {
     });
 
     it('handles non-Error exceptions the same way', async () => {
-      jest.spyOn(Logger.prototype, 'error').mockImplementation();
+      vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
       prismaService.$queryRaw.mockRejectedValue('Unknown error');
 
       await expect(controller.check()).rejects.toMatchObject({

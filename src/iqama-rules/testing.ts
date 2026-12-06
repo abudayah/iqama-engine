@@ -119,7 +119,7 @@ export async function makeStack(opts: {
     'app.masjidTimezone': opts.tz ?? TEST_TZ,
   };
   const iqamaRuleVersion = {
-    findMany: jest.fn(() =>
+    findMany: vi.fn(() =>
       Promise.resolve(
         [...rows].sort(
           (a, b) =>
@@ -127,11 +127,11 @@ export async function makeStack(opts: {
         ),
       ),
     ),
-    findFirst: jest.fn(() => {
+    findFirst: vi.fn(() => {
       const latest = [...rows].sort((a, b) => b.id - a.id)[0];
       return Promise.resolve(latest ? { id: latest.id } : null);
     }),
-    create: jest.fn(
+    create: vi.fn(
       ({
         data,
       }: {
@@ -149,12 +149,12 @@ export async function makeStack(opts: {
     ),
   };
   const prisma = {
-    $queryRaw: jest.fn().mockResolvedValue(opts.overrides ?? []),
-    specialPrayer: { findMany: jest.fn().mockResolvedValue([]) },
+    $queryRaw: vi.fn().mockResolvedValue(opts.overrides ?? []),
+    specialPrayer: { findMany: vi.fn().mockResolvedValue([]) },
     adhanConfigVersion: {
-      findMany: jest.fn().mockResolvedValue(adhan.versions),
+      findMany: vi.fn().mockResolvedValue(adhan.versions),
     },
-    adhanConfigPeriod: { findMany: jest.fn().mockResolvedValue(adhan.periods) },
+    adhanConfigPeriod: { findMany: vi.fn().mockResolvedValue(adhan.periods) },
     iqamaRuleVersion,
   };
   const module = await Test.createTestingModule({
@@ -167,7 +167,7 @@ export async function makeStack(opts: {
       { provide: ConfigService, useValue: { get: (k: string) => cfg[k] } },
       {
         provide: QiyamConfigService,
-        useValue: { getForYear: jest.fn().mockResolvedValue(null) },
+        useValue: { getForYear: vi.fn().mockResolvedValue(null) },
       },
       { provide: CACHE_MANAGER, useValue: {} },
     ],
@@ -182,19 +182,8 @@ export async function makeStack(opts: {
 
 /** Freeze only `new Date()`; timers stay real so async code keeps working. */
 export function freezeDate(iso: string): void {
-  jest.useFakeTimers({
+  vi.useFakeTimers({
     now: new Date(iso),
-    doNotFake: [
-      'nextTick',
-      'setImmediate',
-      'clearImmediate',
-      'setInterval',
-      'clearInterval',
-      'setTimeout',
-      'clearTimeout',
-      'queueMicrotask',
-      'performance',
-      'hrtime',
-    ],
+    toFake: ['Date'],
   });
 }

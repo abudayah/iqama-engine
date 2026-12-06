@@ -4,10 +4,10 @@ import { IqamaRulesService } from './iqama-rules.service';
 
 describe('IqamaRulesController', () => {
   const service = {
-    getConfig: jest.fn().mockResolvedValue({ ok: 'config' }),
-    getCatalog: jest.fn().mockReturnValue({ ok: 'catalog' }),
-    preview: jest.fn().mockResolvedValue({ ok: 'preview' }),
-    createVersion: jest.fn().mockResolvedValue({ ok: 'saved' }),
+    getConfig: vi.fn().mockResolvedValue({ ok: 'config' }),
+    getCatalog: vi.fn().mockReturnValue({ ok: 'catalog' }),
+    preview: vi.fn().mockResolvedValue({ ok: 'preview' }),
+    createVersion: vi.fn().mockResolvedValue({ ok: 'saved' }),
   };
   const controller = new IqamaRulesController(
     service as unknown as IqamaRulesService,

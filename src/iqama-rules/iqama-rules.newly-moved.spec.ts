@@ -65,7 +65,7 @@ describe('preview summary: newly moved', () => {
   // The year scanned (2027-01-01 .. 2027-12-31) contains the Asr "Late Winter 16:00"
   // season, which the guardrail already moves on 32 days (Feb 11 - Mar 14).
   beforeEach(() => freezeDate('2026-11-11T20:00:00Z'));
-  afterEach(() => jest.useRealTimers());
+  afterEach(() => vi.useRealTimers());
 
   const run = async (rules: RuleSet) => {
     const { service } = await makeStack({});

@@ -9,9 +9,9 @@ describe('OverrideService', () => {
   let service: OverrideService;
 
   const mockPrismaService = {
-    $queryRaw: jest.fn(),
+    $queryRaw: vi.fn(),
     override: {
-      findMany: jest.fn(),
+      findMany: vi.fn(),
     },
   };
 
@@ -30,7 +30,7 @@ describe('OverrideService', () => {
   });
 
   afterEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('should be defined', () => {
@@ -251,7 +251,7 @@ describe('OverrideService', () => {
 
 describe('OverrideService: precedence and overlap', () => {
   let service: OverrideService;
-  const prisma = { $queryRaw: jest.fn() };
+  const prisma = { $queryRaw: vi.fn() };
 
   beforeEach(async () => {
     prisma.$queryRaw.mockReset();

@@ -10,14 +10,14 @@ import { DEFAULT_RULE_SET } from './../src/iqama-rules/iqama-rules.seed';
  */
 const mockPrismaService = {
   override: {
-    findMany: jest.fn().mockResolvedValue([]),
+    findMany: vi.fn().mockResolvedValue([]),
   },
-  $queryRaw: jest.fn().mockResolvedValue([]),
-  specialPrayer: { findMany: jest.fn().mockResolvedValue([]) },
-  adhanConfigVersion: { findMany: jest.fn().mockResolvedValue([]) },
-  adhanConfigPeriod: { findMany: jest.fn().mockResolvedValue([]) },
+  $queryRaw: vi.fn().mockResolvedValue([]),
+  specialPrayer: { findMany: vi.fn().mockResolvedValue([]) },
+  adhanConfigVersion: { findMany: vi.fn().mockResolvedValue([]) },
+  adhanConfigPeriod: { findMany: vi.fn().mockResolvedValue([]) },
   iqamaRuleVersion: {
-    findMany: jest.fn().mockResolvedValue([
+    findMany: vi.fn().mockResolvedValue([
       {
         id: 1,
         effectiveFrom: '2026-11-13',
@@ -28,9 +28,9 @@ const mockPrismaService = {
       },
     ]),
   },
-  qiyamConfig: { findUnique: jest.fn().mockResolvedValue(null) },
-  $connect: jest.fn(),
-  $disconnect: jest.fn(),
+  qiyamConfig: { findUnique: vi.fn().mockResolvedValue(null) },
+  $connect: vi.fn(),
+  $disconnect: vi.fn(),
 };
 
 describe('GET /api/v1/schedule (e2e)', () => {

@@ -1,4 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import type { Mocked } from 'vitest';
 import { ConfigService } from '@nestjs/config';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import dayjs from '../dayjs';
@@ -11,50 +12,50 @@ import { versionRow } from '../iqama-rules/testing';
 
 describe('ScheduleBuilderService', () => {
   let service: ScheduleBuilderService;
-  let adhanAdapter: jest.Mocked<AdhanAdapter>;
-  let overrideService: jest.Mocked<OverrideService>;
-  let qiyamConfigService: jest.Mocked<QiyamConfigService>;
+  let adhanAdapter: Mocked<AdhanAdapter>;
+  let overrideService: Mocked<OverrideService>;
+  let qiyamConfigService: Mocked<QiyamConfigService>;
 
   beforeEach(async () => {
     const mockAdhanAdapter = {
-      getPrayerTimes: jest.fn(),
+      getPrayerTimes: vi.fn(),
     };
 
     const mockOverrideService = {
-      getOverridesForRange: jest.fn(),
-      applyOverrides: jest.fn(),
+      getOverridesForRange: vi.fn(),
+      applyOverrides: vi.fn(),
     };
 
     const mockConfigService = {
-      get: jest.fn().mockReturnValue('America/Vancouver'),
+      get: vi.fn().mockReturnValue('America/Vancouver'),
     };
 
     // Mock PrismaService — return empty SpecialPrayer list by default
     const mockPrismaService = {
       specialPrayer: {
-        findMany: jest.fn().mockResolvedValue([]),
+        findMany: vi.fn().mockResolvedValue([]),
       },
       adhanConfigVersion: {
-        findMany: jest.fn().mockResolvedValue([]),
+        findMany: vi.fn().mockResolvedValue([]),
       },
       iqamaRuleVersion: {
-        findMany: jest.fn().mockResolvedValue([versionRow(1, '2026-01-01')]),
+        findMany: vi.fn().mockResolvedValue([versionRow(1, '2026-01-01')]),
       },
       adhanConfigPeriod: {
-        findMany: jest.fn().mockResolvedValue([]),
+        findMany: vi.fn().mockResolvedValue([]),
       },
     };
 
     const mockQiyamConfigService = {
-      getForYear: jest.fn().mockResolvedValue(null),
+      getForYear: vi.fn().mockResolvedValue(null),
     };
 
     const mockCacheManager = {
-      get: jest.fn().mockResolvedValue(null),
-      set: jest.fn().mockResolvedValue(undefined),
-      del: jest.fn().mockResolvedValue(undefined),
+      get: vi.fn().mockResolvedValue(null),
+      set: vi.fn().mockResolvedValue(undefined),
+      del: vi.fn().mockResolvedValue(undefined),
       store: {
-        reset: jest.fn().mockResolvedValue(undefined),
+        reset: vi.fn().mockResolvedValue(undefined),
       },
     };
 
@@ -91,8 +92,10 @@ describe('ScheduleBuilderService', () => {
         sunrise: dayjs.tz('2026-06-01 05:30', tz),
         dhuhr: dayjs.tz('2026-06-01 13:15', tz),
         asr: dayjs.tz('2026-06-01 17:30', tz),
+        asrHanafi: dayjs.tz('2026-06-01 18:15', tz),
         maghrib: dayjs.tz('2026-06-01 21:00', tz),
         isha: dayjs.tz('2026-06-01 22:45', tz),
+        azanClamped: {},
       };
 
       adhanAdapter.getPrayerTimes.mockReturnValue(mockPrayerTimes);
@@ -152,8 +155,10 @@ describe('ScheduleBuilderService', () => {
         sunrise: dayjs.tz('2027-06-01 06:30', tz),
         dhuhr: dayjs.tz('2027-06-01 13:10', tz),
         asr: dayjs.tz('2027-06-01 17:30', tz),
+        asrHanafi: dayjs.tz('2027-06-01 18:15', tz),
         maghrib: dayjs.tz('2027-06-01 21:00', tz),
         isha: dayjs.tz('2027-06-01 22:45', tz),
+        azanClamped: {},
       });
       const iqama = {
         fajr: '05:50',
@@ -184,8 +189,10 @@ describe('ScheduleBuilderService', () => {
         sunrise: dayjs.tz('2026-01-01 08:00', 'America/Vancouver'),
         dhuhr: dayjs.tz('2026-01-01 12:30', 'America/Vancouver'),
         asr: dayjs.tz('2026-01-01 14:30', 'America/Vancouver'),
+        asrHanafi: dayjs.tz('2026-01-01 15:15', 'America/Vancouver'),
         maghrib: dayjs.tz('2026-01-01 16:30', 'America/Vancouver'),
         isha: dayjs.tz('2026-01-01 18:30', 'America/Vancouver'),
+        azanClamped: {},
       });
 
       overrideService.getOverridesForRange.mockResolvedValue([]);
@@ -215,8 +222,10 @@ describe('ScheduleBuilderService', () => {
         sunrise: dayjs.tz('2026-02-01 07:30', 'America/Vancouver'),
         dhuhr: dayjs.tz('2026-02-01 12:30', 'America/Vancouver'),
         asr: dayjs.tz('2026-02-01 15:00', 'America/Vancouver'),
+        asrHanafi: dayjs.tz('2026-02-01 15:45', 'America/Vancouver'),
         maghrib: dayjs.tz('2026-02-01 17:30', 'America/Vancouver'),
         isha: dayjs.tz('2026-02-01 19:00', 'America/Vancouver'),
+        azanClamped: {},
       });
 
       overrideService.getOverridesForRange.mockResolvedValue([]);
@@ -246,8 +255,10 @@ describe('ScheduleBuilderService', () => {
         sunrise: dayjs.tz('2026-06-01 05:30', 'America/Vancouver'),
         dhuhr: dayjs.tz('2026-06-01 13:15', 'America/Vancouver'),
         asr: dayjs.tz('2026-06-01 17:30', 'America/Vancouver'),
+        asrHanafi: dayjs.tz('2026-06-01 18:15', 'America/Vancouver'),
         maghrib: dayjs.tz('2026-06-01 21:00', 'America/Vancouver'),
         isha: dayjs.tz('2026-06-01 22:45', 'America/Vancouver'),
+        azanClamped: {},
       });
 
       // Mock override for Fajr
@@ -290,8 +301,10 @@ describe('ScheduleBuilderService', () => {
         sunrise: dayjs.tz('2026-06-01 05:30', 'America/Vancouver'),
         dhuhr: dayjs.tz('2026-06-01 13:15', 'America/Vancouver'),
         asr: dayjs.tz('2026-06-01 17:30', 'America/Vancouver'),
+        asrHanafi: dayjs.tz('2026-06-01 18:15', 'America/Vancouver'),
         maghrib: dayjs.tz('2026-06-01 21:00', 'America/Vancouver'),
         isha: dayjs.tz('2026-06-01 22:45', 'America/Vancouver'),
+        azanClamped: {},
       });
 
       overrideService.getOverridesForRange.mockResolvedValue([]);
@@ -321,8 +334,10 @@ describe('ScheduleBuilderService', () => {
         sunrise: dayjs.tz('2026-06-01 05:30', 'America/Vancouver'),
         dhuhr: dayjs.tz('2026-06-01 13:15', 'America/Vancouver'),
         asr: dayjs.tz('2026-06-01 17:30', 'America/Vancouver'),
+        asrHanafi: dayjs.tz('2026-06-01 18:15', 'America/Vancouver'),
         maghrib: dayjs.tz('2026-06-01 21:00', 'America/Vancouver'),
         isha: dayjs.tz('2026-06-01 22:45', 'America/Vancouver'),
+        azanClamped: {},
       });
 
       overrideService.getOverridesForRange.mockResolvedValue([]);
@@ -355,8 +370,10 @@ describe('ScheduleBuilderService', () => {
       sunrise: dayjs.tz(`${yearMonth}-01 06:00`, tz),
       dhuhr: dayjs.tz(`${yearMonth}-01 13:00`, tz),
       asr: dayjs.tz(`${yearMonth}-01 16:30`, tz),
+      asrHanafi: dayjs.tz(`${yearMonth}-01 17:15`, tz),
       maghrib: dayjs.tz(`${yearMonth}-01 19:30`, tz),
       isha: dayjs.tz(`${yearMonth}-01 21:00`, tz),
+      azanClamped: {},
     });
     overrideService.getOverridesForRange.mockResolvedValue([]);
     overrideService.applyOverrides.mockReturnValue({
@@ -467,6 +484,7 @@ describe('ScheduleBuilderService', () => {
           sunrise: '05:30',
           dhuhr: { azan: '13:15', iqama: '13:45' },
           asr: { azan: '17:30', iqama: '18:00' },
+          asr_hanafi: '18:15',
           maghrib: { azan: '21:00', iqama: '21:05' },
           isha: { azan: '22:45', iqama: '23:00' },
           metadata: {
@@ -476,7 +494,7 @@ describe('ScheduleBuilderService', () => {
         },
       ];
 
-      const buildMonthSpy = jest
+      const buildMonthSpy = vi
         .spyOn(service, 'buildMonth')
         .mockResolvedValue(mockSchedules);
 

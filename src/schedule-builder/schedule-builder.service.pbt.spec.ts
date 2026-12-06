@@ -7,6 +7,7 @@
  */
 
 import * as fc from 'fast-check';
+import type { Mocked } from 'vitest';
 import { Test, TestingModule } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
@@ -29,13 +30,13 @@ const validHHmmArbitrary = fc
 
 describe('ScheduleBuilderService — Property-Based Tests', () => {
   let service: ScheduleBuilderService;
-  let qiyamConfigService: jest.Mocked<QiyamConfigService>;
+  let qiyamConfigService: Mocked<QiyamConfigService>;
 
   beforeEach(async () => {
     const tz = 'America/Vancouver';
 
     const mockAdhanAdapter = {
-      getPrayerTimes: jest.fn().mockReturnValue({
+      getPrayerTimes: vi.fn().mockReturnValue({
         fajr: dayjs.tz('2026-03-01 04:00', tz),
         sunrise: dayjs.tz('2026-03-01 06:00', tz),
         dhuhr: dayjs.tz('2026-03-01 13:00', tz),
@@ -46,8 +47,8 @@ describe('ScheduleBuilderService — Property-Based Tests', () => {
     };
 
     const mockOverrideService = {
-      getOverridesForRange: jest.fn().mockResolvedValue([]),
-      applyOverrides: jest.fn().mockReturnValue({
+      getOverridesForRange: vi.fn().mockResolvedValue([]),
+      applyOverrides: vi.fn().mockReturnValue({
         iqamaTimes: {
           fajr: '04:15',
           dhuhr: '13:15',
@@ -60,34 +61,34 @@ describe('ScheduleBuilderService — Property-Based Tests', () => {
     };
 
     const mockConfigService = {
-      get: jest.fn().mockReturnValue('America/Vancouver'),
+      get: vi.fn().mockReturnValue('America/Vancouver'),
     };
 
     const mockPrismaService = {
       specialPrayer: {
-        findMany: jest.fn().mockResolvedValue([]),
+        findMany: vi.fn().mockResolvedValue([]),
       },
       adhanConfigVersion: {
-        findMany: jest.fn().mockResolvedValue([]),
+        findMany: vi.fn().mockResolvedValue([]),
       },
       iqamaRuleVersion: {
-        findMany: jest.fn().mockResolvedValue([versionRow(1, '2026-01-01')]),
+        findMany: vi.fn().mockResolvedValue([versionRow(1, '2026-01-01')]),
       },
       adhanConfigPeriod: {
-        findMany: jest.fn().mockResolvedValue([]),
+        findMany: vi.fn().mockResolvedValue([]),
       },
     };
 
     const mockQiyamConfigService = {
-      getForYear: jest.fn().mockResolvedValue(null),
+      getForYear: vi.fn().mockResolvedValue(null),
     };
 
     const mockCacheManager = {
-      get: jest.fn().mockResolvedValue(null),
-      set: jest.fn().mockResolvedValue(undefined),
-      del: jest.fn().mockResolvedValue(undefined),
+      get: vi.fn().mockResolvedValue(null),
+      set: vi.fn().mockResolvedValue(undefined),
+      del: vi.fn().mockResolvedValue(undefined),
       store: {
-        reset: jest.fn().mockResolvedValue(undefined),
+        reset: vi.fn().mockResolvedValue(undefined),
       },
     };
 

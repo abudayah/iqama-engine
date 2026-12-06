@@ -1,4 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import type { Mocked } from 'vitest';
 import { BadRequestException } from '@nestjs/common';
 import { ScheduleController } from './schedule.controller';
 import { ScheduleService } from './schedule.service';
@@ -6,7 +7,7 @@ import { DailySchedule } from './daily-schedule.interface';
 
 describe('ScheduleController', () => {
   let controller: ScheduleController;
-  let scheduleService: jest.Mocked<ScheduleService>;
+  let scheduleService: Mocked<ScheduleService>;
 
   const mockSchedule: DailySchedule = {
     date: '2026-06-15',
@@ -28,8 +29,8 @@ describe('ScheduleController', () => {
 
   beforeEach(async () => {
     const mockScheduleService = {
-      getScheduleForDate: jest.fn(),
-      getScheduleForRange: jest.fn(),
+      getScheduleForDate: vi.fn(),
+      getScheduleForRange: vi.fn(),
     };
 
     const module: TestingModule = await Test.createTestingModule({

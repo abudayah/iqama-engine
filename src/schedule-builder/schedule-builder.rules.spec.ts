@@ -17,7 +17,7 @@ const withMaghrib = (minutes: number): RuleSet => ({
 });
 
 describe('ScheduleBuilderService: stored rules', () => {
-  afterEach(() => jest.restoreAllMocks());
+  afterEach(() => vi.restoreAllMocks());
 
   it('reads the rule table (no flag involved)', async () => {
     const { builder, prisma } = await makeStack({});
@@ -70,7 +70,9 @@ describe('ScheduleBuilderService: stored rules', () => {
 
   describe('no silent fallback', () => {
     it('no versions at all: IQAMA_RULES_MISSING (500), logged', async () => {
-      const error = jest.spyOn(Logger.prototype, 'error').mockImplementation();
+      const error = vi
+        .spyOn(Logger.prototype, 'error')
+        .mockImplementation(() => undefined);
       const { builder } = await makeStack({ rows: [] });
       const err: unknown = await builder
         .buildMonth('2027-06')
@@ -82,7 +84,7 @@ describe('ScheduleBuilderService: stored rules', () => {
     });
 
     it('stored JSON that is not JSON: IQAMA_RULES_INVALID', async () => {
-      jest.spyOn(Logger.prototype, 'error').mockImplementation();
+      vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
       const bad = { ...versionRow(1, TEST_V1_DATE), settings: '{nope' };
       const { builder } = await makeStack({ rows: [bad] });
       await expect(builder.buildMonth('2027-06')).rejects.toMatchObject({
@@ -91,7 +93,7 @@ describe('ScheduleBuilderService: stored rules', () => {
     });
 
     it('stored rules are validated at read time (not just cast)', async () => {
-      jest.spyOn(Logger.prototype, 'error').mockImplementation();
+      vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
       const broken = {
         ...DEFAULT_RULE_SET,
         maghrib: { base: { type: 'OFFSET', minutes: 9999 } },

@@ -63,7 +63,7 @@ describe('AdhanAdapter', () => {
         {
           provide: ConfigService,
           useValue: {
-            get: jest.fn((key: string) => {
+            get: vi.fn((key: string) => {
               if (key === 'app.masjidLatitude') return 49.2652047;
               if (key === 'app.masjidLongitude') return -122.7878735;
               if (key === 'app.masjidTimezone') return 'America/Vancouver';

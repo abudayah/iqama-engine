@@ -33,9 +33,9 @@ function isValidHHmm(s: string): boolean {
 
 function createMockCalendarOverrideService() {
   return {
-    getStatus: jest.fn(),
-    submitOverride: jest.fn(),
-    getEidPrayers: jest.fn(),
+    getStatus: vi.fn(),
+    submitOverride: vi.fn(),
+    getEidPrayers: vi.fn(),
   };
 }
 
@@ -44,10 +44,10 @@ function createMockQiyamConfigService() {
   const store = new Map<number, { hijri_year: number; start_time: string }>();
 
   return {
-    getForYear: jest.fn((hijriYear: number) => {
+    getForYear: vi.fn((hijriYear: number) => {
       return Promise.resolve(store.get(hijriYear) ?? null);
     }),
-    upsert: jest.fn((hijriYear: number, startTime: string) => {
+    upsert: vi.fn((hijriYear: number, startTime: string) => {
       store.set(hijriYear, { hijri_year: hijriYear, start_time: startTime });
       return Promise.resolve();
     }),
@@ -75,7 +75,7 @@ describe('HijriCalendarController', () => {
   });
 
   const mockScheduleBuilder = {
-    invalidateCache: jest.fn().mockResolvedValue(undefined),
+    invalidateCache: vi.fn().mockResolvedValue(undefined),
   };
 
   beforeEach(async () => {
@@ -102,7 +102,7 @@ describe('HijriCalendarController', () => {
   });
 
   afterEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
     mockQiyamConfigService._reset();
   });
 
@@ -290,7 +290,7 @@ describe('HijriCalendarController', () => {
         fc.asyncProperty(validHHmmArbitrary, async (startTime) => {
           // Reset the in-memory store between iterations
           mockQiyamConfigService._reset();
-          jest.clearAllMocks();
+          vi.clearAllMocks();
 
           // Re-wire the mock functions to use the fresh store
           mockQiyamConfigService.getForYear.mockImplementation(

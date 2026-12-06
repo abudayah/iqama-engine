@@ -10,6 +10,7 @@ import { ConfigModule } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
+import type { MockInstance } from 'vitest';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import request from 'supertest';
 import { configureApp } from './app.setup';
@@ -74,7 +75,7 @@ async function makeApp(env: Record<string, string> = {}) {
 }
 
 // Several tests send 100-300 real HTTP requests; the 5 s default can be too tight on a busy machine.
-jest.setTimeout(30_000);
+vi.setConfig({ testTimeout: 30_000 });
 
 describe('app setup: helmet, CORS, throttling', () => {
   let app: INestApplication;
@@ -211,9 +212,11 @@ describe('app setup: helmet, CORS, throttling', () => {
   });
 
   describe('TRUST_PROXY startup warning', () => {
-    let warn: jest.SpyInstance;
+    let warn: MockInstance;
     beforeEach(() => {
-      warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation();
+      warn = vi
+        .spyOn(Logger.prototype, 'warn')
+        .mockImplementation(() => undefined);
     });
     afterEach(() => warn.mockRestore());
 

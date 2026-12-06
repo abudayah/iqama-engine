@@ -2,7 +2,7 @@ import { intlOffset, warnIfStaleTzdata } from './tzdata-guard';
 
 describe('warnIfStaleTzdata', () => {
   const now = new Date('2026-11-11T20:00:00Z');
-  const logger = () => ({ error: jest.fn() });
+  const logger = () => ({ error: vi.fn() });
 
   it('stays quiet when America/Vancouver is UTC-7 in January', () => {
     const l = logger();

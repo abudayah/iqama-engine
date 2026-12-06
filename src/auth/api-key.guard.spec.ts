@@ -1,15 +1,16 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { ExecutionContext, UnauthorizedException } from '@nestjs/common';
+import type { Mocked } from 'vitest';
 import { ConfigService } from '@nestjs/config';
 import { ApiKeyGuard } from './api-key.guard';
 
 describe('ApiKeyGuard', () => {
   let guard: ApiKeyGuard;
-  let configService: jest.Mocked<ConfigService>;
+  let configService: Mocked<ConfigService>;
 
   beforeEach(async () => {
     const mockConfigService = {
-      get: jest.fn(),
+      get: vi.fn(),
     };
 
     const module: TestingModule = await Test.createTestingModule({

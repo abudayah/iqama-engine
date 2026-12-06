@@ -1,4 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import type { Mock } from 'vitest';
 import { NotFoundException, ConflictException } from '@nestjs/common';
 import { AdminController } from './admin.controller';
 import { PrismaService } from '../prisma/prisma.service';
@@ -28,18 +29,18 @@ describe('AdminController', () => {
   beforeEach(async () => {
     const mockPrismaService = {
       override: {
-        create: jest.fn(),
-        findMany: jest.fn(),
-        findUnique: jest.fn(),
-        update: jest.fn(),
-        updateMany: jest.fn(),
-        delete: jest.fn(),
-        deleteMany: jest.fn(),
+        create: vi.fn(),
+        findMany: vi.fn(),
+        findUnique: vi.fn(),
+        update: vi.fn(),
+        updateMany: vi.fn(),
+        delete: vi.fn(),
+        deleteMany: vi.fn(),
       },
     };
 
     const mockScheduleBuilder = {
-      invalidateCache: jest.fn().mockResolvedValue(undefined),
+      invalidateCache: vi.fn().mockResolvedValue(undefined),
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -49,7 +50,7 @@ describe('AdminController', () => {
         { provide: ScheduleBuilderService, useValue: mockScheduleBuilder },
         {
           provide: OverrideService,
-          useValue: { assertNoOverlap: jest.fn().mockResolvedValue(undefined) },
+          useValue: { assertNoOverlap: vi.fn().mockResolvedValue(undefined) },
         },
       ],
     })
@@ -100,7 +101,12 @@ describe('AdminController', () => {
         endDate: '2026-12-31',
       };
 
-      const offsetOverride = { ...mockOverride, ...dto };
+      const offsetOverride = {
+        ...mockOverride,
+        prayer: dto.prayer,
+        overrideType: dto.overrideType,
+        value: dto.value,
+      };
       prismaService.override.create.mockResolvedValue(offsetOverride);
 
       const result = await controller.createOverride(dto);
@@ -263,18 +269,18 @@ describe('AdminController', () => {
 });
 
 describe('AdminController: same-prayer override overlap', () => {
-  const build = async (assertNoOverlap: jest.Mock) => {
+  const build = async (assertNoOverlap: Mock) => {
     const prisma = {
       override: {
-        create: jest.fn().mockResolvedValue({ id: 9 }),
-        findUnique: jest.fn().mockResolvedValue({
+        create: vi.fn().mockResolvedValue({ id: 9 }),
+        findUnique: vi.fn().mockResolvedValue({
           id: 3,
           prayer: 'fajr',
           startDate: new Date('2027-06-01'),
           endDate: new Date('2027-06-10'),
           deletedAt: null,
         }),
-        update: jest.fn().mockResolvedValue({ id: 3 }),
+        update: vi.fn().mockResolvedValue({ id: 3 }),
       },
     };
     const module = await Test.createTestingModule({
@@ -283,7 +289,7 @@ describe('AdminController: same-prayer override overlap', () => {
         { provide: PrismaService, useValue: prisma },
         {
           provide: ScheduleBuilderService,
-          useValue: { invalidateCache: jest.fn() },
+          useValue: { invalidateCache: vi.fn() },
         },
         { provide: OverrideService, useValue: { assertNoOverlap } },
       ],
@@ -303,7 +309,7 @@ describe('AdminController: same-prayer override overlap', () => {
   } as CreateOverrideDto;
 
   it('create checks the range and saves nothing on a clash (409)', async () => {
-    const clash = jest
+    const clash = vi
       .fn()
       .mockRejectedValue(new ConflictException('Override #1 ...'));
     const { controller, prisma } = await build(clash);
@@ -316,14 +322,14 @@ describe('AdminController: same-prayer override overlap', () => {
 
   it('create succeeds when nothing overlaps', async () => {
     const { controller, prisma } = await build(
-      jest.fn().mockResolvedValue(undefined),
+      vi.fn().mockResolvedValue(undefined),
     );
     await controller.createOverride(dto);
     expect(prisma.override.create).toHaveBeenCalled();
   });
 
   it('update checks the merged range and ignores itself', async () => {
-    const check = jest.fn().mockResolvedValue(undefined);
+    const check = vi.fn().mockResolvedValue(undefined);
     const { controller } = await build(check);
     await controller.updateOverride(3, {
       endDate: '2027-06-20',
@@ -333,7 +339,7 @@ describe('AdminController: same-prayer override overlap', () => {
 
   it('update returns 409 and changes nothing on a clash', async () => {
     const { controller, prisma } = await build(
-      jest.fn().mockRejectedValue(new ConflictException('Override #1 ...')),
+      vi.fn().mockRejectedValue(new ConflictException('Override #1 ...')),
     );
     await expect(
       controller.updateOverride(3, { prayer: 'dhuhr' }),

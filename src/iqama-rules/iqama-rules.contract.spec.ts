@@ -22,7 +22,7 @@ const code = (e: unknown) =>
 
 describe('GET config contract', () => {
   beforeEach(() => freezeDate('2026-12-01T20:00:00Z'));
-  afterEach(() => jest.useRealTimers());
+  afterEach(() => vi.useRealTimers());
 
   it('returns effective, latest, upcoming and versions with createdAt and reason', async () => {
     const asrLater: RuleSet = {
@@ -62,7 +62,7 @@ describe('GET config contract', () => {
   });
 
   it('before the first version, the earliest version is the effective one', async () => {
-    jest.useRealTimers();
+    vi.useRealTimers();
     freezeDate(NOW);
     const { service } = await makeStack({
       rows: [versionRow(1, '2026-12-04')],
@@ -84,7 +84,7 @@ describe('GET config contract', () => {
 
 describe('preview binds to the exact request', () => {
   beforeEach(() => freezeDate(NOW));
-  afterEach(() => jest.useRealTimers());
+  afterEach(() => vi.useRealTimers());
 
   it('canonicalJson ignores key order and formatting', () => {
     expect(canonicalJson({ b: 1, a: { d: [1, { z: 1, y: 2 }], c: 2 } })).toBe(
@@ -177,7 +177,7 @@ describe('preview binds to the exact request', () => {
 
   it('PUT: a token from an older revision is 422 IQAMA_REVISION_STALE; a stale expectedRevision stays 409', async () => {
     const { service, rows, builder } = await makeStack({});
-    jest.spyOn(builder, 'invalidateCache').mockResolvedValue(undefined);
+    vi.spyOn(builder, 'invalidateCache').mockResolvedValue(undefined);
     const settings = json(withMaghrib(10));
     const { previewId } = await service.preview({ settings }); // at revision 1
 
@@ -203,7 +203,7 @@ describe('preview binds to the exact request', () => {
 
 describe('saving on top of the newest version', () => {
   beforeEach(() => freezeDate(NOW));
-  afterEach(() => jest.useRealTimers());
+  afterEach(() => vi.useRealTimers());
 
   const asrLater: RuleSet = {
     ...DEFAULT_RULE_SET,
@@ -217,7 +217,7 @@ describe('saving on top of the newest version', () => {
         versionRow(2, '2026-12-04', asrLater),
       ],
     });
-    jest.spyOn(builder, 'invalidateCache').mockResolvedValue(undefined);
+    vi.spyOn(builder, 'invalidateCache').mockResolvedValue(undefined);
 
     // The UI builds the proposal from `latest` (v2), changing only Isha.
     const cfg = await service.getConfig();
@@ -276,7 +276,7 @@ describe('saving on top of the newest version', () => {
         versionRow(2, '2026-12-04', asrLater),
       ],
     });
-    jest.spyOn(builder, 'invalidateCache').mockResolvedValue(undefined);
+    vi.spyOn(builder, 'invalidateCache').mockResolvedValue(undefined);
     const fromEffective: RuleSet = {
       ...DEFAULT_RULE_SET,
       isha: { ...DEFAULT_RULE_SET.isha },
@@ -371,8 +371,14 @@ describe('catalog field metadata', () => {
   it('defaults exist only where safe (weekly lock false, rounding step 5; none for numbers)', () => {
     const seen: Field[] = [];
     walk(all, (f) => seen.push(f));
-    const withDefault = seen.filter((f) => 'default' in f).map((f) => f.name);
-    expect(withDefault.sort()).toEqual(['step', 'weeklyLock']);
+    const withDefault = seen
+      .filter((f) => 'default' in f)
+      .map((f) => f.name)
+      .filter((name): name is string => typeof name === 'string');
+    expect(withDefault.sort((a, b) => a.localeCompare(b))).toEqual([
+      'step',
+      'weeklyLock',
+    ]);
   });
 
   it('the validator enforces the same list sizes the catalog advertises', () => {

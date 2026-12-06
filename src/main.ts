@@ -1,13 +1,15 @@
 import { NestFactory } from '@nestjs/core';
 import { ConfigService } from '@nestjs/config';
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import { AppModule } from './app.module';
+import { AppModule, ObserveInstrument } from './app.module';
 import { configureApp } from './app.setup';
 import { warnIfStaleTzdata } from './config/tzdata-guard';
 import { logIgnoredLegacyEnv } from './config/legacy-env';
 
 async function bootstrap() {
-  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
+    instrument: ObserveInstrument,
+  });
 
   // IQAMA_RULES / IQAMA_RULES_CUTOVER were removed; ignore them but say so once.
   logIgnoredLegacyEnv();

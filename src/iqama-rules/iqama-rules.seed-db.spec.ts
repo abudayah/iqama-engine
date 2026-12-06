@@ -14,8 +14,8 @@ describe('seedIqamaRules', () => {
     return {
       rows,
       iqamaRuleVersion: {
-        count: jest.fn(() => Promise.resolve(rows.length)),
-        create: jest.fn(({ data }: { data: (typeof rows)[number] }) => {
+        count: vi.fn(() => Promise.resolve(rows.length)),
+        create: vi.fn(({ data }: { data: (typeof rows)[number] }) => {
           rows.push(data);
           return Promise.resolve(data);
         }),

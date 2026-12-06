@@ -37,11 +37,11 @@ function createMockPrismaService() {
 
   return {
     qiyamConfig: {
-      findUnique: jest.fn(({ where }: { where: { hijri_year: number } }) => {
+      findUnique: vi.fn(({ where }: { where: { hijri_year: number } }) => {
         const record = store.get(where.hijri_year);
         return Promise.resolve(record ?? null);
       }),
-      upsert: jest.fn(
+      upsert: vi.fn(
         ({
           where,
           create,
@@ -104,7 +104,7 @@ describe('QiyamConfigService', () => {
   });
 
   afterEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
     mockPrisma.qiyamConfig._reset();
   });
 
@@ -196,7 +196,7 @@ describe('QiyamConfigService', () => {
           async (hijriYear, time1, time2) => {
             // Reset store between iterations
             mockPrisma.qiyamConfig._reset();
-            jest.clearAllMocks();
+            vi.clearAllMocks();
 
             await service.upsert(hijriYear, time1);
             await service.upsert(hijriYear, time2);
