@@ -304,3 +304,12 @@ Each rule should have:
 ### Critical Invariant
 
 **Iqama must always be >= Azan** for all prayers. This is the most important correctness property.
+
+
+## Multi-masjid ownership and schedule resolution
+
+The engine's first tenant is Masjid al-Hidayah. Tenant-owned timetable inputs are IqamaRuleVersion, Override, SpecialPrayer (Eid prayer slots), and QiyamConfig. Every read, write, overlap check, preview, and schedule build for these records must include the authenticated masjid ID.
+
+AdhanConfigVersion and AdhanConfigPeriod remain platform-wide calculation policy. CalendarOverride remains a platform-wide Hijri month-length decision. Partner administrators can read these governance decisions but cannot change them. Tenant coordinates and IANA timezone are read from the Masjid record; do not accept a tenant ID from request payloads or use the process timezone for prayer dates.
+
+Public legacy schedule/Hijri routes continue to resolve to tenant 1. Partner schedule access resolves the tenant from the hashed API credential. Partner admin writes resolve it from the authenticated admin session, with CSRF validation. Schedule cache and in-flight keys must include tenant ID and global/tenant invalidation epochs.
