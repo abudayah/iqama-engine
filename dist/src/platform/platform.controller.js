@@ -27,6 +27,7 @@ class ProvisionMasjidDto {
     latitude;
     longitude;
     timezone;
+    themeColor;
     adminUsername;
     adminPassword;
     apiKeyName;
@@ -63,13 +64,21 @@ __decorate([
     __metadata("design:type", String)
 ], ProvisionMasjidDto.prototype, "timezone", void 0);
 __decorate([
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsString)(),
+    (0, class_validator_1.Matches)(/^#[0-9a-fA-F]{6}$/, {
+        message: 'themeColor must be a 6-digit hex color (e.g. #465fff)',
+    }),
+    __metadata("design:type", String)
+], ProvisionMasjidDto.prototype, "themeColor", void 0);
+__decorate([
     (0, class_validator_1.IsString)(),
     (0, class_validator_1.Matches)(/^[a-z0-9._-]{3,64}$/),
     __metadata("design:type", String)
 ], ProvisionMasjidDto.prototype, "adminUsername", void 0);
 __decorate([
     (0, class_validator_1.IsString)(),
-    (0, class_validator_1.MinLength)(12),
+    (0, class_validator_1.MinLength)(11),
     __metadata("design:type", String)
 ], ProvisionMasjidDto.prototype, "adminPassword", void 0);
 __decorate([
@@ -88,7 +97,7 @@ __decorate([
 ], CreateAdminDto.prototype, "username", void 0);
 __decorate([
     (0, class_validator_1.IsString)(),
-    (0, class_validator_1.MinLength)(12),
+    (0, class_validator_1.MinLength)(11),
     __metadata("design:type", String)
 ], CreateAdminDto.prototype, "password", void 0);
 class CreateCredentialDto {
@@ -114,7 +123,7 @@ class UpdateAdminDto {
 __decorate([
     (0, class_validator_1.IsOptional)(),
     (0, class_validator_1.IsString)(),
-    (0, class_validator_1.MinLength)(12),
+    (0, class_validator_1.MinLength)(11),
     __metadata("design:type", String)
 ], UpdateAdminDto.prototype, "password", void 0);
 __decorate([
@@ -128,6 +137,7 @@ class UpdateMasjidDto {
     latitude;
     longitude;
     timezone;
+    themeColor;
     isActive;
 }
 __decorate([
@@ -160,6 +170,14 @@ __decorate([
     (0, class_validator_1.IsString)(),
     __metadata("design:type", String)
 ], UpdateMasjidDto.prototype, "timezone", void 0);
+__decorate([
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsString)(),
+    (0, class_validator_1.Matches)(/^#[0-9a-fA-F]{6}$/, {
+        message: 'themeColor must be a 6-digit hex color (e.g. #465fff)',
+    }),
+    __metadata("design:type", String)
+], UpdateMasjidDto.prototype, "themeColor", void 0);
 __decorate([
     (0, class_validator_1.IsOptional)(),
     (0, class_validator_1.IsBoolean)(),

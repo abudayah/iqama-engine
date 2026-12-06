@@ -34,8 +34,8 @@ let PlatformService = class PlatformService {
     }
     async provision(dto, actorId) {
         validateTimezone(dto.timezone);
-        if (dto.adminPassword.length < 12) {
-            throw new common_1.BadRequestException('adminPassword must be at least 12 characters');
+        if (dto.adminPassword.length < 11) {
+            throw new common_1.BadRequestException('adminPassword must be at least 11 characters');
         }
         const key = (0, auth_crypto_1.generateApiKey)();
         try {
@@ -48,6 +48,7 @@ let PlatformService = class PlatformService {
                         latitude: dto.latitude,
                         longitude: dto.longitude,
                         timezone: dto.timezone,
+                        ...(dto.themeColor ? { themeColor: dto.themeColor } : {}),
                     },
                 });
                 const admin = await tx.adminAccount.create({
@@ -122,6 +123,7 @@ let PlatformService = class PlatformService {
                 latitude: true,
                 longitude: true,
                 timezone: true,
+                themeColor: true,
                 isActive: true,
                 createdAt: true,
                 updatedAt: true,
@@ -154,8 +156,8 @@ let PlatformService = class PlatformService {
         return updated;
     }
     async createAdmin(masjidId, username, password, actorId) {
-        if (password.length < 12) {
-            throw new common_1.BadRequestException('password must be at least 12 characters');
+        if (password.length < 11) {
+            throw new common_1.BadRequestException('password must be at least 11 characters');
         }
         if (!(await this.prisma.masjid.findUnique({ where: { id: masjidId } }))) {
             throw new common_1.NotFoundException('Masjid not found');
@@ -258,8 +260,8 @@ let PlatformService = class PlatformService {
         if (!input.password && input.isActive === undefined) {
             throw new common_1.BadRequestException('Provide a password reset or isActive change');
         }
-        if (input.password && input.password.length < 12) {
-            throw new common_1.BadRequestException('password must be at least 12 characters');
+        if (input.password && input.password.length < 11) {
+            throw new common_1.BadRequestException('password must be at least 11 characters');
         }
         const updated = await this.prisma.adminAccount.update({
             where: { id: adminId },

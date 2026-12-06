@@ -42,7 +42,7 @@ let AuthController = class AuthController {
         const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
         res.setHeader('Set-Cookie', [
             `iqama_session=${encodeURIComponent(result.token)}; Path=/api/v1; HttpOnly; SameSite=Strict; Max-Age=604800${secure}`,
-            `iqama_csrf=${encodeURIComponent(result.csrf)}; Path=/api/v1; SameSite=Strict; Max-Age=604800${secure}`,
+            `iqama_csrf=${encodeURIComponent(result.csrf)}; Path=/; SameSite=Strict; Max-Age=604800${secure}`,
         ]);
         return { account: result.account, expiresAt: result.expiresAt };
     }
@@ -52,6 +52,7 @@ let AuthController = class AuthController {
             await this.auth.logout(token);
         res.setHeader('Set-Cookie', [
             'iqama_session=; Path=/api/v1; HttpOnly; SameSite=Strict; Max-Age=0',
+            'iqama_csrf=; Path=/; SameSite=Strict; Max-Age=0',
             'iqama_csrf=; Path=/api/v1; SameSite=Strict; Max-Age=0',
         ]);
     }

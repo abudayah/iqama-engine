@@ -40,6 +40,7 @@ class MasjidLocationDto {
     timezone;
     name;
     address;
+    themeColor;
 }
 __decorate([
     (0, class_validator_1.IsOptional)(),
@@ -70,6 +71,14 @@ __decorate([
     (0, class_validator_1.IsString)(),
     __metadata("design:type", String)
 ], MasjidLocationDto.prototype, "address", void 0);
+__decorate([
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsString)(),
+    (0, class_validator_1.Matches)(/^#[0-9a-fA-F]{6}$/, {
+        message: 'themeColor must be a 6-digit hex color (e.g. #465fff)',
+    }),
+    __metadata("design:type", String)
+], MasjidLocationDto.prototype, "themeColor", void 0);
 class EidSlotDto {
     label;
     time;

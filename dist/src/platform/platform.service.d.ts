@@ -9,6 +9,7 @@ export declare class PlatformService {
         latitude: number;
         longitude: number;
         timezone: string;
+        themeColor?: string;
         adminUsername: string;
         adminPassword: string;
         apiKeyName?: string;
@@ -21,6 +22,7 @@ export declare class PlatformService {
             latitude: number;
             longitude: number;
             timezone: string;
+            themeColor: string | null;
             isActive: boolean;
             createdAt: Date;
             updatedAt: Date;
@@ -49,6 +51,7 @@ export declare class PlatformService {
         longitude: number;
         name: string;
         slug: string;
+        themeColor: string | null;
         timezone: string;
         updatedAt: Date;
     }[]>;
@@ -58,6 +61,7 @@ export declare class PlatformService {
         latitude?: number;
         longitude?: number;
         timezone?: string;
+        themeColor?: string;
         isActive?: boolean;
     }, actorId: number): Promise<{
         id: number;
@@ -67,6 +71,7 @@ export declare class PlatformService {
         latitude: number;
         longitude: number;
         timezone: string;
+        themeColor: string | null;
         isActive: boolean;
         createdAt: Date;
         updatedAt: Date;

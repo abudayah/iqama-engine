@@ -7,6 +7,7 @@ declare class ProvisionMasjidDto {
     latitude: number;
     longitude: number;
     timezone: string;
+    themeColor?: string;
     adminUsername: string;
     adminPassword: string;
     apiKeyName?: string;
@@ -29,6 +30,7 @@ declare class UpdateMasjidDto {
     latitude?: number;
     longitude?: number;
     timezone?: string;
+    themeColor?: string;
     isActive?: boolean;
 }
 export declare class PlatformController {
@@ -43,6 +45,7 @@ export declare class PlatformController {
             latitude: number;
             longitude: number;
             timezone: string;
+            themeColor: string | null;
             isActive: boolean;
             createdAt: Date;
             updatedAt: Date;
@@ -71,6 +74,7 @@ export declare class PlatformController {
         longitude: number;
         name: string;
         slug: string;
+        themeColor: string | null;
         timezone: string;
         updatedAt: Date;
     }[]>;
@@ -82,6 +86,7 @@ export declare class PlatformController {
         latitude: number;
         longitude: number;
         timezone: string;
+        themeColor: string | null;
         isActive: boolean;
         createdAt: Date;
         updatedAt: Date;
