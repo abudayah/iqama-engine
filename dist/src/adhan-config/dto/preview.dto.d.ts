@@ -4,4 +4,5 @@ export declare class PreviewDto {
     effectiveFrom?: string;
     periodStartDate?: string;
     periodEndDate?: string;
+    periodId?: number;
 }

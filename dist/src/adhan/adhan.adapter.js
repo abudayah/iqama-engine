@@ -165,7 +165,6 @@ let AdhanAdapter = class AdhanAdapter {
     getPrayerTimesFromConfig(date, resolved, overrides = {}) {
         const location = this.resolveLocation(overrides);
         const coordinates = new adhan_1.Coordinates(location.latitude, location.longitude);
-        const calculationDate = (0, dayjs_1.default)(date).tz(location.timezone).format('YYYY-MM-DD');
         const prayers = [
             'fajr',
             'sunrise',
@@ -176,8 +175,7 @@ let AdhanAdapter = class AdhanAdapter {
         ];
         const groups = new Map();
         for (const prayer of prayers) {
-            const configured = resolved.perPrayer[prayer];
-            const rp = prayer === 'asr' ? { ...configured, madhab: 'shafi' } : configured;
+            const rp = resolved.perPrayer[prayer];
             const key = JSON.stringify({
                 method: rp.method,
                 fajrAngle: rp.fajrAngle,
@@ -212,6 +210,9 @@ let AdhanAdapter = class AdhanAdapter {
         });
         const hanafiPt = new adhan_1.PrayerTimes(coordinates, date, hanafiParams);
         let asrHanafi = (0, dayjs_1.default)(hanafiPt.asr).tz(location.timezone);
+        const calculationDate = result
+            .dhuhr.tz(location.timezone)
+            .format('YYYY-MM-DD');
         const azanClamped = {};
         for (const prayer of prayers) {
             const bounded = this.clampTime(result[prayer], resolved.perPrayer[prayer], location.timezone, calculationDate);

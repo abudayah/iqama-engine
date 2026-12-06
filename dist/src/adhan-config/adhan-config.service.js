@@ -212,8 +212,12 @@ let AdhanConfigService = class AdhanConfigService {
                         this.allVersions(),
                         this.allActivePeriods(),
                     ]);
+                    const otherPeriods = dto.periodId !== undefined
+                        ? periods.filter((period) => period.id !== dto.periodId)
+                        : periods;
                     const candidate = {
-                        id: Math.max(0, ...periods.map((period) => period.id)) + 1,
+                        id: dto.periodId ??
+                            Math.max(0, ...periods.map((period) => period.id)) + 1,
                         label: 'Preview period',
                         startDate: dto.periodStartDate,
                         endDate: dto.periodEndDate,
@@ -223,7 +227,7 @@ let AdhanConfigService = class AdhanConfigService {
                         updatedAt: new Date(),
                         deletedAt: null,
                     };
-                    const sweepIssues = this.validateResolvedYear(dto.periodStartDate, versions, [...periods, candidate]);
+                    const sweepIssues = this.validateResolvedYear(dto.periodStartDate, versions, [...otherPeriods, candidate]);
                     validationIssues = [...validationIssues, ...sweepIssues];
                     if (sweepIssues.some((issue) => issue.severity === 'error')) {
                         throw new common_1.BadRequestException({
@@ -344,6 +348,29 @@ let AdhanConfigService = class AdhanConfigService {
             throw new common_1.BadRequestException({
                 message: 'Invalid period dates',
                 issues: dateIssues,
+            });
+        }
+        const [versions, periods] = await Promise.all([
+            this.allVersions(),
+            this.allActivePeriods(),
+        ]);
+        const otherPeriods = periods.filter((period) => period.id !== id);
+        const candidate = {
+            ...existing,
+            label: dto.label ?? existing.label,
+            startDate: newStart,
+            endDate: newEnd,
+            settings: newSettings,
+            updatedAt: new Date(),
+        };
+        const sweepIssues = this.validateResolvedYear(newStart, versions, [
+            ...otherPeriods,
+            candidate,
+        ]);
+        if (sweepIssues.some((issue) => issue.severity === 'error')) {
+            throw new common_1.BadRequestException({
+                message: 'Prayer order is invalid during the 365-day year sweep',
+                issues: sweepIssues,
             });
         }
         const currentRevision = await this.latestVersionId();

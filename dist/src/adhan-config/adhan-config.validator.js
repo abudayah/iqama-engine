@@ -202,7 +202,9 @@ function validateYearSweep(startDate, getPrayerTimes) {
     const cursor = new Date(`${startDate}T00:00:00.000Z`);
     if (Number.isNaN(cursor.getTime()) ||
         cursor.toISOString().slice(0, 10) !== startDate) {
-        return [err('yearSweep.startDate', 'startDate must be a valid calendar date')];
+        return [
+            err('yearSweep.startDate', 'startDate must be a valid calendar date'),
+        ];
     }
     const order = [
         'fajr',

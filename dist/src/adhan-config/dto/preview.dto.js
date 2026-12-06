@@ -17,6 +17,7 @@ class PreviewDto {
     effectiveFrom;
     periodStartDate;
     periodEndDate;
+    periodId;
 }
 exports.PreviewDto = PreviewDto;
 __decorate([
@@ -42,4 +43,10 @@ __decorate([
     (0, class_validator_1.IsDateString)(),
     __metadata("design:type", String)
 ], PreviewDto.prototype, "periodEndDate", void 0);
+__decorate([
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsInt)(),
+    (0, class_validator_1.Min)(1),
+    __metadata("design:type", Number)
+], PreviewDto.prototype, "periodId", void 0);
 //# sourceMappingURL=preview.dto.js.map
