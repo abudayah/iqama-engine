@@ -1,6 +1,7 @@
 import {
   ForbiddenException,
   Injectable,
+  OnModuleInit,
   UnauthorizedException,
 } from '@nestjs/common';
 import { createPublicKey, randomBytes, verify as verifySignature } from 'crypto';
@@ -22,11 +23,17 @@ type GoogleClaims = {
 let cachedKeys: { expiresAt: number; keys: Record<string, JsonWebKey> } | undefined;
 
 @Injectable()
-export class GoogleAuthService {
+export class GoogleAuthService implements OnModuleInit {
   constructor(
     private readonly prisma: PrismaService,
     private readonly auth: AuthService,
   ) {}
+
+  onModuleInit() {
+    if (process.env.ALLOW_GOOGLE_SIGNUP === 'true' && !process.env.GOOGLE_CLIENT_ID) {
+      throw new Error('GOOGLE_CLIENT_ID is required when Google sign-up is enabled');
+    }
+  }
 
   private async googleKeys() {
     if (cachedKeys && cachedKeys.expiresAt > Date.now()) return cachedKeys.keys;
