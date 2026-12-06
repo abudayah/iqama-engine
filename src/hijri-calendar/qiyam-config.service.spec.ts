@@ -24,9 +24,10 @@ const validHHmmArbitrary = fc
  */
 function createMockPrismaService() {
   const store = new Map<
-    number,
+    string,
     {
       id: number;
+      masjidId: number;
       hijri_year: number;
       start_time: string;
       createdAt: Date;
@@ -37,8 +38,8 @@ function createMockPrismaService() {
 
   return {
     qiyamConfig: {
-      findUnique: vi.fn(({ where }: { where: { hijri_year: number } }) => {
-        const record = store.get(where.hijri_year);
+      findUnique: vi.fn(({ where }: { where: { masjidId_hijri_year: { masjidId: number; hijri_year: number } } }) => {
+        const record = store.get(`${where.masjidId_hijri_year.masjidId}:${where.masjidId_hijri_year.hijri_year}`);
         return Promise.resolve(record ?? null);
       }),
       upsert: vi.fn(
@@ -47,11 +48,12 @@ function createMockPrismaService() {
           create,
           update,
         }: {
-          where: { hijri_year: number };
-          create: { hijri_year: number; start_time: string };
+          where: { masjidId_hijri_year: { masjidId: number; hijri_year: number } };
+          create: { masjidId: number; hijri_year: number; start_time: string };
           update: { start_time: string };
         }) => {
-          const existing = store.get(where.hijri_year);
+          const key = `${where.masjidId_hijri_year.masjidId}:${where.masjidId_hijri_year.hijri_year}`;
+          const existing = store.get(key);
           if (existing) {
             existing.start_time = update.start_time;
             existing.updatedAt = new Date();
@@ -59,12 +61,13 @@ function createMockPrismaService() {
           } else {
             const record = {
               id: nextId++,
+              masjidId: create.masjidId,
               hijri_year: create.hijri_year,
               start_time: create.start_time,
               createdAt: new Date(),
               updatedAt: new Date(),
             };
-            store.set(create.hijri_year, record);
+            store.set(key, record);
             return Promise.resolve(record);
           }
         },
@@ -125,8 +128,7 @@ describe('QiyamConfigService', () => {
     it('returns the record when one exists', async () => {
       await service.upsert(1446, '02:30');
       const result = await service.getForYear(1446);
-      expect(result).toEqual({ masjidId: 1,
-          hijri_year: 1446, start_time: '02:30' });
+      expect(result).toEqual({ hijri_year: 1446, start_time: '02:30' });
     });
 
     it('returns null for a year that has no record even after another year is saved', async () => {
@@ -140,16 +142,14 @@ describe('QiyamConfigService', () => {
     it('creates a record when none exists', async () => {
       await service.upsert(1446, '03:00');
       const result = await service.getForYear(1446);
-      expect(result).toEqual({ masjidId: 1,
-          hijri_year: 1446, start_time: '03:00' });
+      expect(result).toEqual({ hijri_year: 1446, start_time: '03:00' });
     });
 
     it('updates an existing record (upsert semantics)', async () => {
       await service.upsert(1446, '03:00');
       await service.upsert(1446, '04:15');
       const result = await service.getForYear(1446);
-      expect(result).toEqual({ masjidId: 1,
-          hijri_year: 1446, start_time: '04:15' });
+      expect(result).toEqual({ hijri_year: 1446, start_time: '04:15' });
     });
 
     it('stores exactly one record per hijri_year after multiple upserts', async () => {

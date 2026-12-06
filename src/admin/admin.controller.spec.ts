@@ -69,6 +69,7 @@ describe('AdminController', () => {
   describe('createOverride', () => {
     it('should create a new override', async () => {
       const dto: CreateOverrideDto = {
+        masjidId: 1,
         prayer: 'fajr',
         overrideType: 'FIXED',
         value: '04:30',

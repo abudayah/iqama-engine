@@ -36,7 +36,10 @@ describe('ScheduleController', () => {
 
     const module: TestingModule = await Test.createTestingModule({
       controllers: [ScheduleController],
-      providers: [{ provide: ScheduleService, useValue: mockScheduleService }],
+      providers: [
+        { provide: ScheduleService, useValue: mockScheduleService },
+        { provide: PartnerApiKeyGuard, useValue: { canActivate: () => true } },
+      ],
     }).compile();
 
     controller = module.get<ScheduleController>(ScheduleController);
