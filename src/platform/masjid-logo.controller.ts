@@ -14,7 +14,7 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { memoryStorage } from 'multer';
+const memoryStorage = require('multer').memoryStorage as () => any;
 import type { Response } from 'express';
 import { AdminSessionGuard } from '../auth/admin-session.guard';
 import { PermissionsGuard } from '../auth/permissions.guard';
