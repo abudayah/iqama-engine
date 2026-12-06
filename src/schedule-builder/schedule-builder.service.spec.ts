@@ -500,7 +500,7 @@ describe('ScheduleBuilderService', () => {
 
       const result = await service.getMonth(yearMonth);
 
-      expect(buildMonthSpy).toHaveBeenCalledWith(yearMonth);
+      expect(buildMonthSpy).toHaveBeenCalledWith(yearMonth, { masjidId: 1 });
       expect(result).toEqual(mockSchedules);
     });
   });

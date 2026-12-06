@@ -125,7 +125,8 @@ describe('QiyamConfigService', () => {
     it('returns the record when one exists', async () => {
       await service.upsert(1446, '02:30');
       const result = await service.getForYear(1446);
-      expect(result).toEqual({ hijri_year: 1446, start_time: '02:30' });
+      expect(result).toEqual({ masjidId: 1,
+          hijri_year: 1446, start_time: '02:30' });
     });
 
     it('returns null for a year that has no record even after another year is saved', async () => {
@@ -139,14 +140,16 @@ describe('QiyamConfigService', () => {
     it('creates a record when none exists', async () => {
       await service.upsert(1446, '03:00');
       const result = await service.getForYear(1446);
-      expect(result).toEqual({ hijri_year: 1446, start_time: '03:00' });
+      expect(result).toEqual({ masjidId: 1,
+          hijri_year: 1446, start_time: '03:00' });
     });
 
     it('updates an existing record (upsert semantics)', async () => {
       await service.upsert(1446, '03:00');
       await service.upsert(1446, '04:15');
       const result = await service.getForYear(1446);
-      expect(result).toEqual({ hijri_year: 1446, start_time: '04:15' });
+      expect(result).toEqual({ masjidId: 1,
+          hijri_year: 1446, start_time: '04:15' });
     });
 
     it('stores exactly one record per hijri_year after multiple upserts', async () => {

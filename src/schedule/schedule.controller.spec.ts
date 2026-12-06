@@ -2,6 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import type { Mocked } from 'vitest';
 import { BadRequestException } from '@nestjs/common';
 import { ScheduleController } from './schedule.controller';
+import { PartnerApiKeyGuard } from '../auth/partner-api-key.guard';
 import { ScheduleService } from './schedule.service';
 import { DailySchedule } from './daily-schedule.interface';
 
