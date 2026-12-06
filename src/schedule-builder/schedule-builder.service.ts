@@ -141,8 +141,21 @@ export class ScheduleBuilderService {
     opts?: BuildOptions,
   ): Promise<DailySchedule[]> {
     const masjidId = opts?.masjidId ?? 1;
-    const prismaWithMasjid = this.prisma as unknown as { masjid?: { findUnique?: (args: { where: { id: number } }) => Promise<{ timezone: string; latitude: number; longitude: number; isActive: boolean } | null> } };
-    const masjid = await prismaWithMasjid.masjid?.findUnique?.({ where: { id: masjidId } });
+    const prismaWithMasjid = this.prisma as unknown as {
+      masjid?: {
+        findUnique?: (args: {
+          where: { id: number };
+        }) => Promise<{
+          timezone: string;
+          latitude: number;
+          longitude: number;
+          isActive: boolean;
+        } | null>;
+      };
+    };
+    const masjid = await prismaWithMasjid.masjid?.findUnique?.({
+      where: { id: masjidId },
+    });
     if (prismaWithMasjid.masjid?.findUnique && (!masjid || !masjid.isActive)) {
       throw new Error('Masjid is missing or inactive');
     }
@@ -150,8 +163,12 @@ export class ScheduleBuilderService {
     // isolated unit tests; partner calls always supply masjidId and must resolve a row.
     const tz = masjid?.timezone ?? this.timezone;
     const location = {
-      latitude: masjid?.latitude ?? this.configService.get<number>('app.masjidLatitude')!,
-      longitude: masjid?.longitude ?? this.configService.get<number>('app.masjidLongitude')!,
+      latitude:
+        masjid?.latitude ??
+        this.configService.get<number>('app.masjidLatitude')!,
+      longitude:
+        masjid?.longitude ??
+        this.configService.get<number>('app.masjidLongitude')!,
       timezone: tz,
     };
 
@@ -249,7 +266,10 @@ export class ScheduleBuilderService {
     // Derive the Hijri year from the first day of the month and fetch qiyam config once
     const firstDay = dayjs.tz(`${yearMonth}-01`, tz);
     const hijriYear = getHijriComponents(firstDay).year;
-    const qiyamConfig = await this.qiyamConfigService.getForYear(hijriYear, masjidId);
+    const qiyamConfig = await this.qiyamConfigService.getForYear(
+      hijriYear,
+      masjidId,
+    );
 
     // Pre-compute weekly contexts once per ISO week rather than once per day.
     // Days in the same week share the same Friday→Thursday window, so computing
@@ -539,17 +559,22 @@ export class ScheduleBuilderService {
     }
 
     // 3. Start a new build and register it so concurrent callers can share it.
-    const build = this.buildMonth(yearMonth, { masjidId }).then(async (schedules) => {
-      // Only write to cache if this build is still the "current" one for this
-      // key.  If invalidateCache() ran while we were building, it will have
-      // removed this entry from inFlight — in that case we skip the set() so
-      // the stale result never lands in cache.
-      if (this.inFlight.get(cacheKey) === build) {
-        await this.cacheManager.set(cacheKey, schedules);
-        this.inFlight.delete(cacheKey);
-      }
-      return schedules;
-    });
+    const build = this.buildMonth(yearMonth, { masjidId })
+      .then(async (schedules) => {
+        // Only write to cache if this build is still the "current" one for this
+        // key.  If invalidateCache() ran while we were building, it will have
+        // removed this entry from inFlight — in that case we skip the set() so
+        // the stale result never lands in cache.
+        if (this.inFlight.get(cacheKey) === build) {
+          await this.cacheManager.set(cacheKey, schedules);
+        }
+        return schedules;
+      })
+      .finally(() => {
+        if (this.inFlight.get(cacheKey) === build) {
+          this.inFlight.delete(cacheKey);
+        }
+      });
 
     // Store *before* awaiting so any concurrent callers that arrive while
     // buildMonth is running will find and share this promise.

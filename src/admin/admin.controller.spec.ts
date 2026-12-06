@@ -31,6 +31,7 @@ describe('AdminController', () => {
       override: {
         create: vi.fn(),
         findMany: vi.fn(),
+        findFirst: vi.fn(),
         findUnique: vi.fn(),
         update: vi.fn(),
         updateMany: vi.fn(),
@@ -126,7 +127,7 @@ describe('AdminController', () => {
       const result = await controller.listOverrides();
 
       expect(prismaService.override.findMany).toHaveBeenCalledWith({
-        where: { deletedAt: null },
+        where: { masjidId: 1, deletedAt: null },
         orderBy: [{ startDate: 'desc' }, { prayer: 'asc' }],
       });
       expect(result).toEqual(overrides);
@@ -143,18 +144,18 @@ describe('AdminController', () => {
 
   describe('getOverride', () => {
     it('should return a specific override', async () => {
-      prismaService.override.findUnique.mockResolvedValue(mockOverride);
+      prismaService.override.findFirst.mockResolvedValue(mockOverride);
 
       const result = await controller.getOverride(1);
 
-      expect(prismaService.override.findUnique).toHaveBeenCalledWith({
-        where: { id: 1 },
+      expect(prismaService.override.findFirst).toHaveBeenCalledWith({
+        where: { id: 1, masjidId: 1, deletedAt: null },
       });
       expect(result).toEqual(mockOverride);
     });
 
     it('should throw NotFoundException when override not found', async () => {
-      prismaService.override.findUnique.mockResolvedValue(null);
+      prismaService.override.findFirst.mockResolvedValue(null);
 
       await expect(controller.getOverride(999)).rejects.toThrow(
         NotFoundException,
@@ -173,13 +174,13 @@ describe('AdminController', () => {
 
       const updatedOverride = { ...mockOverride, value: '04:45' };
 
-      prismaService.override.findUnique.mockResolvedValue(mockOverride);
+      prismaService.override.findFirst.mockResolvedValue(mockOverride);
       prismaService.override.update.mockResolvedValue(updatedOverride);
 
       const result = await controller.updateOverride(1, dto);
 
-      expect(prismaService.override.findUnique).toHaveBeenCalledWith({
-        where: { id: 1 },
+      expect(prismaService.override.findFirst).toHaveBeenCalledWith({
+        where: { id: 1, masjidId: 1, deletedAt: null },
       });
       expect(prismaService.override.update).toHaveBeenCalledWith({
         where: { id: 1 },
@@ -202,7 +203,7 @@ describe('AdminController', () => {
         endDate: new Date('2026-09-30'),
       };
 
-      prismaService.override.findUnique.mockResolvedValue(mockOverride);
+      prismaService.override.findFirst.mockResolvedValue(mockOverride);
       prismaService.override.update.mockResolvedValue(updatedOverride);
 
       const result = await controller.updateOverride(1, dto);
@@ -214,7 +215,7 @@ describe('AdminController', () => {
     it('should throw NotFoundException when override not found', async () => {
       const dto: UpdateOverrideDto = { value: '04:45' };
 
-      prismaService.override.findUnique.mockResolvedValue(null);
+      prismaService.override.findFirst.mockResolvedValue(null);
 
       await expect(controller.updateOverride(999, dto)).rejects.toThrow(
         NotFoundException,
@@ -227,7 +228,7 @@ describe('AdminController', () => {
 
   describe('deleteOverride', () => {
     it('should delete an override', async () => {
-      prismaService.override.findUnique.mockResolvedValue(mockOverride);
+      prismaService.override.findFirst.mockResolvedValue(mockOverride);
       prismaService.override.update.mockResolvedValue({
         ...mockOverride,
         deletedAt: new Date(),
@@ -235,8 +236,8 @@ describe('AdminController', () => {
 
       await controller.deleteOverride(1);
 
-      expect(prismaService.override.findUnique).toHaveBeenCalledWith({
-        where: { id: 1 },
+      expect(prismaService.override.findFirst).toHaveBeenCalledWith({
+        where: { id: 1, masjidId: 1, deletedAt: null },
       });
       expect(prismaService.override.update).toHaveBeenCalledWith({
         where: { id: 1 },
@@ -245,7 +246,7 @@ describe('AdminController', () => {
     });
 
     it('should throw NotFoundException when override not found', async () => {
-      prismaService.override.findUnique.mockResolvedValue(null);
+      prismaService.override.findFirst.mockResolvedValue(null);
 
       await expect(controller.deleteOverride(999)).rejects.toThrow(
         NotFoundException,
@@ -263,7 +264,7 @@ describe('AdminController', () => {
       await controller.clearAllOverrides();
 
       expect(prismaService.override.updateMany).toHaveBeenCalledWith({
-        where: { deletedAt: null },
+        where: { masjidId: 1, deletedAt: null },
         data: { deletedAt: expect.any(Date) },
       });
     });
@@ -275,8 +276,9 @@ describe('AdminController: same-prayer override overlap', () => {
     const prisma = {
       override: {
         create: vi.fn().mockResolvedValue({ id: 9 }),
-        findUnique: vi.fn().mockResolvedValue({
+        findFirst: vi.fn().mockResolvedValue({
           id: 3,
+          masjidId: 1,
           prayer: 'fajr',
           startDate: new Date('2027-06-01'),
           endDate: new Date('2027-06-10'),

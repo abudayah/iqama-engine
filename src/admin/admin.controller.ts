@@ -65,7 +65,7 @@ export class AdminController {
   @Get('overrides')
   async listOverrides() {
     const overrides = await this.prisma.override.findMany({
-      where: { deletedAt: null },
+      where: { masjidId: 1, deletedAt: null },
       orderBy: [{ startDate: 'desc' }, { prayer: 'asc' }],
     });
 
@@ -78,11 +78,11 @@ export class AdminController {
    */
   @Get('overrides/:id')
   async getOverride(@Param('id', ParseIntPipe) id: number) {
-    const override = await this.prisma.override.findUnique({
-      where: { id },
+    const override = await this.prisma.override.findFirst({
+      where: { id, masjidId: 1, deletedAt: null },
     });
 
-    if (!override || override.deletedAt !== null) {
+    if (!override) {
       throw new NotFoundException(`Override with ID ${id} not found`);
     }
 
@@ -98,9 +98,9 @@ export class AdminController {
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: UpdateOverrideDto,
   ) {
-    // Check if override exists
-    const existing = await this.prisma.override.findUnique({
-      where: { id },
+    // Check if override exists for the legacy primary masjid
+    const existing = await this.prisma.override.findFirst({
+      where: { id, masjidId: 1, deletedAt: null },
     });
 
     if (!existing) {
@@ -150,11 +150,11 @@ export class AdminController {
   @Delete('overrides/:id')
   @HttpCode(HttpStatus.NO_CONTENT)
   async deleteOverride(@Param('id', ParseIntPipe) id: number) {
-    const existing = await this.prisma.override.findUnique({
-      where: { id },
+    const existing = await this.prisma.override.findFirst({
+      where: { id, masjidId: 1, deletedAt: null },
     });
 
-    if (!existing || existing.deletedAt !== null) {
+    if (!existing) {
       throw new NotFoundException(`Override with ID ${id} not found`);
     }
 
@@ -187,11 +187,11 @@ export class AdminController {
   @HttpCode(HttpStatus.NO_CONTENT)
   async clearAllOverrides() {
     await this.prisma.override.updateMany({
-      where: { deletedAt: null },
+      where: { masjidId: 1, deletedAt: null },
       data: { deletedAt: new Date() },
     });
 
-    // Clear entire cache since we don't know which months were affected
-    await this.scheduleBuilder.invalidateCache();
+    // Clear primary masjid cache since we don't know which months were affected
+    await this.scheduleBuilder.invalidateCache(undefined, undefined, 1);
   }
 }

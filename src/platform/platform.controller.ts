@@ -1,5 +1,26 @@
-import { Body, Controller, Get, Param, ParseIntPipe, Patch, Post, UseGuards } from '@nestjs/common';
-import { ArrayNotEmpty, IsArray, IsBoolean, IsIn, IsNumber, IsOptional, IsString, Matches, Max, Min, MinLength } from 'class-validator';
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  ParseIntPipe,
+  Patch,
+  Post,
+  UseGuards,
+} from '@nestjs/common';
+import {
+  ArrayNotEmpty,
+  IsArray,
+  IsBoolean,
+  IsIn,
+  IsNumber,
+  IsOptional,
+  IsString,
+  Matches,
+  Max,
+  Min,
+  MinLength,
+} from 'class-validator';
 import { AdminSessionGuard } from '../auth/admin-session.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
@@ -18,9 +39,27 @@ class ProvisionMasjidDto {
   @IsString() @MinLength(12) adminPassword!: string;
   @IsOptional() @IsString() apiKeyName?: string;
 }
-class CreateAdminDto { @IsString() @MinLength(3) username!: string; @IsString() @MinLength(12) password!: string; }
-class CreateCredentialDto { @IsString() @MinLength(2) name!: string; @IsOptional() @IsArray() @ArrayNotEmpty() @IsIn(['schedule:read','hijri:read'], { each: true }) scopes?: string[]; }
-class UpdateAdminDto { @IsOptional() @IsString() @MinLength(12) password?: string; @IsOptional() @IsBoolean() isActive?: boolean; }
+class CreateAdminDto {
+  @IsString()
+  @Matches(/^[a-z0-9._-]{3,64}$/i)
+  username!: string;
+
+  @IsString()
+  @MinLength(12)
+  password!: string;
+}
+class CreateCredentialDto {
+  @IsString() @MinLength(2) name!: string;
+  @IsOptional()
+  @IsArray()
+  @ArrayNotEmpty()
+  @IsIn(['schedule:read', 'hijri:read'], { each: true })
+  scopes?: string[];
+}
+class UpdateAdminDto {
+  @IsOptional() @IsString() @MinLength(12) password?: string;
+  @IsOptional() @IsBoolean() isActive?: boolean;
+}
 class UpdateMasjidDto {
   @IsOptional() @IsString() @MinLength(2) name?: string;
   @IsOptional() @IsString() address?: string;
@@ -39,29 +78,70 @@ export class PlatformController {
     return this.platform.provision(dto, req.principal!.actorId);
   }
   @Get()
-  list() { return this.platform.list(); }
+  list() {
+    return this.platform.list();
+  }
   @Patch(':id')
-  update(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateMasjidDto, @Req() req: AuthenticatedRequest) {
+  update(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: UpdateMasjidDto,
+    @Req() req: AuthenticatedRequest,
+  ) {
     return this.platform.update(id, dto, req.principal!.actorId);
   }
   @Get(':id/admins')
-  listAdmins(@Param('id', ParseIntPipe) id: number) { return this.platform.listAdmins(id); }
+  listAdmins(@Param('id', ParseIntPipe) id: number) {
+    return this.platform.listAdmins(id);
+  }
   @Patch(':id/admins/:adminId')
-  updateAdmin(@Param('id', ParseIntPipe) id: number, @Param('adminId', ParseIntPipe) adminId: number, @Body() dto: UpdateAdminDto, @Req() req: AuthenticatedRequest) {
+  updateAdmin(
+    @Param('id', ParseIntPipe) id: number,
+    @Param('adminId', ParseIntPipe) adminId: number,
+    @Body() dto: UpdateAdminDto,
+    @Req() req: AuthenticatedRequest,
+  ) {
     return this.platform.updateAdmin(id, adminId, req.principal!.actorId, dto);
   }
   @Post(':id/admins')
-  createAdmin(@Param('id', ParseIntPipe) id: number, @Body() dto: CreateAdminDto, @Req() req: AuthenticatedRequest) {
-    return this.platform.createAdmin(id, dto.username, dto.password, req.principal!.actorId);
+  createAdmin(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: CreateAdminDto,
+    @Req() req: AuthenticatedRequest,
+  ) {
+    return this.platform.createAdmin(
+      id,
+      dto.username,
+      dto.password,
+      req.principal!.actorId,
+    );
   }
   @Get(':id/api-credentials')
-  listCredentials(@Param('id', ParseIntPipe) id: number) { return this.platform.listCredentials(id); }
+  listCredentials(@Param('id', ParseIntPipe) id: number) {
+    return this.platform.listCredentials(id);
+  }
   @Post(':id/api-credentials')
-  createCredential(@Param('id', ParseIntPipe) id: number, @Body() dto: CreateCredentialDto, @Req() req: AuthenticatedRequest) {
-    return this.platform.createCredential(id, dto.name, dto.scopes ?? ['schedule:read', 'hijri:read'], req.principal!.actorId);
+  createCredential(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: CreateCredentialDto,
+    @Req() req: AuthenticatedRequest,
+  ) {
+    return this.platform.createCredential(
+      id,
+      dto.name,
+      dto.scopes ?? ['schedule:read', 'hijri:read'],
+      req.principal!.actorId,
+    );
   }
   @Post(':id/api-credentials/:credentialId/revoke')
-  revokeCredential(@Param('id', ParseIntPipe) id: number, @Param('credentialId', ParseIntPipe) credentialId: number, @Req() req: AuthenticatedRequest) {
-    return this.platform.revokeCredential(credentialId, req.principal!.actorId, id);
+  revokeCredential(
+    @Param('id', ParseIntPipe) id: number,
+    @Param('credentialId', ParseIntPipe) credentialId: number,
+    @Req() req: AuthenticatedRequest,
+  ) {
+    return this.platform.revokeCredential(
+      credentialId,
+      req.principal!.actorId,
+      id,
+    );
   }
 }

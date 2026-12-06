@@ -1,5 +1,33 @@
-import { BadRequestException, Body, Controller, Get, Headers, NotFoundException, Param, ParseIntPipe, Patch, Post, Put, Req, UseGuards } from '@nestjs/common';
-import { ArrayMaxSize, ArrayMinSize, IsArray, IsDateString, IsIn, IsInt, IsNumber, IsOptional, IsString, Matches, Max, Min, MinLength, ValidateNested } from 'class-validator';
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Get,
+  Headers,
+  NotFoundException,
+  Param,
+  ParseIntPipe,
+  Patch,
+  Post,
+  Put,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
+import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  IsArray,
+  IsIn,
+  IsInt,
+  IsNumber,
+  IsOptional,
+  IsString,
+  Matches,
+  Max,
+  Min,
+  MinLength,
+  ValidateNested,
+} from 'class-validator';
 import { Type } from 'class-transformer';
 import { PrismaService } from '../prisma/prisma.service';
 import { ScheduleBuilderService } from '../schedule-builder/schedule-builder.service';
@@ -25,14 +53,45 @@ class MasjidLocationDto {
   @IsOptional() @IsString() name?: string;
   @IsOptional() @IsString() address?: string;
 }
-class EidSlotDto { @IsString() @MinLength(1) label!: string; @IsString() @Matches(/^([01]\\d|2[0-3]):[0-5]\\d$/) time!: string; }
-class EidPrayerDto {
-  @IsIn(['EID_AL_FITR','EID_AL_ADHA']) type!: string;
-  @IsInt() hijriYear!: number;
-  @IsDateString() date!: string;
-  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(8) @ValidateNested({ each: true }) @Type(() => EidSlotDto) prayers!: EidSlotDto[];
+
+export class EidSlotDto {
+  @IsString()
+  @MinLength(1)
+  label!: string;
+
+  @IsString()
+  @Matches(/^([01]\d|2[0-3]):[0-5]\d$/)
+  time!: string;
 }
-class QiyamDto { @IsInt() hijriYear!: number; @IsString() @MinLength(5) start_time!: string; }
+
+export class EidPrayerDto {
+  @IsIn(['EID_AL_FITR', 'EID_AL_ADHA'])
+  type!: string;
+
+  @IsInt()
+  hijriYear!: number;
+
+  @IsString()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  date!: string;
+
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(8)
+  @ValidateNested({ each: true })
+  @Type(() => EidSlotDto)
+  prayers!: EidSlotDto[];
+}
+
+class QiyamDto {
+  @IsInt()
+  hijriYear!: number;
+
+  @IsString()
+  @Matches(/^([01]\d|2[0-3]):[0-5]\d$/)
+  start_time!: string;
+}
+
 @Controller('api/v1/partner/admin')
 @UseGuards(AdminSessionGuard, RolesGuard)
 @Roles('MASJID_ADMIN', 'PLATFORM_ADMIN')
@@ -46,107 +105,366 @@ export class PartnerAdminController {
     private readonly qiyam: QiyamConfigService,
     private readonly adhan: AdhanConfigService,
   ) {}
+
   private tenant(req: AuthenticatedRequest, header?: string): number {
-    if (req.principal?.role === 'MASJID_ADMIN' && req.principal.masjidId) return req.principal.masjidId;
-    if (req.principal?.role === 'PLATFORM_ADMIN' && header && /^\d+$/.test(header)) return Number(header);
-    throw new BadRequestException('Platform admins must provide x-masjid-id; partner admins are bound to their own masjid');
+    if (req.principal?.role === 'MASJID_ADMIN' && req.principal.masjidId) {
+      return req.principal.masjidId;
+    }
+    if (
+      req.principal?.role === 'PLATFORM_ADMIN' &&
+      header &&
+      /^\d+$/.test(header) &&
+      Number(header) > 0
+    ) {
+      return Number(header);
+    }
+    throw new BadRequestException(
+      'Platform admins must provide x-masjid-id; partner admins are bound to their own masjid',
+    );
   }
-  @Get('masjid')
-  async getMasjid(@Req() req: AuthenticatedRequest, @Headers('x-masjid-id') id?: string) {
-    const masjid = await this.prisma.masjid.findUnique({ where: { id: this.tenant(req, id) } });
+
+  private async requireMasjid(masjidId: number) {
+    const masjid = await this.prisma.masjid.findUnique({
+      where: { id: masjidId },
+    });
     if (!masjid) throw new NotFoundException('Masjid not found');
     return masjid;
   }
+
+  @Get('masjid')
+  async getMasjid(
+    @Req() req: AuthenticatedRequest,
+    @Headers('x-masjid-id') id?: string,
+  ) {
+    return this.requireMasjid(this.tenant(req, id));
+  }
+
   @Patch('masjid')
-  async updateMasjid(@Body() dto: MasjidLocationDto, @Req() req: AuthenticatedRequest, @Headers('x-masjid-id') id?: string) {
+  async updateMasjid(
+    @Body() dto: MasjidLocationDto,
+    @Req() req: AuthenticatedRequest,
+    @Headers('x-masjid-id') id?: string,
+  ) {
     const masjidId = this.tenant(req, id);
-    if (dto.timezone) { try { new Intl.DateTimeFormat('en-US', { timeZone: dto.timezone }).format(); } catch { throw new BadRequestException('Invalid IANA timezone'); } }
-    const updated = await this.prisma.masjid.update({ where: { id: masjidId }, data: dto });
+    await this.requireMasjid(masjidId);
+    if (dto.timezone) {
+      try {
+        new Intl.DateTimeFormat('en-US', { timeZone: dto.timezone }).format();
+      } catch {
+        throw new BadRequestException('Invalid IANA timezone');
+      }
+    }
+    const updated = await this.prisma.masjid.update({
+      where: { id: masjidId },
+      data: dto,
+    });
     await this.scheduleBuilder.invalidateCache(undefined, undefined, masjidId);
-    await this.prisma.auditLog.create({ data: { actorId: req.principal!.actorId, actorRole: req.principal!.role, masjidId, action: 'MASJID_LOCATION_UPDATED', resourceType: 'Masjid', resourceId: String(masjidId), afterJson: JSON.stringify(dto) } });
+    await this.prisma.auditLog.create({
+      data: {
+        actorId: req.principal!.actorId,
+        actorRole: req.principal!.role,
+        masjidId,
+        action: 'MASJID_LOCATION_UPDATED',
+        resourceType: 'Masjid',
+        resourceId: String(masjidId),
+        afterJson: JSON.stringify(dto),
+      },
+    });
     return updated;
   }
+
   @Get('overrides')
-  async listOverrides(@Req() req: AuthenticatedRequest, @Headers('x-masjid-id') id?: string) {
+  async listOverrides(
+    @Req() req: AuthenticatedRequest,
+    @Headers('x-masjid-id') id?: string,
+  ) {
     const masjidId = this.tenant(req, id);
-    return this.prisma.override.findMany({ where: { masjidId, deletedAt: null }, orderBy: [{ startDate: 'desc' }, { prayer: 'asc' }] });
+    await this.requireMasjid(masjidId);
+    return this.prisma.override.findMany({
+      where: { masjidId, deletedAt: null },
+      orderBy: [{ startDate: 'desc' }, { prayer: 'asc' }],
+    });
   }
+
   @Post('overrides')
-  async createOverride(@Body() dto: CreateOverrideDto, @Req() req: AuthenticatedRequest, @Headers('x-masjid-id') id?: string) {
+  async createOverride(
+    @Body() dto: CreateOverrideDto,
+    @Req() req: AuthenticatedRequest,
+    @Headers('x-masjid-id') id?: string,
+  ) {
     const masjidId = this.tenant(req, id);
-    const start = dto.startDate.slice(0,10), end = dto.endDate.slice(0,10);
-    await this.overrides.assertNoOverlap(dto.prayer, start, end, undefined, masjidId);
-    const result = await this.prisma.override.create({ data: { masjidId, prayer: dto.prayer, overrideType: dto.overrideType, value: dto.value, startDate: new Date(dto.startDate), endDate: new Date(dto.endDate) } });
+    await this.requireMasjid(masjidId);
+    const start = dto.startDate.slice(0, 10);
+    const end = dto.endDate.slice(0, 10);
+    await this.overrides.assertNoOverlap(
+      dto.prayer,
+      start,
+      end,
+      undefined,
+      masjidId,
+    );
+    const result = await this.prisma.override.create({
+      data: {
+        masjidId,
+        prayer: dto.prayer,
+        overrideType: dto.overrideType,
+        value: dto.value,
+        startDate: new Date(dto.startDate),
+        endDate: new Date(dto.endDate),
+      },
+    });
     await this.scheduleBuilder.invalidateCache(start, end, masjidId);
-    await this.prisma.auditLog.create({ data: { actorId: req.principal!.actorId, actorRole: req.principal!.role, masjidId, action: 'OVERRIDE_CREATED', resourceType: 'Override', resourceId: String(result.id), afterJson: JSON.stringify({ prayer: result.prayer, value: result.value, startDate: result.startDate, endDate: result.endDate }) } });
+    await this.prisma.auditLog.create({
+      data: {
+        actorId: req.principal!.actorId,
+        actorRole: req.principal!.role,
+        masjidId,
+        action: 'OVERRIDE_CREATED',
+        resourceType: 'Override',
+        resourceId: String(result.id),
+        afterJson: JSON.stringify({
+          prayer: result.prayer,
+          value: result.value,
+          startDate: result.startDate,
+          endDate: result.endDate,
+        }),
+      },
+    });
     return result;
   }
+
   @Patch('overrides/:id')
-  async updateOverride(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateOverrideDto, @Req() req: AuthenticatedRequest, @Headers('x-masjid-id') target?: string) {
+  async updateOverride(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: UpdateOverrideDto,
+    @Req() req: AuthenticatedRequest,
+    @Headers('x-masjid-id') target?: string,
+  ) {
     const masjidId = this.tenant(req, target);
-    const existing = await this.prisma.override.findFirst({ where: { id, masjidId, deletedAt: null } });
+    const existing = await this.prisma.override.findFirst({
+      where: { id, masjidId, deletedAt: null },
+    });
     if (!existing) throw new NotFoundException('Override not found');
-    const start = dto.startDate?.slice(0,10) ?? existing.startDate.toISOString().slice(0,10);
-    const end = dto.endDate?.slice(0,10) ?? existing.endDate.toISOString().slice(0,10);
-    await this.overrides.assertNoOverlap(dto.prayer ?? existing.prayer, start, end, id, masjidId);
-    const updated = await this.prisma.override.update({ where: { id }, data: { ...(dto.prayer && { prayer: dto.prayer }), ...(dto.overrideType && { overrideType: dto.overrideType }), ...(dto.value && { value: dto.value }), ...(dto.startDate && { startDate: new Date(dto.startDate) }), ...(dto.endDate && { endDate: new Date(dto.endDate) }) } });
-    await this.scheduleBuilder.invalidateCache(existing.startDate.toISOString().slice(0,10), existing.endDate.toISOString().slice(0,10), masjidId);
+    const start =
+      dto.startDate?.slice(0, 10) ??
+      existing.startDate.toISOString().slice(0, 10);
+    const end =
+      dto.endDate?.slice(0, 10) ?? existing.endDate.toISOString().slice(0, 10);
+    await this.overrides.assertNoOverlap(
+      dto.prayer ?? existing.prayer,
+      start,
+      end,
+      id,
+      masjidId,
+    );
+    const updated = await this.prisma.override.update({
+      where: { id },
+      data: {
+        ...(dto.prayer && { prayer: dto.prayer }),
+        ...(dto.overrideType && { overrideType: dto.overrideType }),
+        ...(dto.value && { value: dto.value }),
+        ...(dto.startDate && { startDate: new Date(dto.startDate) }),
+        ...(dto.endDate && { endDate: new Date(dto.endDate) }),
+      },
+    });
+    await this.scheduleBuilder.invalidateCache(
+      existing.startDate.toISOString().slice(0, 10),
+      existing.endDate.toISOString().slice(0, 10),
+      masjidId,
+    );
     await this.scheduleBuilder.invalidateCache(start, end, masjidId);
-    await this.prisma.auditLog.create({ data: { actorId: req.principal!.actorId, actorRole: req.principal!.role, masjidId, action: 'OVERRIDE_UPDATED', resourceType: 'Override', resourceId: String(id), beforeJson: JSON.stringify(existing), afterJson: JSON.stringify(updated) } });
+    await this.prisma.auditLog.create({
+      data: {
+        actorId: req.principal!.actorId,
+        actorRole: req.principal!.role,
+        masjidId,
+        action: 'OVERRIDE_UPDATED',
+        resourceType: 'Override',
+        resourceId: String(id),
+        beforeJson: JSON.stringify(existing),
+        afterJson: JSON.stringify(updated),
+      },
+    });
     return updated;
   }
+
   @Post('overrides/:id/delete')
-  async deleteOverride(@Param('id', ParseIntPipe) id: number, @Req() req: AuthenticatedRequest, @Headers('x-masjid-id') target?: string) {
+  async deleteOverride(
+    @Param('id', ParseIntPipe) id: number,
+    @Req() req: AuthenticatedRequest,
+    @Headers('x-masjid-id') target?: string,
+  ) {
     const masjidId = this.tenant(req, target);
-    const existing = await this.prisma.override.findFirst({ where: { id, masjidId, deletedAt: null } });
+    const existing = await this.prisma.override.findFirst({
+      where: { id, masjidId, deletedAt: null },
+    });
     if (!existing) throw new NotFoundException('Override not found');
-    await this.prisma.override.update({ where: { id }, data: { deletedAt: new Date() } });
-    await this.scheduleBuilder.invalidateCache(existing.startDate.toISOString().slice(0,10), existing.endDate.toISOString().slice(0,10), masjidId);
-    await this.prisma.auditLog.create({ data: { actorId: req.principal!.actorId, actorRole: req.principal!.role, masjidId, action: 'OVERRIDE_DELETED', resourceType: 'Override', resourceId: String(id), beforeJson: JSON.stringify(existing) } });
+    await this.prisma.override.update({
+      where: { id },
+      data: { deletedAt: new Date() },
+    });
+    await this.scheduleBuilder.invalidateCache(
+      existing.startDate.toISOString().slice(0, 10),
+      existing.endDate.toISOString().slice(0, 10),
+      masjidId,
+    );
+    await this.prisma.auditLog.create({
+      data: {
+        actorId: req.principal!.actorId,
+        actorRole: req.principal!.role,
+        masjidId,
+        action: 'OVERRIDE_DELETED',
+        resourceType: 'Override',
+        resourceId: String(id),
+        beforeJson: JSON.stringify(existing),
+      },
+    });
     return { deleted: true };
   }
+
   @Get('iqama-rules')
-  getIqama(@Req() req: AuthenticatedRequest, @Headers('x-masjid-id') id?: string) { return this.iqama.getConfig(this.tenant(req,id)); }
+  async getIqama(
+    @Req() req: AuthenticatedRequest,
+    @Headers('x-masjid-id') id?: string,
+  ) {
+    const masjidId = this.tenant(req, id);
+    await this.requireMasjid(masjidId);
+    return this.iqama.getConfig(masjidId);
+  }
+
   @Post('iqama-rules/preview')
-  previewIqama(@Body() dto: PreviewIqamaRulesDto, @Req() req: AuthenticatedRequest, @Headers('x-masjid-id') id?: string) { return this.iqama.preview(dto,this.tenant(req,id)); }
+  async previewIqama(
+    @Body() dto: PreviewIqamaRulesDto,
+    @Req() req: AuthenticatedRequest,
+    @Headers('x-masjid-id') id?: string,
+  ) {
+    const masjidId = this.tenant(req, id);
+    await this.requireMasjid(masjidId);
+    return this.iqama.preview(dto, masjidId);
+  }
+
   @Put('iqama-rules/base')
-  async saveIqama(@Body() dto: CreateIqamaRulesVersionDto, @Req() req: AuthenticatedRequest, @Headers('x-masjid-id') id?: string) {
-    const tenant=this.tenant(req,id);
-    const version=await this.iqama.createVersion(dto,req.principal!.username,tenant);
-    await this.prisma.auditLog.create({data:{actorId:req.principal!.actorId,actorRole:req.principal!.role,masjidId:tenant,action:'IQAMA_RULE_VERSION_CREATED',resourceType:'IqamaRuleVersion',resourceId:String(version.id),afterJson:JSON.stringify({effectiveFrom:version.effectiveFrom,reason:version.reason})}});
+  async saveIqama(
+    @Body() dto: CreateIqamaRulesVersionDto,
+    @Req() req: AuthenticatedRequest,
+    @Headers('x-masjid-id') id?: string,
+  ) {
+    const tenant = this.tenant(req, id);
+    await this.requireMasjid(tenant);
+    const version = await this.iqama.createVersion(
+      dto,
+      req.principal!.username,
+      tenant,
+    );
+    await this.prisma.auditLog.create({
+      data: {
+        actorId: req.principal!.actorId,
+        actorRole: req.principal!.role,
+        masjidId: tenant,
+        action: 'IQAMA_RULE_VERSION_CREATED',
+        resourceType: 'IqamaRuleVersion',
+        resourceId: String(version.id),
+        afterJson: JSON.stringify({
+          effectiveFrom: version.effectiveFrom,
+          reason: version.reason,
+        }),
+      },
+    });
     return version;
   }
+
   @Get('eid-prayers')
-  async getEid(@Req() req: AuthenticatedRequest, @Headers('x-masjid-id') id?: string) {
-    const masjidId=this.tenant(req,id);
-    const masjid=await this.prisma.masjid.findUnique({where:{id:masjidId}});
-    const today=dayjs().tz(masjid!.timezone).format('YYYY-MM-DD');
-    return this.calendar.getEidPrayers(today,true,masjidId,masjid!.timezone);
+  async getEid(
+    @Req() req: AuthenticatedRequest,
+    @Headers('x-masjid-id') id?: string,
+  ) {
+    const masjidId = this.tenant(req, id);
+    const masjid = await this.requireMasjid(masjidId);
+    const today = dayjs().tz(masjid.timezone).format('YYYY-MM-DD');
+    return this.calendar.getEidPrayers(today, true, masjidId, masjid.timezone);
   }
+
   @Post('eid-prayers')
-  async saveEid(@Body() dto: EidPrayerDto, @Req() req: AuthenticatedRequest, @Headers('x-masjid-id') id?: string) {
-    const masjidId=this.tenant(req,id);
-    if (!Array.isArray(dto.prayers) || dto.prayers.length < 1 || dto.prayers.length > 8 || dto.prayers.some(p=>!p.label || !/^([01]\d|2[0-3]):[0-5]\d$/.test(p.time))) throw new BadRequestException('Invalid Eid prayer slots');
-    await this.calendar.upsertSpecialPrayer(dto.type,dto.hijriYear,dto.date,dto.prayers,masjidId);
-    await this.scheduleBuilder.invalidateCache(dto.date,dto.date,masjidId);
-    await this.prisma.auditLog.create({ data: { actorId:req.principal!.actorId,actorRole:req.principal!.role,masjidId,action:'EID_PRAYERS_UPDATED',resourceType:'SpecialPrayer',resourceId:`${dto.hijriYear}:${dto.type}`,afterJson:JSON.stringify({date:dto.date,prayers:dto.prayers}) } });
-    return { saved:true };
+  async saveEid(
+    @Body() dto: EidPrayerDto,
+    @Req() req: AuthenticatedRequest,
+    @Headers('x-masjid-id') id?: string,
+  ) {
+    const masjidId = this.tenant(req, id);
+    await this.requireMasjid(masjidId);
+    if (
+      !Array.isArray(dto.prayers) ||
+      dto.prayers.length < 1 ||
+      dto.prayers.length > 8 ||
+      dto.prayers.some(
+        (p) => !p.label || !/^([01]\d|2[0-3]):[0-5]\d$/.test(p.time),
+      )
+    ) {
+      throw new BadRequestException('Invalid Eid prayer slots');
+    }
+    await this.calendar.upsertSpecialPrayer(
+      dto.type,
+      dto.hijriYear,
+      dto.date,
+      dto.prayers,
+      masjidId,
+    );
+    await this.scheduleBuilder.invalidateCache(dto.date, dto.date, masjidId);
+    await this.prisma.auditLog.create({
+      data: {
+        actorId: req.principal!.actorId,
+        actorRole: req.principal!.role,
+        masjidId,
+        action: 'EID_PRAYERS_UPDATED',
+        resourceType: 'SpecialPrayer',
+        resourceId: `${dto.hijriYear}:${dto.type}`,
+        afterJson: JSON.stringify({ date: dto.date, prayers: dto.prayers }),
+      },
+    });
+    return { saved: true };
   }
+
   @Get('qiyam-config')
-  async getQiyam(@Req() req: AuthenticatedRequest, @Headers('x-masjid-id') id?: string) {
-    const masjidId=this.tenant(req,id), masjid=await this.prisma.masjid.findUnique({where:{id:masjidId}});
-    const hijriYear=(await this.calendar.getStatus(masjid!.timezone)).hijriYear;
-    return this.qiyam.getForYear(hijriYear,masjidId);
+  async getQiyam(
+    @Req() req: AuthenticatedRequest,
+    @Headers('x-masjid-id') id?: string,
+  ) {
+    const masjidId = this.tenant(req, id);
+    const masjid = await this.requireMasjid(masjidId);
+    const hijriYear = (await this.calendar.getStatus(masjid.timezone))
+      .hijriYear;
+    return this.qiyam.getForYear(hijriYear, masjidId);
   }
+
   @Put('qiyam-config')
-  async saveQiyam(@Body() dto: QiyamDto, @Req() req: AuthenticatedRequest, @Headers('x-masjid-id') id?: string) {
-    const masjidId=this.tenant(req,id);
-    if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(dto.start_time)) throw new BadRequestException('start_time must be HH:mm');
-    await this.qiyam.upsert(dto.hijriYear,dto.start_time,masjidId);
-    await this.scheduleBuilder.invalidateCache(undefined,undefined,masjidId);
-    await this.prisma.auditLog.create({data:{actorId:req.principal!.actorId,actorRole:req.principal!.role,masjidId,action:'QIYAM_UPDATED',resourceType:'QiyamConfig',resourceId:String(dto.hijriYear),afterJson:JSON.stringify({start_time:dto.start_time})}});
-    return {saved:true};
+  async saveQiyam(
+    @Body() dto: QiyamDto,
+    @Req() req: AuthenticatedRequest,
+    @Headers('x-masjid-id') id?: string,
+  ) {
+    const masjidId = this.tenant(req, id);
+    await this.requireMasjid(masjidId);
+    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(dto.start_time)) {
+      throw new BadRequestException('start_time must be HH:mm');
+    }
+    await this.qiyam.upsert(dto.hijriYear, dto.start_time, masjidId);
+    await this.scheduleBuilder.invalidateCache(undefined, undefined, masjidId);
+    await this.prisma.auditLog.create({
+      data: {
+        actorId: req.principal!.actorId,
+        actorRole: req.principal!.role,
+        masjidId,
+        action: 'QIYAM_UPDATED',
+        resourceType: 'QiyamConfig',
+        resourceId: String(dto.hijriYear),
+        afterJson: JSON.stringify({ start_time: dto.start_time }),
+      },
+    });
+    return { saved: true };
   }
+
   @Get('adhan-config')
-  getAdhanReadOnly() { return this.adhan.getConfig(); }
+  getAdhanReadOnly() {
+    return this.adhan.getConfig();
+  }
 }
