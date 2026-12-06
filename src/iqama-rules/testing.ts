@@ -68,13 +68,15 @@ export function defaultAdhanConfig(unified2027 = false) {
       createdAt: new Date(),
     },
     ...(unified2027
-      ? [{
-          id: 2,
-          effectiveFrom: '2027-01-01',
-          settings: unifiedSettings,
-          createdBy: 'test',
-          createdAt: new Date(),
-        }]
+      ? [
+          {
+            id: 2,
+            effectiveFrom: '2027-01-01',
+            settings: unifiedSettings,
+            createdBy: 'test',
+            createdAt: new Date(),
+          },
+        ]
       : []),
   ];
   const allSummerPeriods = Array.from({ length: 12 }, (_, i) => ({
@@ -89,7 +91,9 @@ export function defaultAdhanConfig(unified2027 = false) {
     deletedAt: null,
   }));
   const periods = unified2027
-    ? allSummerPeriods.filter((period) => period.startDate.slice(0, 4) === '2026')
+    ? allSummerPeriods.filter(
+        (period) => period.startDate.slice(0, 4) === '2026',
+      )
     : allSummerPeriods;
   return { versions, periods };
 }

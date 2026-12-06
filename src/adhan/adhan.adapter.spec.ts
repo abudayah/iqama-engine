@@ -210,14 +210,39 @@ describe('AdhanAdapter', () => {
       );
     });
 
-    it('Hanafi Asr is later than majority/Shafi Asr', () => {
+    it('Hanafi Asr is later than majority/Shafi Asr and respects configured madhab', () => {
       const date = new Date('2025-06-15T12:00:00.000Z');
-      const result = adapter.getPrayerTimesFromConfig(
+      const shafi = adapter.getPrayerTimesFromConfig(
         date,
         makeResolved({ madhab: 'shafi' }),
       );
+      const hanafi = adapter.getPrayerTimesFromConfig(
+        date,
+        makeResolved({ madhab: 'hanafi' }),
+      );
 
-      expect(result.asrHanafi.valueOf()).toBeGreaterThan(result.asr.valueOf());
+      expect(shafi.asrHanafi.valueOf()).toBeGreaterThan(shafi.asr.valueOf());
+      expect(hanafi.asr.valueOf()).toBeGreaterThan(shafi.asr.valueOf());
+      expect(hanafi.asr.valueOf()).toBe(hanafi.asrHanafi.valueOf());
+    });
+
+    it('anchors bounds to the local prayer date even for UTC-midnight Date inputs', () => {
+      const utcMidnight = new Date('2027-06-15');
+      const resolved = makeResolved({ highLatitudeRule: 'MiddleOfTheNight' });
+      resolved.perPrayer.fajr = {
+        ...resolved.perPrayer.fajr,
+        notBefore: '03:15',
+      };
+      resolved.perPrayer.isha = {
+        ...resolved.perPrayer.isha,
+        notAfter: '23:00',
+      };
+
+      const result = adapter.getPrayerTimesFromConfig(utcMidnight, resolved);
+      expect(result.fajr.format('YYYY-MM-DD HH:mm')).toBe('2027-06-15 03:15');
+      expect(result.isha.format('YYYY-MM-DD HH:mm')).toBe('2027-06-15 23:00');
+      expect(result.azanClamped.fajr).toBe(true);
+      expect(result.azanClamped.isha).toBe(true);
     });
 
     it('clamps configured prayer times to inclusive bounds', () => {

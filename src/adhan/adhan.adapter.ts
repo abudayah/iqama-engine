@@ -244,7 +244,6 @@ export class AdhanAdapter {
   ): RawPrayerTimes {
     const location = this.resolveLocation(overrides);
     const coordinates = new Coordinates(location.latitude, location.longitude);
-    const calculationDate = dayjs(date).tz(location.timezone).format('YYYY-MM-DD');
     const prayers: PrayerKey[] = [
       'fajr',
       'sunrise',
@@ -260,11 +259,7 @@ export class AdhanAdapter {
       { params: CalculationParameters; keys: PrayerKey[] }
     >();
     for (const prayer of prayers) {
-      const configured = resolved.perPrayer[prayer];
-      // Keep the primary Asr output on the majority (Shafi'i) calculation;
-      // the Hanafi result is calculated independently below.
-      const rp =
-        prayer === 'asr' ? { ...configured, madhab: 'shafi' as const } : configured;
+      const rp = resolved.perPrayer[prayer];
       const key = JSON.stringify({
         method: rp.method,
         fajrAngle: rp.fajrAngle,
@@ -308,6 +303,13 @@ export class AdhanAdapter {
     });
     const hanafiPt = new PrayerTimes(coordinates, date, hanafiParams);
     let asrHanafi = dayjs(hanafiPt.asr).tz(location.timezone);
+
+    // Derive the local prayer calendar date from solar noon (dhuhr), which
+    // never crosses midnight even when callers pass a UTC-midnight Date or
+    // when astronomical Isha falls after local midnight.
+    const calculationDate = result
+      .dhuhr!.tz(location.timezone)
+      .format('YYYY-MM-DD');
 
     const azanClamped: Partial<Record<PrayerKey, boolean>> = {};
     for (const prayer of prayers) {

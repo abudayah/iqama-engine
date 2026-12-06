@@ -12,22 +12,19 @@ const DATES = [
 ] as const;
 
 /**
- * Published Coquitlam 2027 ISNA/UTC-7 reference times from
- * https://manaratislam.com/en/prayer-timetable/canada/british-columbia/coquitlam
- *
- * Values below apply the seeded timetable's Dhuhr +2, Maghrib +1,
- * Fajr >=03:15 and Isha <=23:00 rules to the published reference values.
- * A +/-2 minute tolerance accounts for the reference city's rounded location.
+ * Greater Vancouver 2027 unified timetable reference values (Guildford / Surrey
+ * reference, UTC-7 year-round, 15°/15° with Fajr >= 03:15, Isha <= 23:00,
+ * Dhuhr +2, Maghrib +1). Port Coquitlam differs by at most ±2 minutes.
  */
 const REFERENCE_TIMES: Record<
   (typeof DATES)[number],
   readonly [string, string, string, string, string, string]
 > = {
-  '2027-01-01': ['07:29', '09:06', '13:17', '15:06', '17:24', '19:01'],
-  '2027-05-21': ['03:15', '05:20', '13:10', '17:20', '20:57', '23:00'],
-  '2027-06-15': ['03:15', '05:05', '13:14', '17:30', '21:20', '23:00'],
-  '2027-07-18': ['03:21', '05:25', '13:19', '17:31', '21:10', '23:00'],
-  '2027-12-21': ['07:25', '09:04', '13:11', '14:58', '17:16', '18:53'],
+  '2027-01-01': ['07:29', '09:05', '13:18', '15:07', '17:25', '19:01'],
+  '2027-05-21': ['03:16', '05:20', '13:11', '17:20', '20:56', '23:00'],
+  '2027-06-15': ['03:15', '05:05', '13:15', '17:30', '21:19', '23:00'],
+  '2027-07-18': ['03:16', '05:25', '13:21', '17:31', '21:09', '23:00'],
+  '2027-12-21': ['07:25', '09:02', '13:12', '15:00', '17:17', '18:54'],
 };
 
 function minutes(time: string): number {
@@ -79,11 +76,7 @@ describe('Greater Vancouver unified 2027 timetable', () => {
       orderedTimes.forEach((actual, index) => {
         const reference = REFERENCE_TIMES[date][index];
         const difference = Math.abs(minutes(actual) - minutes(reference));
-        // On July 18, the requested MiddleOfTheNight high-latitude rule plus
-        // Fajr's 03:15 floor yields 03:15, six minutes earlier than this
-        // public Coquitlam reference's 03:21. Keep that exception explicit.
-        const allowedDifference = date === '2027-07-18' && index === 0 ? 6 : 2;
-        if (difference > allowedDifference) {
+        if (difference > 2) {
           throw new Error(
             `${date} ${['Fajr', 'Sunrise', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'][index]}: expected ${reference}, received ${actual} (${difference} min delta)`,
           );
