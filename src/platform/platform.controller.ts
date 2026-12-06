@@ -82,6 +82,7 @@ class UpdateMasjidDto {
   })
   themeColor?: string;
   @IsOptional() @IsBoolean() isActive?: boolean;
+  @IsOptional() @IsIn(['ACTIVE', 'PENDING_APPROVAL', 'SUSPENDED']) status?: string;
 }
 @Controller('api/v1/platform/masjids')
 @UseGuards(AdminSessionGuard, RolesGuard, PermissionsGuard)
