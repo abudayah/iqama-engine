@@ -9,7 +9,7 @@ function ctx(request: any) {
 describe('AdminSessionGuard', () => {
   const principal = {
     actorId: 2,
-    username: 'admin',
+    email: 'admin@example.com',
     role: 'MASJID_ADMIN' as const,
     masjidId: 8,
     authType: 'session' as const,
@@ -26,9 +26,9 @@ describe('AdminSessionGuard', () => {
       headers: { cookie: 'iqama_session=token' },
     };
     await expect(guard.canActivate(ctx(req))).resolves.toBe(true);
-    expect(req.principal).toEqual({
+    expect(req.principal).toMatchObject({
       actorId: 2,
-      username: 'admin',
+      email: 'admin@example.com',
       role: 'MASJID_ADMIN',
       masjidId: 8,
       authType: 'session',

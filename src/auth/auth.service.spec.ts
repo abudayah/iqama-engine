@@ -4,7 +4,20 @@ import { hashPassword, sha256 } from './auth.crypto';
 
 describe('AuthService', () => {
   const password = 'a-secure-test-password-123';
-  const account = { id: 3, username: 'partner-admin', passwordHash: hashPassword(password), role: 'MASJID_ADMIN', masjidId: 23, isActive: true, masjid: { id: 23, slug: 'north-masjid', name: 'North Masjid', isActive: true } };
+  const account = {
+    id: 3,
+    email: 'partner-admin@example.com',
+    passwordHash: hashPassword(password),
+    role: 'MASJID_ADMIN',
+    masjidId: 23,
+    isActive: true,
+    masjid: {
+      id: 23,
+      slug: 'north-masjid',
+      name: 'North Masjid',
+      isActive: true,
+    },
+  };
   function setup() {
     const prisma: any = {
       adminAccount: {
@@ -26,26 +39,48 @@ describe('AuthService', () => {
   }
   it('creates an opaque session after a valid partner login', async () => {
     const { prisma, service } = setup();
-    const result = await service.login(' Partner-Admin ', password);
+    const result = await service.login(' Partner-Admin@Example.com ', password);
     expect(result.account.masjidId).toBe(23);
     expect(result.token).toBeTruthy();
     expect(result.csrf).toBeTruthy();
-    expect(prisma.adminSession.create).toHaveBeenCalledWith(expect.objectContaining({
-      data: expect.objectContaining({ adminId: 3, tokenHash: expect.any(String), csrfHash: expect.any(String), expiresAt: expect.any(Date) }),
-    }));
-    expect(prisma.adminAccount.update).toHaveBeenCalledWith({ where: { id: 3 }, data: { lastLoginAt: expect.any(Date) } });
+    expect(prisma.adminSession.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          adminId: 3,
+          tokenHash: expect.any(String),
+          csrfHash: expect.any(String),
+          expiresAt: expect.any(Date),
+        }),
+      }),
+    );
+    expect(prisma.adminAccount.update).toHaveBeenCalledWith({
+      where: { id: 3 },
+      data: { lastLoginAt: expect.any(Date) },
+    });
   });
-  it('does not reveal whether a username exists', async () => {
+  it('does not reveal whether an email exists', async () => {
     const { prisma, service } = setup();
     prisma.adminAccount.findUnique.mockResolvedValue(null);
-    await expect(service.login('missing', 'wrong')).rejects.toThrow('Invalid username or password');
+    await expect(service.login('missing@example.com', 'wrong')).rejects.toThrow(
+      'Invalid email or password',
+    );
   });
   it('rejects inactive admins and admins of inactive masjids', async () => {
     const { prisma, service } = setup();
-    prisma.adminAccount.findUnique.mockResolvedValue({ ...account, isActive: false });
-    await expect(service.login(account.username, password)).rejects.toThrow('Invalid username or password');
-    prisma.adminAccount.findUnique.mockResolvedValue({ ...account, masjid: { ...account.masjid, isActive: false } });
-    await expect(service.login(account.username, password)).rejects.toThrow('Invalid username or password');
+    prisma.adminAccount.findUnique.mockResolvedValue({
+      ...account,
+      isActive: false,
+    });
+    await expect(service.login(account.email, password)).rejects.toThrow(
+      'Invalid email or password',
+    );
+    prisma.adminAccount.findUnique.mockResolvedValue({
+      ...account,
+      masjid: { ...account.masjid, isActive: false },
+    });
+    await expect(service.login(account.email, password)).rejects.toThrow(
+      'Invalid email or password',
+    );
   });
   it('authenticates and revokes sessions by digest, never by raw token', async () => {
     const { prisma, service } = setup();
@@ -56,43 +91,76 @@ describe('AuthService', () => {
       admin: account,
     });
     const principal = await service.authenticateSession(token);
-    expect(prisma.adminSession.findUnique).toHaveBeenCalledWith({ where: { tokenHash: sha256(token) }, include: { admin: { include: { masjid: true } } } });
+    expect(prisma.adminSession.findUnique).toHaveBeenCalledWith({
+      where: { tokenHash: sha256(token) },
+      include: { admin: { include: { masjid: true } } },
+    });
     expect(principal?.masjidId).toBe(23);
     await service.logout(token);
-    expect(prisma.adminSession.deleteMany).toHaveBeenCalledWith({ where: { tokenHash: sha256(token) } });
+    expect(prisma.adminSession.deleteMany).toHaveBeenCalledWith({
+      where: { tokenHash: sha256(token) },
+    });
   });
   it('rejects expired and disabled sessions', async () => {
     const { prisma, service } = setup();
-    prisma.adminSession.findUnique.mockResolvedValue({ expiresAt: new Date(0), admin: account });
+    prisma.adminSession.findUnique.mockResolvedValue({
+      expiresAt: new Date(0),
+      admin: account,
+    });
     await expect(service.authenticateSession('expired')).resolves.toBeNull();
-    prisma.adminSession.findUnique.mockResolvedValue({ expiresAt: new Date(Date.now() + 60_000), admin: { ...account, isActive: false } });
+    prisma.adminSession.findUnique.mockResolvedValue({
+      expiresAt: new Date(Date.now() + 60_000),
+      admin: { ...account, isActive: false },
+    });
     await expect(service.authenticateSession('disabled')).resolves.toBeNull();
   });
   it('authenticates only active, non-expired API credentials and records last use', async () => {
     const { prisma, service } = setup();
     prisma.apiCredential.findUnique.mockResolvedValue({
-      id: 7, keyHash: sha256('partner-key'), name: 'display', createdBy: 3, masjidId: 23,
-      scopes: JSON.stringify(['schedule:read']), revokedAt: null, expiresAt: null,
+      id: 7,
+      keyHash: sha256('partner-key'),
+      name: 'display',
+      createdBy: 3,
+      masjidId: 23,
+      scopes: JSON.stringify(['schedule:read']),
+      revokedAt: null,
+      expiresAt: null,
       masjid: { isActive: true, status: 'ACTIVE' },
     });
     const principal = await service.authenticateApiKey('partner-key');
     expect(principal?.masjidId).toBe(23);
-    expect(prisma.apiCredential.update).toHaveBeenCalledWith({ where: { id: 7 }, data: { lastUsedAt: expect.any(Date) } });
-    prisma.apiCredential.findUnique.mockResolvedValue({ revokedAt: new Date(), masjid: { isActive: true } });
+    expect(prisma.apiCredential.update).toHaveBeenCalledWith({
+      where: { id: 7 },
+      data: { lastUsedAt: expect.any(Date) },
+    });
+    prisma.apiCredential.findUnique.mockResolvedValue({
+      revokedAt: new Date(),
+      masjid: { isActive: true },
+    });
     await expect(service.authenticateApiKey('revoked')).resolves.toBeNull();
   });
   it('rejects password login for passwordless Google accounts', async () => {
     const { prisma, service } = setup();
-    prisma.adminAccount.findUnique.mockResolvedValue({ ...account, passwordHash: null });
-    await expect(service.login(account.username, password)).rejects.toThrow('Invalid username or password');
+    prisma.adminAccount.findUnique.mockResolvedValue({
+      ...account,
+      passwordHash: null,
+    });
+    await expect(service.login(account.email, password)).rejects.toThrow(
+      'Invalid email or password',
+    );
   });
   it('blocks sessions for suspended masjids while allowing pending approval sessions', async () => {
     const { prisma, service } = setup();
     prisma.adminSession.findUnique.mockResolvedValue({
       expiresAt: new Date(Date.now() + 60_000),
-      admin: { ...account, masjid: { ...account.masjid, status: 'PENDING_APPROVAL' } },
+      admin: {
+        ...account,
+        masjid: { ...account.masjid, status: 'PENDING_APPROVAL' },
+      },
     });
-    await expect(service.authenticateSession('pending')).resolves.toMatchObject({ masjidId: 23 });
+    await expect(service.authenticateSession('pending')).resolves.toMatchObject(
+      { masjidId: 23 },
+    );
     prisma.adminSession.findUnique.mockResolvedValue({
       expiresAt: new Date(Date.now() + 60_000),
       admin: { ...account, masjid: { ...account.masjid, status: 'SUSPENDED' } },
@@ -102,9 +170,11 @@ describe('AuthService', () => {
   it('rejects API credentials belonging to pending or suspended masjids', async () => {
     const { prisma, service } = setup();
     prisma.apiCredential.findUnique.mockResolvedValue({
-      id: 8, revokedAt: null, expiresAt: null, masjid: { isActive: true, status: 'PENDING_APPROVAL' },
+      id: 8,
+      revokedAt: null,
+      expiresAt: null,
+      masjid: { isActive: true, status: 'PENDING_APPROVAL' },
     });
     await expect(service.authenticateApiKey('pending-key')).resolves.toBeNull();
   });
-
 });

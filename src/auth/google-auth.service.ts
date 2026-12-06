@@ -6,7 +6,6 @@ import {
 } from '@nestjs/common';
 import {
   createPublicKey,
-  randomBytes,
   verify as verifySignature,
   type JsonWebKey,
 } from 'crypto';
@@ -166,16 +165,8 @@ export class GoogleAuthService implements OnModuleInit {
     if (process.env.ALLOW_GOOGLE_SIGNUP !== 'true') {
       throw new ForbiddenException('Google sign-up is disabled');
     }
-    const base =
-      email
-        .split('@')[0]
-        .toLowerCase()
-        .replace(/[^a-z0-9._-]/g, '')
-        .slice(0, 48) || 'user';
-    const username = `${base}-${cryptoRandomSuffix()}`;
     const account = await this.prisma.adminAccount.create({
       data: {
-        username,
         email,
         displayName: claims.name?.slice(0, 120),
         avatarUrl: claims.picture,
@@ -188,8 +179,4 @@ export class GoogleAuthService implements OnModuleInit {
     });
     return this.auth.createSessionForAccount(account.id);
   }
-}
-
-function cryptoRandomSuffix(): string {
-  return randomBytes(5).toString('hex');
 }

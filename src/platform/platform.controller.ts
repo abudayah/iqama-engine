@@ -12,6 +12,7 @@ import {
   ArrayNotEmpty,
   IsArray,
   IsBoolean,
+  IsEmail,
   IsIn,
   IsNumber,
   IsOptional,
@@ -43,18 +44,21 @@ class ProvisionMasjidDto {
     message: 'themeColor must be a 6-digit hex color (e.g. #465fff)',
   })
   themeColor?: string;
-  @IsString() @Matches(/^[a-z0-9._-]{3,64}$/) adminUsername!: string;
+  @IsEmail() adminEmail!: string;
   @IsString() @MinLength(11) adminPassword!: string;
   @IsOptional() @IsString() apiKeyName?: string;
 }
 class CreateAdminDto {
-  @IsString()
-  @Matches(/^[a-z0-9._-]{3,64}$/i)
-  username!: string;
+  @IsEmail()
+  email!: string;
 
   @IsString()
   @MinLength(11)
   password!: string;
+
+  @IsOptional()
+  @IsIn(['MASJID_OWNER', 'MASJID_ADMIN', 'MASJID_EDITOR'])
+  role?: 'MASJID_OWNER' | 'MASJID_ADMIN' | 'MASJID_EDITOR';
 }
 class CreateCredentialDto {
   @IsString() @MinLength(2) name!: string;
@@ -67,7 +71,9 @@ class CreateCredentialDto {
 class UpdateAdminDto {
   @IsOptional() @IsString() @MinLength(11) password?: string;
   @IsOptional() @IsBoolean() isActive?: boolean;
-  @IsOptional() @IsIn(['ACTIVE', 'PENDING_APPROVAL', 'SUSPENDED']) status?: string;
+  @IsOptional()
+  @IsIn(['MASJID_OWNER', 'MASJID_ADMIN', 'MASJID_EDITOR'])
+  role?: 'MASJID_OWNER' | 'MASJID_ADMIN' | 'MASJID_EDITOR';
 }
 class UpdateMasjidDto {
   @IsOptional() @IsString() @MinLength(2) name?: string;
@@ -82,7 +88,9 @@ class UpdateMasjidDto {
   })
   themeColor?: string;
   @IsOptional() @IsBoolean() isActive?: boolean;
-  @IsOptional() @IsIn(['ACTIVE', 'PENDING_APPROVAL', 'SUSPENDED']) status?: string;
+  @IsOptional()
+  @IsIn(['ACTIVE', 'PENDING_APPROVAL', 'SUSPENDED'])
+  status?: string;
 }
 @Controller('api/v1/platform/masjids')
 @UseGuards(AdminSessionGuard, RolesGuard, PermissionsGuard)
@@ -127,9 +135,10 @@ export class PlatformController {
   ) {
     return this.platform.createAdmin(
       id,
-      dto.username,
+      dto.email,
       dto.password,
       req.principal!.actorId,
+      dto.role ?? 'MASJID_ADMIN',
     );
   }
   @Get(':id/api-credentials')
