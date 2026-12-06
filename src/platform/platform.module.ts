@@ -15,6 +15,8 @@ import { MasjidLogoService } from '../storage/masjid-logo.service';
 import { PartnerCredentialsController } from './partner-credentials.controller';
 import { PartnerStaffController } from './partner-staff.controller';
 import { PlatformAccessRequestsController } from './platform-access-requests.controller';
+import { NotificationsController, MasjidOnboardingRequestsController, PlatformMasjidOnboardingRequestsController } from './notifications.controller';
+import { NotificationsService } from './notifications.service';
 @Module({
   imports: [
     PrismaModule,
@@ -33,8 +35,11 @@ import { PlatformAccessRequestsController } from './platform-access-requests.con
     PartnerCredentialsController,
     PartnerStaffController,
     PlatformAccessRequestsController,
+    NotificationsController,
+    MasjidOnboardingRequestsController,
+    PlatformMasjidOnboardingRequestsController,
   ],
-  providers: [PlatformService, MasjidLogoService],
+  providers: [PlatformService, MasjidLogoService, NotificationsService],
   exports: [PlatformService],
 })
 export class PlatformModule {}
