@@ -177,6 +177,19 @@ describe('PlatformService', () => {
       service.update(99, { name: 'missing' }, 1),
     ).rejects.toBeInstanceOf(NotFoundException);
   });
+  it('maps lifecycle status to the legacy active flag', async () => {
+    const { service, prisma } = setup();
+    await service.update(4, { status: 'ACTIVE' }, 1);
+    expect(prisma.masjid.update).toHaveBeenCalledWith({
+      where: { id: 4 },
+      data: { status: 'ACTIVE', isActive: true },
+    });
+    await service.update(4, { status: 'SUSPENDED' }, 1);
+    expect(prisma.masjid.update).toHaveBeenLastCalledWith({
+      where: { id: 4 },
+      data: { status: 'SUSPENDED', isActive: false },
+    });
+  });
   it('creates and lists masjid administrators, enforcing password policy', async () => {
     const { service, prisma } = setup();
     await expect(
