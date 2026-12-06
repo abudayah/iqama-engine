@@ -3,16 +3,20 @@ import {
   Body,
   ConflictException,
   Controller,
+  Get,
+  NotFoundException,
   Post,
   Req,
   UseGuards,
 } from '@nestjs/common';
 import {
+  IsInt,
   IsNumber,
   IsOptional,
   IsString,
   Matches,
   Max,
+  MaxLength,
   Min,
   MinLength,
 } from 'class-validator';
@@ -32,10 +36,147 @@ class CreateMasjidOnboardingDto {
   @IsOptional() @IsString() @Matches(/^#[0-9a-fA-F]{6}$/) themeColor?: string;
 }
 
+class CreateAccessRequestDto {
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  masjidId?: number;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  requestedMasjidName?: string;
+
+  @IsString()
+  @MinLength(10)
+  @MaxLength(500)
+  message!: string;
+}
+
 @Controller('api/v1/onboarding')
 @UseGuards(AdminSessionGuard)
 export class OnboardingController {
   constructor(private readonly prisma: PrismaService) {}
+
+  private assertPendingUser(principal: AuthenticatedRequest['principal']) {
+    if (
+      !principal ||
+      principal.role !== 'PENDING_USER' ||
+      principal.masjidId !== null
+    ) {
+      throw new BadRequestException(
+        'Only users without a masjid can complete onboarding',
+      );
+    }
+    return principal;
+  }
+
+  @Get('masjids')
+  async listAvailableMasjids(@Req() req: AuthenticatedRequest) {
+    this.assertPendingUser(req.principal);
+    return this.prisma.masjid.findMany({
+      where: { isActive: true, status: 'ACTIVE' },
+      select: { id: true, name: true, slug: true, address: true },
+      orderBy: { name: 'asc' },
+    });
+  }
+
+  @Get('access-request')
+  async getMyAccessRequest(@Req() req: AuthenticatedRequest) {
+    const principal = this.assertPendingUser(req.principal);
+    const request = await this.prisma.accessRequest.findUnique({
+      where: { adminAccountId: principal.actorId },
+      include: {
+        requestedMasjid: { select: { id: true, name: true, slug: true } },
+      },
+    });
+    return { request };
+  }
+
+  @Post('access-request')
+  @Throttle({ admin: { limit: 5, ttl: 300_000 } })
+  async submitAccessRequest(
+    @Body() dto: CreateAccessRequestDto,
+    @Req() req: AuthenticatedRequest,
+  ) {
+    const principal = this.assertPendingUser(req.principal);
+    const message = dto.message.trim();
+    if (message.length < 10) {
+      throw new BadRequestException(
+        'Please write a short message (at least 10 characters) explaining who you are',
+      );
+    }
+    const requestedMasjidName = dto.requestedMasjidName?.trim() || null;
+    if (
+      !dto.masjidId &&
+      (!requestedMasjidName || requestedMasjidName.length < 2)
+    ) {
+      throw new BadRequestException(
+        'Choose an existing masjid or enter a masjid name',
+      );
+    }
+
+    let resolvedMasjidId: number | null = null;
+    if (dto.masjidId !== undefined) {
+      const masjid = await this.prisma.masjid.findFirst({
+        where: { id: dto.masjidId, isActive: true, status: 'ACTIVE' },
+        select: { id: true },
+      });
+      if (!masjid) {
+        throw new NotFoundException('Selected masjid was not found');
+      }
+      resolvedMasjidId = masjid.id;
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      const existing = await tx.accessRequest.findUnique({
+        where: { adminAccountId: principal.actorId },
+      });
+      if (existing?.status === 'APPROVED') {
+        throw new ConflictException('Access request has already been approved');
+      }
+
+      const request = await tx.accessRequest.upsert({
+        where: { adminAccountId: principal.actorId },
+        update: {
+          requestedMasjidId: resolvedMasjidId,
+          requestedMasjidName: resolvedMasjidId ? null : requestedMasjidName,
+          message,
+          status: 'PENDING',
+          reviewedBy: null,
+          reviewedAt: null,
+          reviewNote: null,
+        },
+        create: {
+          adminAccountId: principal.actorId,
+          requestedMasjidId: resolvedMasjidId,
+          requestedMasjidName: resolvedMasjidId ? null : requestedMasjidName,
+          message,
+          status: 'PENDING',
+        },
+        include: {
+          requestedMasjid: { select: { id: true, name: true, slug: true } },
+        },
+      });
+
+      await tx.auditLog.create({
+        data: {
+          actorId: principal.actorId,
+          actorRole: principal.role,
+          masjidId: resolvedMasjidId,
+          action: 'ACCESS_REQUEST_SUBMITTED',
+          resourceType: 'AccessRequest',
+          resourceId: String(request.id),
+          afterJson: JSON.stringify({
+            requestedMasjidId: resolvedMasjidId,
+            requestedMasjidName: request.requestedMasjidName,
+          }),
+        },
+      });
+
+      return { request };
+    });
+  }
 
   @Post('masjid')
   @Throttle({ admin: { limit: 3, ttl: 300_000 } })
