@@ -171,16 +171,19 @@ export class CalendarOverrideService {
     hijriYear: number,
     date: string,
     prayers: unknown[],
+    masjidId = 1,
   ): Promise<void> {
     const prayersJson = prayers as Prisma.InputJsonValue;
     await this.prisma.specialPrayer.upsert({
       where: {
-        hijri_year_type: {
+        masjidId_hijri_year_type: {
+          masjidId,
           hijri_year: hijriYear,
           type,
         },
       },
       create: {
+        masjidId,
         type,
         hijri_year: hijriYear,
         date,
@@ -193,7 +196,7 @@ export class CalendarOverrideService {
     });
   }
 
-  async submitOverride(dto: SubmitOverrideDto): Promise<void> {
+  async submitOverride(dto: SubmitOverrideDto, masjidId = 1): Promise<void> {
     await this.upsertCalendarOverride(
       dto.hijriYear,
       dto.hijriMonth,
@@ -206,6 +209,7 @@ export class CalendarOverrideService {
         dto.hijriYear,
         dto.eidConfig.date,
         dto.eidConfig.prayers,
+        masjidId,
       );
     }
   }
@@ -215,6 +219,7 @@ export class CalendarOverrideService {
   async getEidPrayers(
     today: string,
     admin = false,
+    masjidId = 1,
   ): Promise<EidPrayerRecordDto[]> {
     // 1. Get current Hijri year from today
     const { year: currentHijriYear } = getHijriComponents(dayjs(today));
@@ -225,7 +230,7 @@ export class CalendarOverrideService {
       // 2. Query SpecialPrayer for an admin-submitted override
       const specialPrayer = await this.prisma.specialPrayer.findUnique({
         where: {
-          hijri_year_type: { hijri_year: currentHijriYear, type: eidType },
+          masjidId_hijri_year_type: { masjidId, hijri_year: currentHijriYear, type: eidType },
         },
       });
 

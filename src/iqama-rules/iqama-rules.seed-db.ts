@@ -31,6 +31,7 @@ export async function seedIqamaRules(
   if ((await prisma.iqamaRuleVersion.count()) > 0) return false;
   await prisma.iqamaRuleVersion.create({
     data: {
+      masjidId: 1,
       effectiveFrom,
       settings: JSON.stringify(DEFAULT_RULE_SET),
       createdBy: 'seed',
