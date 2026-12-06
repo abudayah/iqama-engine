@@ -73,7 +73,7 @@ describe('AuthService', () => {
     prisma.apiCredential.findUnique.mockResolvedValue({
       id: 7, keyHash: sha256('partner-key'), name: 'display', createdBy: 3, masjidId: 23,
       scopes: JSON.stringify(['schedule:read']), revokedAt: null, expiresAt: null,
-      masjid: { isActive: true },
+      masjid: { isActive: true, status: 'ACTIVE' },
     });
     const principal = await service.authenticateApiKey('partner-key');
     expect(principal?.masjidId).toBe(23);
