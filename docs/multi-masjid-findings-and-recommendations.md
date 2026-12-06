@@ -1,7 +1,9 @@
 # Multi-Masjid API and Admin Portal
+
 ## Findings, Recommendations, and Proposed Implementation Plan
 
 **Repositories reviewed**
+
 - [iqama-engine](https://github.com/abudayah/iqama-engine) — NestJS REST API, schedule generation, rules, and data layer.
 - [iqama-ui](https://github.com/abudayah/iqama-ui) — React admin interface and related UI.
 
@@ -44,21 +46,21 @@ Use two initial administrator roles:
 
 ### Proposed permission matrix
 
-| Capability | Platform super admin | Partner masjid admin |
-|---|:---:|:---:|
-| Create, edit, activate, or deactivate masjid profiles | Yes | No |
-| View prayer schedules | All masjids | Own masjid |
-| Customize Iqama rules | Yes | Own masjid |
-| Manage Iqama overrides | Yes | Own masjid |
-| Configure Eid prayers | Yes | Own masjid |
-| View Adhan calculation rules | Yes | Yes, read-only |
-| Change Adhan calculation rules | Yes | No |
-| View Hijri calendar/month status | Yes | Yes, read-only |
-| Adjust Hijri month length or month-end decisions | Yes | No |
-| Manage partner admin accounts | Yes | No, initially |
-| Create, rotate, or revoke partner API credentials | Yes | No, initially |
-| View or manage other masjids | Yes | No |
-| Clear global cache | Yes | No |
+| Capability                                            | Platform super admin | Partner masjid admin |
+| ----------------------------------------------------- | :------------------: | :------------------: |
+| Create, edit, activate, or deactivate masjid profiles |         Yes          |          No          |
+| View prayer schedules                                 |     All masjids      |      Own masjid      |
+| Customize Iqama rules                                 |         Yes          |      Own masjid      |
+| Manage Iqama overrides                                |         Yes          |      Own masjid      |
+| Configure Eid prayers                                 |         Yes          |      Own masjid      |
+| View Adhan calculation rules                          |         Yes          |    Yes, read-only    |
+| Change Adhan calculation rules                        |         Yes          |          No          |
+| View Hijri calendar/month status                      |         Yes          |    Yes, read-only    |
+| Adjust Hijri month length or month-end decisions      |         Yes          |          No          |
+| Manage partner admin accounts                         |         Yes          |    No, initially     |
+| Create, rotate, or revoke partner API credentials     |         Yes          |    No, initially     |
+| View or manage other masjids                          |         Yes          |          No          |
+| Clear global cache                                    |         Yes          |          No          |
 
 **Authorization must be enforced by the backend.** Hiding a button or page in React is not a security control. A partner must be denied when it calls a restricted endpoint directly, even if it manually constructs an HTTP request.
 
@@ -78,13 +80,18 @@ The engine currently reads location settings from environment variables, includi
 - `MASJID_LONGITUDE`
 - `MASJID_TIMEZONE`
 
-The schedule builder initializes its timezone from this application-level configuration. That is suitable for a single masjid, but it cannot independently calculate schedules for multiple masjids in different locations and timezones.
+The schedule builder initializes its timezone from this application-level configuration, and several other services do the same: `AdhanAdapter` captures global latitude, longitude, and timezone in its constructor; `IqamaRulesService` and `AdhanConfigService` capture the global timezone (and `AdhanConfigService.getConfig()` reads global coordinates for `recommendedHighLatitudeRule`); and `HijriCalendarController` / `CalendarOverrideService` call bare `dayjs()` (UTC under `TZ=UTC`) instead of resolving a masjid timezone. That is suitable for a single masjid, but it cannot independently calculate schedules or "today" boundaries for multiple masjids in different locations and timezones.
 
-**Recommendation:** Store latitude, longitude, and an IANA timezone on each masjid record. Pass the selected masjid's location configuration into schedule generation. Do not rely on one global location for tenant-specific schedules.
+**Recommendation:** Store latitude, longitude, and an IANA timezone on each masjid record. Pass the selected masjid's location and timezone context into schedule generation, `AdhanAdapter`, rule/config services, and Hijri date helpers. Do not rely on one global location or process timezone for tenant-specific schedules.
 
 Relevant code references:
+
 - [`iqama-engine/.env.example`](https://github.com/abudayah/iqama-engine/blob/main/.env.example)
 - [`schedule-builder.service.ts`](https://github.com/abudayah/iqama-engine/blob/main/src/schedule-builder/schedule-builder.service.ts)
+- [`adhan.adapter.ts`](https://github.com/abudayah/iqama-engine/blob/main/src/adhan/adhan.adapter.ts)
+- [`iqama-rules.service.ts`](https://github.com/abudayah/iqama-engine/blob/main/src/iqama-rules/iqama-rules.service.ts)
+- [`adhan-config.service.ts`](https://github.com/abudayah/iqama-engine/blob/main/src/adhan-config/adhan-config.service.ts)
+- [`hijri-calendar.controller.ts`](https://github.com/abudayah/iqama-engine/blob/main/src/hijri-calendar/hijri-calendar.controller.ts)
 
 ### 3.2 Authentication is currently global
 
@@ -93,6 +100,7 @@ The current `ApiKeyGuard` compares the supplied `X-API-Key` against a server-wid
 **Recommendation:** Replace the shared global credential model for partner access with individual admin accounts and masjid-scoped API credentials. Keep platform super-admin authentication separate from partner authentication.
 
 Relevant code references:
+
 - [`api-key.guard.ts`](https://github.com/abudayah/iqama-engine/blob/main/src/auth/api-key.guard.ts)
 - [`admin.controller.ts`](https://github.com/abudayah/iqama-engine/blob/main/src/admin/admin.controller.ts)
 
@@ -103,16 +111,25 @@ The reviewed Prisma schema includes configuration/data models such as:
 - `Override`
 - `CalendarOverride`
 - `SpecialPrayer`
+- `QiyamConfig`
+- `IqamaRuleVersion`
 - `AdhanConfigVersion`
 - `AdhanConfigPeriod`
 
-The reviewed implementation accesses these records without a `masjidId` tenant boundary. The schedule builder also retrieves rule versions, Eid/special-prayer data, and overrides globally.
+The reviewed implementation accesses these records without a `masjidId` tenant boundary. The schedule builder also retrieves rule versions, Eid/special-prayer data, Qiyam config, and overrides globally. Additionally:
 
-**Recommendation:** Add a tenant relationship to every record that is owned by an individual masjid, then scope every relevant read, write, update, delete, and history query to the authenticated masjid. Centrally governed configuration should be modeled separately or explicitly designated as platform-owned.
+- `OverrideService` uses raw SQL (`$queryRaw`) for SQLite date-prefix comparisons (`getOverridesForRange`, `findOverlaps`), which must explicitly include `masjidId`.
+- `IqamaRulesService` keeps single-use confirmation tokens (`previewTokens`) in an in-memory map keyed only by token ID and checks a global `latestVersionId()`; both must be bound to `masjidId`.
+- `POST /api/v1/hijri-calendar/override` currently bundles platform-owned `CalendarOverride` writes and masjid-owned `SpecialPrayer` (Eid) writes into a single endpoint, with no standalone Eid write route. That endpoint must be split so partners can manage Eid prayers without mutating `CalendarOverride`.
+
+**Recommendation:** Add a tenant relationship to every record that is owned by an individual masjid, then scope every relevant read, write, update, delete, raw SQL query, preview token, and history query to the authenticated masjid. Centrally governed configuration should be modeled separately or explicitly designated as platform-owned.
 
 Relevant code references:
+
 - [`prisma/schema.prisma`](https://github.com/abudayah/iqama-engine/blob/main/prisma/schema.prisma)
 - [`schedule-builder.service.ts`](https://github.com/abudayah/iqama-engine/blob/main/src/schedule-builder/schedule-builder.service.ts)
+- [`override.service.ts`](https://github.com/abudayah/iqama-engine/blob/main/src/override/override.service.ts)
+- [`hijri-calendar.controller.ts`](https://github.com/abudayah/iqama-engine/blob/main/src/hijri-calendar/hijri-calendar.controller.ts)
 
 ### 3.4 Schedule caching is currently not tenant-specific
 
@@ -130,10 +147,12 @@ This key does not distinguish between masjids. If multiple masjids request the s
 const cacheKey = `schedule:${masjidId}:${yearMonth}`;
 ```
 
-Cache invalidation must also be tenant-scoped. A partner updating its Iqama settings should not invalidate or alter another masjid's cached schedule. Platform-wide changes may require a deliberate multi-tenant invalidation strategy.
+Cache invalidation must also be tenant-scoped. A partner updating its Iqama settings, clearing its overrides, or updating Qiyam config must not call `cacheManager.clear()` and wipe another masjid's cached schedule. Because `cache-manager` does not natively support prefix deletion across stores, consider embedding a two-level cache epoch in the key (e.g., `schedule:${masjidId}:g${globalPolicyVersion}:t${tenantVersion}:${yearMonth}`) so both tenant-wide and platform-wide invalidations are O(1) and race-safe. Also review the `max: 100` entry cap in `src/app.module.ts`, which will thrash once multiple masjids and 365-day previews share the same in-memory cache.
 
-Relevant code reference:
+Relevant code references:
+
 - [`schedule-builder.service.ts`](https://github.com/abudayah/iqama-engine/blob/main/src/schedule-builder/schedule-builder.service.ts)
+- [`app.module.ts`](https://github.com/abudayah/iqama-engine/blob/main/src/app.module.ts)
 
 ### 3.5 The UI currently stores the API key in browser local storage
 
@@ -141,10 +160,18 @@ The reviewed `config-store.ts` stores the API key in local storage. This may be 
 
 **Recommendation:** Use username/password login for the browser portal and exchange the credentials for a secure session. Prefer a server-managed session with an `HttpOnly`, `Secure`, appropriately configured `SameSite` cookie. Keep API keys for server-to-server integrations and other clients that can protect secrets.
 
+Note two backend prerequisites when introducing cookie sessions and new auth guards:
+
+- `src/app.setup.ts` currently configures CORS with `credentials: false` and allows `origin: '*'`. Cookie-based browser auth requires `credentials: true` with explicit allowed origins, cookie parsing, and CSRF protection for state-changing requests.
+- `src/throttle/throttle.config.ts` currently detects admin routes solely by checking `guards.includes(ApiKeyGuard)`. Update `isAdminRoute` to recognize the new session/role guards and add a dedicated, stricter rate limit for the login endpoint.
+
 Do not place long-lived API credentials in `VITE_*` frontend environment variables or ship a shared master key to browser users.
 
-Relevant code reference:
+Relevant code references:
+
 - [`config-store.ts`](https://github.com/abudayah/iqama-ui/blob/main/src/store/config-store.ts)
+- [`app.setup.ts`](https://github.com/abudayah/iqama-engine/blob/main/src/app.setup.ts)
+- [`throttle.config.ts`](https://github.com/abudayah/iqama-engine/blob/main/src/throttle/throttle.config.ts)
 
 ### 3.6 The existing admin UI is reusable
 
@@ -160,6 +187,7 @@ The UI already contains useful administration functionality, including:
 The best approach is to extend the existing React admin portal with tenant-aware navigation and permissions rather than creating a completely separate partner interface.
 
 Relevant references:
+
 - [iqama-ui repository](https://github.com/abudayah/iqama-ui)
 - [`AdminPage.tsx`](https://github.com/abudayah/iqama-ui/blob/main/src/pages/AdminPage.tsx)
 
@@ -170,6 +198,7 @@ The current admin UI exposes a cache-clearing operation, and the reviewed backen
 **Recommendation:** Remove this operation from the partner admin experience. If cache refresh is needed for partner admins, provide a tenant-specific refresh operation that only affects the authenticated masjid. Retain global cache controls for platform super admins only.
 
 Relevant references:
+
 - [`AdminPage.tsx`](https://github.com/abudayah/iqama-ui/blob/main/src/pages/AdminPage.tsx)
 - [`admin.controller.ts`](https://github.com/abudayah/iqama-engine/blob/main/src/admin/admin.controller.ts)
 
@@ -181,13 +210,13 @@ Keep onboarding simple in the first release. It can be performed manually by you
 
 ### Information required from a masjid
 
-| Information | Requirement | Notes |
-|---|---|---|
-| Masjid name | Required | Display name used in the admin portal and API |
-| Masjid location | Required | Address or map location, confirmed by the platform admin |
-| Latitude | Derived/confirmed | Used for prayer-time calculation |
-| Longitude | Derived/confirmed | Used for prayer-time calculation |
-| Timezone | Derived/confirmed | Store as an IANA timezone, e.g. `America/Vancouver` |
+| Information     | Requirement       | Notes                                                    |
+| --------------- | ----------------- | -------------------------------------------------------- |
+| Masjid name     | Required          | Display name used in the admin portal and API            |
+| Masjid location | Required          | Address or map location, confirmed by the platform admin |
+| Latitude        | Derived/confirmed | Used for prayer-time calculation                         |
+| Longitude       | Derived/confirmed | Used for prayer-time calculation                         |
+| Timezone        | Derived/confirmed | Store as an IANA timezone, e.g. `America/Vancouver`      |
 
 The partner should not need to choose calculation methods, manage Hijri month lengths, or understand technical configuration during onboarding unless your platform team explicitly decides otherwise.
 
@@ -322,13 +351,13 @@ Reuse the current React admin application. The partner portal should expose only
 
 ### Proposed partner navigation
 
-| Section | Partner access | Description |
-|---|---|---|
-| Iqama | Edit | Manage the masjid's congregation-time rules and permitted overrides |
-| Ramadan & Eid | Edit | Manage Eid prayer schedule details and related partner-owned settings |
-| Adhan rules | Read-only | See the calculation rules applied to the masjid |
-| Hijri calendar | Read-only | See the current calendar/month status and centrally selected decisions |
-| Account | Limited | View account/masjid identity and sign out; credential changes can be added later |
+| Section        | Partner access | Description                                                                      |
+| -------------- | -------------- | -------------------------------------------------------------------------------- |
+| Iqama          | Edit           | Manage the masjid's congregation-time rules and permitted overrides              |
+| Ramadan & Eid  | Edit           | Manage Eid prayer schedule details and related partner-owned settings            |
+| Adhan rules    | Read-only      | See the calculation rules applied to the masjid                                  |
+| Hijri calendar | Read-only      | See the current calendar/month status and centrally selected decisions           |
+| Account        | Limited        | View account/masjid identity and sign out; credential changes can be added later |
 
 The partner portal should not expose platform-wide masjid management, credential administration, global cache clearing, or central rule editing.
 
@@ -388,6 +417,7 @@ Recommended policy:
 **Important implementation question:** The reviewed calendar override service appears to influence fallback Eid-date calculation, while the daily `hijri_date` is separately formatted using the astronomical calendar. Confirm whether a month-end adjustment is intended to shift all displayed Hijri dates. If yes, ensure the override is applied consistently throughout the date-generation path, not only to Eid fallback logic.
 
 Relevant code references:
+
 - [`calendar-override.service.ts`](https://github.com/abudayah/iqama-engine/blob/main/src/hijri-calendar/calendar-override.service.ts)
 - [`schedule-builder.service.ts`](https://github.com/abudayah/iqama-engine/blob/main/src/schedule-builder/schedule-builder.service.ts)
 
@@ -409,7 +439,10 @@ Recommended improvements for partner administration:
 
 The platform should decide whether partner admins can set the prayer times while the platform controls the date, or whether the platform controls both. The recommendation is to allow partner admins to manage their own Eid prayer times while keeping the calendar/month-end decision centrally managed.
 
+**API compatibility note:** `DailySchedule` currently exposes fixed `eid_prayer_1` and `eid_prayer_2` fields matched by the labels `'1st Eid Prayer'` and `'2nd Eid Prayer'` in `ScheduleBuilderService`. Supporting an arbitrary number of Eid prayers and custom labels in the schedule response is a breaking schema change for existing display clients; either keep `eid_prayer_1`/`eid_prayer_2` alongside a new structured array or defer arbitrary Eid slots to v2.
+
 Relevant code reference:
+
 - [`schedule-builder.service.ts`](https://github.com/abudayah/iqama-engine/blob/main/src/schedule-builder/schedule-builder.service.ts)
 
 ---
@@ -430,9 +463,10 @@ Record at least:
 
 Audit events should cover Iqama rule changes, overrides, Eid changes, credential creation/revocation, account activation/deactivation, and platform-admin changes to centrally governed settings.
 
-The review found that the Iqama rules documentation describes `createdBy` as `"admin"` because administrators currently share a password. Individual accounts will allow changes to be attributed accurately.
+The review found that `IqamaRuleVersion`, `AdhanConfigVersion`, and `AdhanConfigPeriod` already include a `createdBy` column, currently hardcoded to `"admin"` because administrators share a password. Individual accounts will allow both those existing `createdBy` fields and the new audit log to attribute changes accurately.
 
 Relevant reference:
+
 - [Iqama rules system documentation](https://github.com/abudayah/iqama-engine/blob/main/.kiro/steering/iqama-rules-system.md)
 
 ---
@@ -456,6 +490,7 @@ The review noted that the rules engine can return an error when no valid stored 
 **Do not silently treat an unconfigured Eid schedule as confirmed.** Display a clear setup status and warning until the masjid or platform admin confirms the Eid details.
 
 Relevant reference:
+
 - [Iqama rules system documentation](https://github.com/abudayah/iqama-engine/blob/main/.kiro/steering/iqama-rules-system.md)
 
 ---
@@ -484,21 +519,21 @@ The exact endpoint design should follow existing routing conventions, but the AP
 
 ### Example endpoint groups
 
-| Endpoint group (illustrative) | Intended caller | Access boundary |
-|---|---|---|
-| `POST /admin/masjids` | Platform super admin | Create a masjid |
-| `PATCH /admin/masjids/:id` | Platform super admin | Update masjid profile/location/status |
-| `POST /admin/masjids/:id/credentials` | Platform super admin | Issue or rotate credentials |
-| `GET /admin/me` | Authenticated admin | Return current account, role, and tenant context |
-| `GET /admin/iqama-rules` | Partner or platform admin | Own masjid for partner; selected/all masjids for platform admin |
-| `PUT /admin/iqama-rules` | Partner or platform admin | Write permitted settings for own masjid |
-| `GET /admin/adhan-config` | Partner or platform admin | Read applied configuration |
-| `PUT /admin/adhan-config` | Platform super admin | Central configuration only |
-| `GET /admin/hijri-calendar` | Partner or platform admin | Read applied calendar policy/status |
-| `PUT /admin/hijri-calendar` | Platform super admin | Month-end/calendar governance only |
-| `GET /admin/eid-prayers` | Partner or platform admin | Own masjid's Eid settings for partner |
-| `PUT /admin/eid-prayers` | Partner or platform admin | Own masjid's editable Eid details |
-| `GET /api/v1/masjids/:slug/schedule` | Authorized API client | Public/partner access policy to be defined; tenant-specific result |
+| Endpoint group (illustrative)                       | Intended caller           | Access boundary                                                    |
+| --------------------------------------------------- | ------------------------- | ------------------------------------------------------------------ |
+| `POST /api/v1/platform/masjids`                     | Platform super admin      | Create a masjid                                                    |
+| `PATCH /api/v1/platform/masjids/:id`                | Platform super admin      | Update masjid profile/location/status                              |
+| `POST /api/v1/platform/masjids/:id/api-credentials` | Platform super admin      | Issue or rotate credentials                                        |
+| `GET /api/v1/admin/me`                              | Authenticated admin       | Return current account, role, and tenant context                   |
+| `GET /api/v1/admin/iqama-rules`                     | Partner or platform admin | Own masjid for partner; selected/all masjids for platform admin    |
+| `PUT /api/v1/admin/iqama-rules/base`                | Partner or platform admin | Append a new Iqama rule version for own masjid                     |
+| `GET /api/v1/admin/adhan-config`                    | Partner or platform admin | Read applied configuration                                         |
+| `PUT /api/v1/admin/adhan-config/base`               | Platform super admin      | Central configuration only                                         |
+| `GET /api/v1/admin/governance/hijri-calendar`       | Partner or platform admin | Read applied calendar policy/status                                |
+| `POST /api/v1/hijri-calendar/override`              | Platform super admin      | Month-end/calendar governance only (split from Eid writes)         |
+| `GET /api/v1/admin/eid-prayers`                     | Partner or platform admin | Own masjid's Eid settings for partner                              |
+| `PUT /api/v1/admin/eid-prayers`                     | Partner or platform admin | Own masjid's editable Eid details (new dedicated route)            |
+| `GET /api/v1/masjids/:slug/schedule`                | Authorized API client     | Public/partner access policy to be defined; tenant-specific result |
 
 These are proposed endpoint shapes, not a claim that they already exist.
 
@@ -540,18 +575,18 @@ These tests should include direct HTTP/API tests, not only React component tests
 
 Avoid implementing every feature at once. The following sequence establishes tenant isolation first and then exposes the partner experience.
 
-| Phase | Work | Priority |
-|---|---|---|
-| 1 | Add Masjid model and per-masjid location/timezone configuration | Essential |
-| 2 | Introduce individual admin authentication and masjid-scoped API credentials | Essential |
-| 3 | Add tenant ownership and scoping to database models and service queries | Essential |
-| 4 | Make schedule caching and invalidation tenant-specific | Essential |
-| 5 | Add role/permission guards and platform-versus-partner admin behavior | Essential |
-| 6 | Adapt existing admin UI for partner Iqama and Eid management | Essential |
-| 7 | Add read-only Adhan and Hijri governance views for partners | Essential |
-| 8 | Add audit history and credential lifecycle management | Important |
-| 9 | Add enhanced onboarding and partner self-service account management | Later |
-| 10 | Reassess database/hosting scaling and operational tooling | Before broader rollout |
+| Phase | Work                                                                        | Priority               |
+| ----- | --------------------------------------------------------------------------- | ---------------------- |
+| 1     | Add Masjid model and per-masjid location/timezone configuration             | Essential              |
+| 2     | Introduce individual admin authentication and masjid-scoped API credentials | Essential              |
+| 3     | Add tenant ownership and scoping to database models and service queries     | Essential              |
+| 4     | Make schedule caching and invalidation tenant-specific                      | Essential              |
+| 5     | Add role/permission guards and platform-versus-partner admin behavior       | Essential              |
+| 6     | Adapt existing admin UI for partner Iqama and Eid management                | Essential              |
+| 7     | Add read-only Adhan and Hijri governance views for partners                 | Essential              |
+| 8     | Add audit history and credential lifecycle management                       | Important              |
+| 9     | Add enhanced onboarding and partner self-service account management         | Later                  |
+| 10    | Reassess database/hosting scaling and operational tooling                   | Before broader rollout |
 
 ### Suggested ownership boundaries
 
@@ -586,9 +621,9 @@ The first partner release is ready when all of the following are true:
 The architecture can proceed with the recommendations above, but the following product decisions should be explicitly settled:
 
 1. **Hijri policy:** Do all masjids follow the platform's month-end decisions, or can the platform assign a different centrally managed policy to each masjid?
-2. **Adhan configuration:** Is one Adhan configuration shared by every masjid, or can the platform assign different configurations to different masjids?
-3. **Eid ownership:** Can partner admins set Eid prayer times while the platform controls the date, as recommended?
-4. **API access:** Which schedule and read endpoints should partner API keys access? Should schedule retrieval be available without a key, or always require a credential?
+2. **Adhan configuration:** Is one Adhan configuration shared by every masjid, or can the platform assign different configurations to different masjids? Note that the current Adhan configuration includes Port Coquitlam-specific settings (e.g., `TwilightAngle`, May–July Isha `-6 min`), so sharing one config in v1 assumes all v1 partner masjids share the same geographic region and madhab.
+3. **Eid ownership and response shape:** Can partner admins set Eid prayer times while the platform controls the date, as recommended? And should v1 preserve `eid_prayer_1`/`eid_prayer_2` on `DailySchedule` for backward compatibility?
+4. **API access and legacy public routes:** Which schedule and read endpoints should partner API keys access? Should schedule retrieval be available without a key, or always require a credential? Specifically, confirm how existing unauthenticated routes (`GET /api/v1/schedule`, `GET /api/v1/hijri-calendar/*`) polled by Masjid al-Hidayah's current displays will remain backward-compatible.
 5. **Admin accounts:** Will each masjid initially have one admin account, or should the data model support multiple admins per masjid from day one?
 6. **Credential policy:** Should partner admins be required to change their initial password on first login, and what is the password-reset process?
 7. **Database:** Is SQLite acceptable for the initial pilot, with PostgreSQL planned before broader adoption, or should the migration happen as part of this project?
@@ -610,4 +645,3 @@ Keep the first release deliberately simple:
 7. Keep platform administration, centrally governed rules, credentials, and global operations under your control.
 
 **Make the system multi-tenant at the database and API level from the beginning, even if onboarding remains manual.** This is the most important architectural decision. Adding tenant boundaries later would require substantial changes to data models, service queries, schedule generation, caching, and authorization.
-

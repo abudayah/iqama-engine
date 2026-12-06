@@ -8,24 +8,24 @@
 
 Update this table as work is completed. The status values are: `Not started`, `In progress`, `Blocked`, and `Done`.
 
-| ID | Workstream | Priority | Status | Owner / PR | Notes |
-|---|---|---:|---|---|---|
-| MMB-01 | Confirm tenant and configuration rules | P0 | Not started | — | Record the decisions in this document or an ADR |
-| MMB-02 | Add masjid and administrator data models | P0 | Not started | — | Prisma schema and migration |
-| MMB-03 | Add masjid-owned configuration relationships | P0 | Not started | — | Iqama, overrides, Eid and Qiyam |
-| MMB-04 | Migrate existing single-masjid data | P0 | Not started | — | Preserve current production data |
-| MMB-05 | Add masjid context and tenant resolution | P0 | Not started | — | Trusted identity, never body-supplied tenant ID |
-| MMB-06 | Implement authentication and API credentials | P0 | Not started | — | Separate admin login from machine API keys |
-| MMB-07 | Implement role and permission guards | P0 | Not started | — | Platform admin vs masjid admin |
-| MMB-08 | Scope all admin APIs and database access | P0 | Not started | — | Prevent cross-tenant reads and writes |
-| MMB-09 | Make schedule generation tenant-aware | P0 | Not started | — | Location, timezone and configuration |
-| MMB-10 | Make schedule cache tenant-aware | P0 | Not started | — | Include in-flight work and invalidation |
-| MMB-11 | Protect platform-governed Adhan and Hijri settings | P0 | Not started | — | Partner read access; platform write access |
-| MMB-12 | Add masjid provisioning and default configuration | P1 | Not started | — | CLI/service initially; no self-service UI |
-| MMB-13 | Add audit logging | P1 | Not started | — | Actor, tenant, before/after, timestamp |
-| MMB-14 | Harden validation and operational behavior | P1 | Not started | — | Timezones, missing config, key revocation |
-| MMB-15 | Add tenant-isolation and regression tests | P0 | Not started | — | Release gate |
-| MMB-16 | Update backend API and operations documentation | P1 | Not started | — | OpenAPI, env vars, deployment and runbook |
+| ID     | Workstream                                         | Priority | Status      | Owner / PR | Notes                                                    |
+| ------ | -------------------------------------------------- | -------: | ----------- | ---------- | -------------------------------------------------------- |
+| MMB-01 | Confirm tenant and configuration rules             |       P0 | Not started | —          | Record the decisions in this document or an ADR          |
+| MMB-02 | Add masjid and administrator data models           |       P0 | Not started | —          | Prisma schema and migration                              |
+| MMB-03 | Add masjid-owned configuration relationships       |       P0 | Not started | —          | Iqama, overrides, Eid and Qiyam                          |
+| MMB-04 | Migrate existing single-masjid data                |       P0 | Not started | —          | Preserve current production data                         |
+| MMB-05 | Add masjid context and tenant resolution           |       P0 | Not started | —          | Trusted identity, never body-supplied tenant ID          |
+| MMB-06 | Implement authentication and API credentials       |       P0 | Not started | —          | Separate admin login from machine API keys               |
+| MMB-07 | Implement role and permission guards               |       P0 | Not started | —          | Platform admin vs masjid admin                           |
+| MMB-08 | Scope all admin APIs and database access           |       P0 | Not started | —          | Prevent cross-tenant reads and writes                    |
+| MMB-09 | Make schedule generation tenant-aware              |       P0 | Not started | —          | Location, timezone and configuration                     |
+| MMB-10 | Make schedule cache tenant-aware                   |       P0 | Not started | —          | Include in-flight work and invalidation                  |
+| MMB-11 | Protect platform-governed Adhan and Hijri settings |       P0 | Not started | —          | Partner read access; platform write access               |
+| MMB-12 | Add masjid provisioning and default configuration  |       P0 | Not started | —          | CLI/service initially; required by v1 Definition of Done |
+| MMB-13 | Add audit logging                                  |       P1 | Not started | —          | Actor, tenant, before/after, timestamp                   |
+| MMB-14 | Harden validation and operational behavior         |       P1 | Not started | —          | Timezones, missing config, key revocation                |
+| MMB-15 | Add tenant-isolation and regression tests          |       P0 | Not started | —          | Release gate                                             |
+| MMB-16 | Update backend API and operations documentation    |       P1 | Not started | —          | OpenAPI, env vars, deployment and runbook                |
 
 **Overall status:** Not started  
 **Release gate:** Do not enable partner masjids in production until all P0 tasks and their acceptance criteria are complete.
@@ -70,18 +70,19 @@ Update this table as work is completed. The status values are: `Not started`, `I
 
 These decisions are intentionally stated as recommended defaults so implementation can proceed without expanding the first release unnecessarily.
 
-| Decision | Recommended v1 behavior | Future extension |
-|---|---|---|
-| Tenant onboarding | Platform admin creates each masjid manually | Self-service onboarding after operational experience |
-| Masjid identifier | Internal immutable ID plus unique URL/API slug | Slug changes via controlled admin operation |
-| Schedule API tenant selection | API credential identifies the masjid; public route may also include a slug if the API is intentionally public | Multiple credentials/scopes per masjid |
-| Iqama rule versions | Separate versions for each masjid | Rule templates copied from a platform default |
-| Prayer-time overrides | Owned by one masjid | Bulk import/export |
-| Eid prayer configuration | Separate for each masjid | More advanced event types if required |
-| Adhan settings | Centrally managed and shared by all tenants | Optional platform-assigned policy profiles |
-| Hijri month-end decisions | Centrally managed and shared by all tenants | Optional platform-assigned calendar policy profiles |
-| API keys | Unique, random, revocable credential per masjid | Multiple named keys with different scopes and expiry policies |
-| Database | Keep SQLite for the first controlled pilot if it meets deployment needs | PostgreSQL when concurrency, operations or scale justify it |
+| Decision                      | Recommended v1 behavior                                                                                                                                  | Future extension                                              |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| Tenant onboarding             | Platform admin creates each masjid manually                                                                                                              | Self-service onboarding after operational experience          |
+| Masjid identifier             | Internal immutable ID plus unique URL/API slug                                                                                                           | Slug changes via controlled admin operation                   |
+| Schedule API tenant selection | API credential identifies the masjid; public route may also include a slug if the API is intentionally public                                            | Multiple credentials/scopes per masjid                        |
+| Iqama rule versions           | Separate versions for each masjid                                                                                                                        | Rule templates copied from a platform default                 |
+| Prayer-time overrides         | Owned by one masjid                                                                                                                                      | Bulk import/export                                            |
+| Eid prayer configuration      | Separate for each masjid                                                                                                                                 | More advanced event types if required                         |
+| Adhan settings                | Centrally managed and shared by all tenants (assumes v1 partners share the same region/madhab as the current Port Coquitlam settings)                    | Optional platform-assigned policy profiles                    |
+| Hijri month-end decisions     | Centrally managed and shared by all tenants                                                                                                              | Optional platform-assigned calendar policy profiles           |
+| Legacy public routes          | Keep existing unauthenticated `GET /api/v1/schedule` and `GET /api/v1/hijri-calendar/*` resolving to the primary masjid so current displays do not break | Deprecate or migrate displays to slug/key routes later        |
+| API keys                      | Unique, random, revocable credential per masjid                                                                                                          | Multiple named keys with different scopes and expiry policies |
+| Database                      | Keep SQLite for the first controlled pilot if it meets deployment needs                                                                                  | PostgreSQL when concurrency, operations or scale justify it   |
 
 ### Important calendar and timezone decision
 
@@ -95,15 +96,18 @@ For Hijri month-end decisions, the v1 recommendation is one centrally managed de
 
 The following are implementation starting points observed in the current `main` branch. Re-check the live code before making changes because files and line numbers can change.
 
-| Area | Current observation | Multi-masjid implication |
-|---|---|---|
-| Prisma schema | Uses SQLite and models such as `Override`, `CalendarOverride`, `SpecialPrayer`, `QiyamConfig`, Adhan config versions/periods and Iqama rule versions | Existing records have no tenant ownership field; ownership must be explicitly designed |
-| Authentication | `ApiKeyGuard` compares `X-API-Key` with one configured `ADMIN_PASSWORD` | Replace shared-secret authorization with per-account/per-masjid identity |
-| Admin controller | Admin routes are guarded by the shared API-key guard; override operations query records by ID or list globally | Scope every operation to the authenticated tenant or platform role |
-| Schedule builder | Captures one timezone in its constructor from application configuration | Schedule generation needs a masjid-specific timezone and location context |
-| Schedule builder | Loads rule versions, Adhan configuration, special prayers and other settings from shared tables | Each read must use the correct ownership boundary |
-| Schedule cache | In-flight schedule work and cache keys are currently based on the requested month, not the masjid | Include tenant identity in cache and in-flight keys |
-| Eid behavior | The builder defines fallback Eid times when a `SpecialPrayer` record is absent | Make missing Eid setup explicit; do not let partners unknowingly rely on placeholder times |
+| Area                        | Current observation                                                                                                                                                                                                                             | Multi-masjid implication                                                                                                                         |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Prisma schema               | Uses SQLite and models such as `Override`, `CalendarOverride`, `SpecialPrayer`, `QiyamConfig`, Adhan config versions/periods and Iqama rule versions                                                                                            | Existing records have no tenant ownership field; ownership must be explicitly designed                                                           |
+| Authentication              | `ApiKeyGuard` compares `X-API-Key` with one configured `ADMIN_PASSWORD`                                                                                                                                                                         | Replace shared-secret authorization with per-account/per-masjid identity                                                                         |
+| Admin controller            | Admin routes are guarded by the shared API-key guard; override operations query records by ID or list globally                                                                                                                                  | Scope every operation to the authenticated tenant or platform role                                                                               |
+| Schedule builder & services | `ScheduleBuilderService`, `AdhanAdapter`, `IqamaRulesService` and `AdhanConfigService` capture global location/timezone in their constructors; `HijriCalendarController` and `CalendarOverrideService` call bare `dayjs()` (UTC under `TZ=UTC`) | Pass a masjid-specific timezone and location context through schedule generation, `AdhanAdapter`, rule/config services, and Hijri helpers        |
+| Schedule builder            | Loads rule versions, Adhan configuration, special prayers and other settings from shared tables                                                                                                                                                 | Each read must use the correct ownership boundary                                                                                                |
+| Preview tokens & raw SQL    | `IqamaRulesService.previewTokens` is an in-memory map not bound to a tenant (and `latestVersionId()` is global); `OverrideService` uses `$queryRaw` with `substr(...)`; `PATCH /api/v1/admin/overrides/:id` does not reject soft-deleted rows   | Bind preview tokens and revisions to `masjidId`; add `masjidId` to raw SQL queries; reject soft-deleted rows on `PATCH`                          |
+| Hijri / Eid write coupling  | `POST /api/v1/hijri-calendar/override` bundles platform-owned `CalendarOverride` and masjid-owned `SpecialPrayer` (Eid) writes; no standalone Eid write endpoint exists                                                                         | Split Eid CRUD into dedicated masjid-scoped endpoints; keep `CalendarOverride` platform-admin-only                                               |
+| Schedule cache              | In-flight schedule work and cache keys are based only on `yearMonth`; `CacheModule` caps entries at `max: 100`; `clearAllOverrides` and `saveQiyamConfig` call `cacheManager.clear()` globally                                                  | Include tenant identity and cache epochs in cache/in-flight keys; avoid global clears on tenant writes; increase cache `max`                     |
+| CORS & throttling           | `src/app.setup.ts` sets `credentials: false` and allows `origin: '*'`; `src/throttle/throttle.config.ts` detects admin routes solely via `ApiKeyGuard`                                                                                          | Enable `credentials: true` with explicit origins + CSRF for cookie sessions; update `isAdminRoute` for new guards and add a stricter login limit |
+| Eid behavior                | The builder defines fallback Eid times when a `SpecialPrayer` record is absent and maps `'1st Eid Prayer'` / `'2nd Eid Prayer'` to fixed `eid_prayer_1` / `eid_prayer_2` fields                                                                 | Make missing Eid setup explicit and decide backward-compatible response shape before changing `DailySchedule`                                    |
 
 Useful files to inspect while implementing:
 
@@ -129,8 +133,9 @@ Useful files to inspect while implementing:
 
 - [ ] Confirm the existing masjid will become the first tenant and identify its canonical name, slug, latitude, longitude and timezone.
 - [ ] Confirm that each partner masjid owns its Iqama rule versions, prayer-time overrides, Eid prayer configuration and (if exposed) Qiyam configuration.
-- [ ] Confirm that Adhan configuration and Hijri month-end decisions are platform-owned and shared across all tenants in v1.
-- [ ] Confirm whether schedule endpoints require an API key or whether selected schedule endpoints are intentionally public. Do not make this decision implicitly while adding tenant routing.
+- [ ] Confirm that Adhan configuration and Hijri month-end decisions are platform-owned and shared across all tenants in v1, and confirm that all v1 partner masjids share the same region/madhab assumptions as the current Adhan config (e.g., `TwilightAngle`, May–July Isha `-6 min`).
+- [ ] Confirm whether schedule endpoints require an API key or whether selected schedule endpoints are intentionally public, and confirm how existing unauthenticated routes (`GET /api/v1/schedule`, `GET /api/v1/hijri-calendar/*`) polled by Masjid al-Hidayah's current display screens will remain backward-compatible (e.g., resolving to the primary masjid via a configured default slug).
+- [ ] Confirm whether v1 keeps `eid_prayer_1` / `eid_prayer_2` on `DailySchedule` for backward compatibility (optionally alongside a structured array) or defers arbitrary Eid prayer slots to v2.
 - [ ] Confirm whether a masjid may have more than one admin account in v1. Recommended: support multiple accounts in the schema even if the first provisioning process creates only one.
 - [ ] Confirm whether a masjid can have more than one API key. Recommended: allow multiple keys so keys can be rotated without downtime, even if the initial provisioning creates one.
 - [ ] Decide whether partner admin accounts may manage their own API keys. Recommended for v1: platform admin manages credentials; partner admin cannot view an existing secret and only receives a newly generated secret at creation/rotation.
@@ -250,12 +255,13 @@ The current schema has unique constraints that are global. Change them so they a
 
 ### Tasks
 
-- [ ] Add a migration that creates the initial tenant in a deterministic, repeatable manner or provide a documented one-time migration command.
+- [ ] Add a migration that creates the initial tenant in a deterministic, repeatable manner or provide a documented one-time migration command. Note: SQLite cannot `ALTER COLUMN SET NOT NULL` in place (Prisma recreates tables), so either split expand/backfill/contract across two Prisma migrations or perform deterministic SQL creation + backfill before table recreation, consistent with `AGENTS.md`.
 - [ ] Backfill `Override`, `SpecialPrayer`, `QiyamConfig` and `IqamaRuleVersion` records with the initial `masjidId`.
 - [ ] Confirm treatment of existing `CalendarOverride`, `AdhanConfigVersion` and `AdhanConfigPeriod` records as platform-owned data.
 - [ ] Ensure migration fails safely with a useful message if required legacy location/timezone configuration is missing.
 - [ ] Verify row counts and key settings before and after migration.
 - [ ] Make tenant ownership fields required after backfill.
+- [ ] Define and test how the initial `PLATFORM_ADMIN` account is bootstrapped on a migrated production database (e.g., a one-time CLI command).
 - [ ] Back up the production database before applying the migration.
 - [ ] Provide a rollback plan appropriate to the migration. Do not assume a destructive down-migration can reconstruct data after production traffic begins.
 - [ ] Update development seed data so a clean environment gets a default masjid and valid default configuration.
@@ -304,6 +310,10 @@ The current schema has unique constraints that are global. Change them so they a
 - [ ] Implement username/password verification against `AdminAccount.passwordHash`.
 - [ ] Use a modern password-hashing algorithm (for example Argon2id or bcrypt with an appropriate work factor) and follow its deployment guidance.
 - [ ] Implement a secure session or short-lived signed access-token mechanism for admin requests. For browser use, prefer secure, HttpOnly, SameSite cookies and add CSRF protection where cookie-based state-changing requests require it.
+- [ ] Update `src/app.setup.ts` to support cookie sessions: set `credentials: true` with explicit `CORS_ORIGIN` values (rejecting `origin: '*'` when credentials are enabled), register cookie parsing, and allow any required CSRF/auth headers.
+- [ ] Update `src/throttle/throttle.config.ts` so `isAdminRoute` recognizes the new session/role guards (not only `ApiKeyGuard`), and add a stricter rate-limit bucket for `POST /api/v1/auth/login`.
+- [ ] Add a one-time CLI/bootstrap procedure to create the first `PLATFORM_ADMIN` account without manual SQL editing.
+- [ ] Wire existing `createdBy` columns on `IqamaRuleVersion`, `AdhanConfigVersion`, and `AdhanConfigPeriod` to the authenticated administrator identity instead of hardcoded `'admin'`.
 - [ ] Add logout/session invalidation behavior.
 - [ ] Add rate limiting and generic failure responses to login to reduce credential guessing and username enumeration.
 - [ ] Do not return password hashes or sensitive account fields from any API response.
@@ -354,22 +364,22 @@ Tasks:
 
 ### Recommended permission matrix
 
-| Resource / action | Platform admin | Masjid admin | Tenant API key |
-|---|---:|---:|---:|
-| Create/update/disable masjid | Yes | No | No |
-| Create/disable admin accounts | Yes | No (v1) | No |
-| Create/revoke API credentials | Yes | No (v1) | No |
-| Read own schedule | Yes | Yes | Yes, with schedule scope |
-| Read own Iqama rules | Yes | Yes | Only with permitted scope |
-| Create/update own Iqama rules | Yes | Yes | No by default |
-| Manage own prayer overrides | Yes | Yes | No by default |
-| Manage own Eid configuration | Yes | Yes | No by default |
-| Read active Adhan rules | Yes | Yes | Only if explicitly exposed |
-| Change Adhan rules | Yes | No | No |
-| Read Hijri month-end decisions | Yes | Yes | Only if explicitly exposed |
-| Change Hijri month-end decisions | Yes | No | No |
-| Clear all cache / platform maintenance | Yes | No | No |
-| Read another masjid's data | Yes, when authorized | No | No |
+| Resource / action                      |       Platform admin | Masjid admin |             Tenant API key |
+| -------------------------------------- | -------------------: | -----------: | -------------------------: |
+| Create/update/disable masjid           |                  Yes |           No |                         No |
+| Create/disable admin accounts          |                  Yes |      No (v1) |                         No |
+| Create/revoke API credentials          |                  Yes |      No (v1) |                         No |
+| Read own schedule                      |                  Yes |          Yes |   Yes, with schedule scope |
+| Read own Iqama rules                   |                  Yes |          Yes |  Only with permitted scope |
+| Create/update own Iqama rules          |                  Yes |          Yes |              No by default |
+| Manage own prayer overrides            |                  Yes |          Yes |              No by default |
+| Manage own Eid configuration           |                  Yes |          Yes |              No by default |
+| Read active Adhan rules                |                  Yes |          Yes | Only if explicitly exposed |
+| Change Adhan rules                     |                  Yes |           No |                         No |
+| Read Hijri month-end decisions         |                  Yes |          Yes | Only if explicitly exposed |
+| Change Hijri month-end decisions       |                  Yes |           No |                         No |
+| Clear all cache / platform maintenance |                  Yes |           No |                         No |
+| Read another masjid's data             | Yes, when authorized |           No |                         No |
 
 ### Tasks
 
@@ -402,9 +412,10 @@ Tasks:
 - [ ] Update `findUnique`/ID-based operations so ownership is checked as part of the query where possible (or immediately verified before returning/updating the record).
 - [ ] Update create operations to set `masjidId` from trusted tenant context, not from DTO input.
 - [ ] Update update/delete operations so a record ID belonging to another masjid is not modified.
-- [ ] Update `OverrideService.assertNoOverlap` (and similar validation queries) to check overlaps only within the current masjid.
-- [ ] Scope Iqama rule history/version queries and preview endpoints to the current masjid.
-- [ ] Scope Eid/SpecialPrayer list, create, update and delete operations to the current masjid.
+- [ ] Update `OverrideService.assertNoOverlap` and raw SQL queries (`getOverridesForRange`, `findOverlaps` using `prisma.$queryRaw`) to filter by `masjidId`, and fix `PATCH /api/v1/admin/overrides/:id` to reject soft-deleted overrides (`deletedAt !== null`).
+- [ ] Scope `DELETE /api/v1/admin/overrides` (`clearAllOverrides`) to the current masjid and ensure it invalidates only that masjid's cache (never calling global `cacheManager.clear()`).
+- [ ] Scope Iqama rule history/version queries, `latestVersionId()`, preview endpoints, and in-memory `previewTokens` in `IqamaRulesService` to the current masjid.
+- [ ] Split Eid (`SpecialPrayer`) writes out of `POST /api/v1/hijri-calendar/override` into dedicated masjid-scoped Eid endpoints, and scope all Eid list/create/update/delete operations to the current masjid.
 - [ ] Scope Qiyam reads/writes if Qiyam remains tenant-configurable.
 - [ ] Review all endpoints outside `AdminController`; public schedule and calendar endpoints must also resolve the appropriate tenant configuration.
 - [ ] Review all direct Prisma calls in the codebase; do not assume controllers are the only access path.
@@ -426,8 +437,8 @@ Tasks:
 
 ### Tasks
 
-- [ ] Refactor `ScheduleBuilderService` so timezone is not captured once from global application configuration in the constructor.
-- [ ] Pass a `Masjid` context (or a strongly typed schedule context) into schedule generation.
+- [ ] Refactor `ScheduleBuilderService`, `AdhanAdapter`, `IqamaRulesService`, and `AdhanConfigService` so latitude, longitude, and timezone are not captured once from global application configuration in their constructors.
+- [ ] Pass a `Masjid` context (or a strongly typed schedule context) into schedule generation, `AdhanAdapter`, rule/config services, and `HijriCalendarController` / `CalendarOverrideService` (replacing bare `dayjs()` calls that currently assume UTC under `TZ=UTC`).
 - [ ] Update `AdhanAdapter` calls to use the tenant's latitude, longitude and timezone-aware local date.
 - [ ] Remove runtime dependence on one global `MASJID_LATITUDE`, `MASJID_LONGITUDE` and `MASJID_TIMEZONE` for tenant schedule generation.
 - [ ] Keep a controlled development/test default only where appropriate; production requests must resolve an actual masjid record.
@@ -458,8 +469,9 @@ Tasks:
 
 ### Tasks
 
-- [ ] Change schedule cache keys to include tenant identity, for example `schedule:${masjidId}:${yearMonth}`.
-- [ ] Include tenant identity in the in-flight build map key as well as the persistent cache key.
+- [ ] Change schedule cache keys to include tenant identity and two-level cache epochs, for example `schedule:${masjidId}:g${globalPolicyVersion}:t${tenantVersion}:${yearMonth}`, so both single-masjid wipes (`clearAllOverrides`, `saveQiyamConfig`, masjid location/timezone edits) and platform-wide Adhan/Hijri updates are O(1) without prefix scans or wiping other tenants.
+- [ ] Include the same tenant-and-epoch key in the in-flight build map as well as the persistent cache key.
+- [ ] Increase or configure the `CacheModule` `max: 100` entry limit in `src/app.module.ts` so multiple masjids and 365-day previews do not thrash the in-memory cache.
 - [ ] Update cache lookup, cache set and cache deletion paths to use the same key builder.
 - [ ] Change `invalidateCache` to accept tenant context for tenant-owned changes.
 - [ ] Invalidate only the affected masjid's relevant months when its Iqama rules, overrides, Eid or Qiyam configuration changes.
@@ -498,7 +510,7 @@ The final ownership decision must be recorded in MMB-01. If the product decision
 - [ ] Ensure partner masjid administrators have read-only endpoints for the active Adhan configuration and relevant effective periods.
 - [ ] Ensure partner admins can retrieve the current Hijri month-length decision and whether it is manually overridden, if those fields are already represented by the model.
 - [ ] Protect every Adhan configuration create/update/delete endpoint with a platform-admin-only permission.
-- [ ] Protect every Hijri month-end/calendar override create/update/delete endpoint with a platform-admin-only permission.
+- [ ] Split `POST /api/v1/hijri-calendar/override` so it only mutates platform-owned `CalendarOverride` (and never masjid-owned `SpecialPrayer` Eid records), and protect every Hijri month-end/calendar override create/update/delete endpoint with a platform-admin-only permission.
 - [ ] Do not rely on route names or hidden UI controls; backend authorization must reject partner write attempts.
 - [ ] Include effective dates, relevant settings and source/decision metadata in read responses where available, but do not expose secrets or internal-only fields.
 - [ ] Ensure platform admin changes are audited and trigger appropriate schedule cache invalidation.
@@ -516,7 +528,7 @@ The final ownership decision must be recorded in MMB-01. If the product decision
 
 ## MMB-12 — Add masjid provisioning and default configuration
 
-**Priority:** P1  
+**Priority:** P0  
 **Goal:** Let platform administrators create a tenant and issue credentials without manual database editing.
 
 For the first release this can be a protected service, seed/CLI command or internal-only endpoint; a public onboarding flow is not required.
@@ -564,7 +576,7 @@ For the first release this can be a protected service, seed/CLI command or inter
 ### Tasks
 
 - [ ] Add an append-only audit model/service.
-- [ ] Record actor identity and target masjid for every successful configuration mutation.
+- [ ] Record actor identity and target masjid for every successful configuration mutation (and populate existing `createdBy` columns on `IqamaRuleVersion`, `AdhanConfigVersion`, and `AdhanConfigPeriod` with the authenticated actor).
 - [ ] Record platform-wide Adhan and Hijri changes with a platform actor and affected scope.
 - [ ] Record masjid creation, activation/deactivation, admin account changes and API credential creation/revocation.
 - [ ] Record before/after values or a structured diff for configuration changes.
@@ -680,7 +692,8 @@ Create separate masjid admin accounts and API credentials, plus one platform adm
 - [ ] Document how schedule requests resolve a masjid (API credential identity, and slug behavior if applicable).
 - [ ] Document the permission matrix and the centrally governed Adhan/Hijri read-only behavior.
 - [ ] Document required masjid fields and timezone format.
-- [ ] Update OpenAPI/Swagger schemas, response examples and error responses.
+- [ ] Update API endpoint documentation, request/response examples, and error responses (note: `@nestjs/swagger` is not currently installed; add Swagger setup separately only if desired).
+- [ ] Update `README.md`, `AGENTS.md`, and `.kiro/steering/*.md` to reflect multi-tenant rules, endpoints, and environment variables.
 - [ ] Document the data migration procedure, backup requirement and rollback strategy.
 - [ ] Update environment variable documentation and remove or mark obsolete the single-masjid location variables for production tenant requests.
 - [ ] Document provisioning, deactivation, key revocation and common troubleshooting steps.
@@ -698,24 +711,24 @@ Create separate masjid admin accounts and API credentials, plus one platform adm
 
 The exact paths should follow existing controller conventions, but the responsibilities should be explicit. This is a suggested contract, not a claim that these routes already exist.
 
-| Method | Suggested route | Access | Purpose |
-|---|---|---|---|
-| `POST` | `/api/v1/auth/login` | Public, rate-limited | Authenticate a human admin |
-| `POST` | `/api/v1/auth/logout` | Authenticated admin | End session |
-| `GET` | `/api/v1/admin/me` | Authenticated admin | Return current actor and masjid context |
-| `POST` | `/api/v1/platform/masjids` | Platform admin | Provision a masjid |
-| `GET` | `/api/v1/platform/masjids` | Platform admin | List masjids |
-| `PATCH` | `/api/v1/platform/masjids/:id` | Platform admin | Update location, timezone, name or active status |
-| `POST` | `/api/v1/platform/masjids/:id/admins` | Platform admin | Create a masjid admin account |
-| `POST` | `/api/v1/platform/masjids/:id/api-credentials` | Platform admin | Generate a masjid API key |
-| `POST` | `/api/v1/platform/api-credentials/:id/revoke` | Platform admin | Revoke a key |
-| `GET` | `/api/v1/admin/iqama-rules` | Masjid admin / platform admin | Read this masjid's Iqama rules |
-| `POST` / `PATCH` | Existing Iqama rule write routes | Masjid admin for own tenant; platform admin | Manage this masjid's Iqama rules |
-| CRUD | Existing override routes | Masjid admin for own tenant; platform admin | Manage this masjid's prayer overrides |
-| CRUD | Existing Eid/SpecialPrayer routes | Masjid admin for own tenant; platform admin | Manage this masjid's Eid configuration |
-| `GET` | `/api/v1/admin/governance/adhan` | Masjid admin / platform admin | Read active Adhan rules |
-| `GET` | `/api/v1/admin/governance/hijri-calendar` | Masjid admin / platform admin | Read current month-end decisions |
-| Write | Existing Adhan/calendar write routes | Platform admin only | Change platform-governed configuration |
+| Method         | Suggested route                                                                                             | Access                                      | Purpose                                                                               |
+| -------------- | ----------------------------------------------------------------------------------------------------------- | ------------------------------------------- | ------------------------------------------------------------------------------------- |
+| `POST`         | `/api/v1/auth/login`                                                                                        | Public, rate-limited                        | Authenticate a human admin                                                            |
+| `POST`         | `/api/v1/auth/logout`                                                                                       | Authenticated admin                         | End session                                                                           |
+| `GET`          | `/api/v1/admin/me`                                                                                          | Authenticated admin                         | Return current actor and masjid context                                               |
+| `POST`         | `/api/v1/platform/masjids`                                                                                  | Platform admin                              | Provision a masjid                                                                    |
+| `GET`          | `/api/v1/platform/masjids`                                                                                  | Platform admin                              | List masjids                                                                          |
+| `PATCH`        | `/api/v1/platform/masjids/:id`                                                                              | Platform admin                              | Update location, timezone, name or active status                                      |
+| `POST`         | `/api/v1/platform/masjids/:id/admins`                                                                       | Platform admin                              | Create a masjid admin account                                                         |
+| `POST`         | `/api/v1/platform/masjids/:id/api-credentials`                                                              | Platform admin                              | Generate a masjid API key                                                             |
+| `POST`         | `/api/v1/platform/api-credentials/:id/revoke`                                                               | Platform admin                              | Revoke a key                                                                          |
+| `GET`          | `/api/v1/admin/iqama-rules`                                                                                 | Masjid admin / platform admin               | Read this masjid's Iqama rules                                                        |
+| `POST` / `PUT` | `/api/v1/admin/iqama-rules/preview`, `/api/v1/admin/iqama-rules/base`                                       | Masjid admin for own tenant; platform admin | Preview and append new Iqama rule versions (append-only)                              |
+| CRUD           | Existing `/api/v1/admin/overrides` routes                                                                   | Masjid admin for own tenant; platform admin | Manage this masjid's prayer overrides                                                 |
+| CRUD           | New `/api/v1/admin/eid-prayers` routes                                                                      | Masjid admin for own tenant; platform admin | Manage this masjid's Eid configuration (split from `/api/v1/hijri-calendar/override`) |
+| `GET`          | `/api/v1/admin/adhan-config`                                                                                | Masjid admin / platform admin               | Read active Adhan rules                                                               |
+| `GET`          | `/api/v1/admin/governance/hijri-calendar`                                                                   | Masjid admin / platform admin               | Read current month-end decisions                                                      |
+| Write          | Existing Adhan (`/api/v1/admin/adhan-config/*`) & calendar (`/api/v1/hijri-calendar/override`) write routes | Platform admin only                         | Change platform-governed configuration                                                |
 
 For tenant API keys, prefer an endpoint that resolves the masjid from the key rather than trusting a caller-supplied tenant ID. If a slug is present in the public URL, verify it matches the key's masjid.
 
