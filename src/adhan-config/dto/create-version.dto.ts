@@ -1,7 +1,7 @@
 import { IsString, IsDateString, IsInt, Min } from 'class-validator';
 
 export class CreateVersionDto {
-  /** Full AdhanSettings JSON — validated by AdhanConfigValidator */
+  /** Full AdhanSettings JSON — notBefore/notAfter are retained within this serialized payload and validated after parsing by AdhanConfigValidator. */
   @IsString()
   settings: string;
 

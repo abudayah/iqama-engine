@@ -129,6 +129,8 @@ export function resolveAdhanSettings(
           ? ps.maghribAngle
           : (entry.maghribAngle ?? null),
       offsetMinutes: ps.offsetMinutes ?? 0,
+      notBefore: ps.notBefore !== undefined ? ps.notBefore : null,
+      notAfter: ps.notAfter !== undefined ? ps.notAfter : null,
       madhab: mergedGeneral.madhab,
       highLatitudeRule: mergedGeneral.highLatitudeRule,
       polarCircleResolution: mergedGeneral.polarCircleResolution,
@@ -154,6 +156,8 @@ export function paramsKey(p: ResolvedPrayerParams): string {
     ishaAngle: p.ishaAngle,
     ishaInterval: p.ishaInterval,
     maghribAngle: p.maghribAngle,
+    notBefore: p.notBefore,
+    notAfter: p.notAfter,
     madhab: p.madhab,
     highLatitudeRule: p.highLatitudeRule,
     polarCircleResolution: p.polarCircleResolution,

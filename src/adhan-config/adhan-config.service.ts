@@ -13,6 +13,8 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import dayjs from '../dayjs';
+import { AdhanAdapter } from '../adhan/adhan.adapter';
 import { createHash, randomBytes } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { ScheduleBuilderService } from '../schedule-builder/schedule-builder.service';
@@ -22,6 +24,8 @@ import {
   validateAdhanSettings,
   validatePartialAdhanSettings,
   validatePeriodDates,
+  validateYearSweep,
+  validateResolvedPrayerBounds,
 } from './adhan-config.validator';
 import type {
   AdhanSettings,
@@ -54,6 +58,7 @@ export class AdhanConfigService {
     private readonly prisma: PrismaService,
     private readonly scheduleBuilder: ScheduleBuilderService,
     private readonly configService: ConfigService,
+    private readonly adhanAdapter: AdhanAdapter,
   ) {
     this.timezone =
       this.configService.get<string>('app.masjidTimezone') ?? 'UTC';
@@ -84,6 +89,34 @@ export class AdhanConfigService {
       select: { id: true },
     });
     return latest?.id ?? 0;
+  }
+
+
+  /**
+   * Validate the final resolved calculation (including active periods and
+   * notBefore/notAfter clamping) over 365 consecutive dates.
+   */
+  private validateResolvedYear(
+    startDate: string,
+    versions: AdhanConfigVersionRecord[],
+    periods: AdhanConfigPeriodRecord[],
+  ) {
+    const latitude = this.configService.get<number>('app.masjidLatitude');
+    const longitude = this.configService.get<number>('app.masjidLongitude');
+
+    return validateYearSweep(startDate, (date) => {
+      const resolved = resolveAdhanSettings(date, versions, periods);
+      const boundIssues = validateResolvedPrayerBounds(resolved.perPrayer);
+      if (boundIssues.some((issue) => issue.severity === 'error')) {
+        throw new Error(boundIssues[0].message);
+      }
+      const localNoon = dayjs.tz(`${date}T12:00:00`, this.timezone).toDate();
+      return this.adhanAdapter.getPrayerTimesFromConfig(localNoon, resolved, {
+        ...(latitude === undefined ? {} : { latitude }),
+        ...(longitude === undefined ? {} : { longitude }),
+        timezone: this.timezone,
+      });
+    });
   }
 
   // ── Preview token management ───────────────────────────────────────────────
@@ -215,6 +248,31 @@ export class AdhanConfigService {
           issues: result.issues,
         });
       }
+
+      const [versions, periods] = await Promise.all([
+        this.allVersions(),
+        this.allActivePeriods(),
+      ]);
+      const effectiveFrom = dto.effectiveFrom ?? this.todayInTimezone();
+      const candidate: AdhanConfigVersionRecord = {
+        id: Math.max(0, ...versions.map((version) => version.id)) + 1,
+        effectiveFrom,
+        settings: settingsJson,
+        createdBy: 'preview',
+        createdAt: new Date(),
+      };
+      const sweepIssues = this.validateResolvedYear(
+        effectiveFrom,
+        [...versions, candidate],
+        periods,
+      );
+      validationIssues = [...validationIssues, ...sweepIssues];
+      if (sweepIssues.some((issue) => issue.severity === 'error')) {
+        throw new BadRequestException({
+          message: 'Prayer order is invalid during the 365-day year sweep',
+          issues: validationIssues,
+        });
+      }
     } else {
       const result = validatePartialAdhanSettings(
         parsed as PartialAdhanSettings,
@@ -238,6 +296,35 @@ export class AdhanConfigService {
           });
         }
         validationIssues = [...validationIssues, ...dateIssues];
+        if (!dateIssues.some((issue) => issue.severity === 'error')) {
+          const [versions, periods] = await Promise.all([
+            this.allVersions(),
+            this.allActivePeriods(),
+          ]);
+          const candidate: AdhanConfigPeriodRecord = {
+            id: Math.max(0, ...periods.map((period) => period.id)) + 1,
+            label: 'Preview period',
+            startDate: dto.periodStartDate,
+            endDate: dto.periodEndDate,
+            settings: settingsJson,
+            createdBy: 'preview',
+            createdAt: new Date(),
+            updatedAt: new Date(),
+            deletedAt: null,
+          };
+          const sweepIssues = this.validateResolvedYear(
+            dto.periodStartDate,
+            versions,
+            [...periods, candidate],
+          );
+          validationIssues = [...validationIssues, ...sweepIssues];
+          if (sweepIssues.some((issue) => issue.severity === 'error')) {
+            throw new BadRequestException({
+              message: 'Prayer order is invalid during the 365-day year sweep',
+              issues: validationIssues,
+            });
+          }
+        }
       }
     }
 

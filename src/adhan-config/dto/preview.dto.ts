@@ -1,11 +1,7 @@
 import { IsString, IsDateString, IsOptional } from 'class-validator';
 
 export class PreviewDto {
-  /**
-   * The draft settings to preview.
-   * For a base version: full AdhanSettings JSON.
-   * For a period: partial AdhanSettings JSON.
-   */
+  /** Full or partial AdhanSettings JSON — includes per-prayer notBefore/notAfter bounds, validated after parsing by AdhanConfigValidator. */
   @IsString()
   settings: string;
 

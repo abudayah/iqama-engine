@@ -31,9 +31,9 @@ export const versionRow = (
   createdAt: new Date(),
 });
 
-/** The Azan settings the app is seeded with (prisma/seed-adhan-config.ts), plus the
- * summer Isha -6 minute period for every year the tests look at. */
-export function defaultAdhanConfig() {
+/** The historical seed settings plus the legacy summer Isha period. Pass
+ * unified2027=true to add the effective 2027 version and retain only 2026. */
+export function defaultAdhanConfig(unified2027 = false) {
   const settings = JSON.stringify({
     general: {
       method: 'NorthAmerica',
@@ -44,6 +44,21 @@ export function defaultAdhanConfig() {
     },
     prayers: {},
   });
+  const unifiedSettings = JSON.stringify({
+    general: {
+      method: 'NorthAmerica',
+      madhab: 'shafi',
+      highLatitudeRule: 'MiddleOfTheNight',
+      polarCircleResolution: 'Unresolved',
+      rounding: 'Nearest',
+    },
+    prayers: {
+      fajr: { notBefore: '03:15' },
+      dhuhr: { offsetMinutes: 2 },
+      maghrib: { offsetMinutes: 1 },
+      isha: { notAfter: '23:00' },
+    },
+  });
   const versions = [
     {
       id: 1,
@@ -52,8 +67,17 @@ export function defaultAdhanConfig() {
       createdBy: 'test',
       createdAt: new Date(),
     },
+    ...(unified2027
+      ? [{
+          id: 2,
+          effectiveFrom: '2027-01-01',
+          settings: unifiedSettings,
+          createdBy: 'test',
+          createdAt: new Date(),
+        }]
+      : []),
   ];
-  const periods = Array.from({ length: 12 }, (_, i) => ({
+  const allSummerPeriods = Array.from({ length: 12 }, (_, i) => ({
     id: i + 1,
     label: `Summer Isha Adjustment ${2026 + i}`,
     startDate: `${2026 + i}-05-01`,
@@ -64,6 +88,9 @@ export function defaultAdhanConfig() {
     updatedAt: new Date(),
     deletedAt: null,
   }));
+  const periods = unified2027
+    ? allSummerPeriods.filter((period) => period.startDate.slice(0, 4) === '2026')
+    : allSummerPeriods;
   return { versions, periods };
 }
 
@@ -71,13 +98,15 @@ export async function makeStack(opts: {
   rows?: IqamaRuleVersionRecord[];
   /** Use the seeded Azan config (config-resolved times) instead of the legacy adapter. */
   adhanConfig?: boolean;
+  /** Add the 2027 unified timetable version and retain only the historical 2026 summer period. */
+  unified2027?: boolean;
   /** Masjid timezone (default: UTC-7 all year). */
   tz?: string;
   /** Rows returned by the override query. */
   overrides?: unknown[];
 }) {
   const adhan = opts.adhanConfig
-    ? defaultAdhanConfig()
+    ? defaultAdhanConfig(opts.unified2027)
     : { versions: [], periods: [] };
   const rows = opts.rows ?? [versionRow(1, TEST_V1_DATE)];
   const cfg: Record<string, unknown> = {

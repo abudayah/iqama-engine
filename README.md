@@ -12,9 +12,10 @@ The Iqama Engine takes astronomical prayer times from the `adhan` library and ap
 
 ### Key Features
 
-- **Astronomical Calculations**: Uses the `adhan` library (ISNA method) for precise prayer time calculations
+- **Astronomical Calculations**: Uses the `adhan` library with effective-dated 2027 Greater Vancouver rules and per-prayer Azan bounds
 - **Simplified Asr Rule**: Seasonal fixed times (only 4 changes per year)
 - **Dynamic Fajr Rule**: Protects against sunrise with override support
+- **Dual Asr Output**: Publishes majority/Shafi'i Asr and a separate `asr_hanafi` time
 - **Admin Overrides**: Allows manual time adjustments for special occasions (Ramadan, holidays, etc.)
 - **RESTful API**: Clean, versioned API endpoints for schedule retrieval and admin management
 
@@ -118,6 +119,12 @@ Dates before the first stored version (version 1 starts on 2026-11-13) use the e
 **Operations**: `npx prisma migrate deploy && npx prisma db seed` (seeds version 1), `npx ts-node scripts/check-overrides-guardrail.ts`, `npx ts-node scripts/report-override-overlaps.ts`, and the deploy/rollback steps in `docs/iqama-rules-cutover-runbook.md`.
 
 **Security**: responses carry `helmet` headers; public routes allow 300 requests per minute per IP and all admin routes share 120 per minute (`429` beyond). Behind a reverse proxy set `TRUST_PROXY` (prefer `loopback` or the proxy's IPs/CIDRs). See `SECURITY.md`.
+
+### 2027 unified Azan configuration
+
+From **January 1, 2027**, the seeded base configuration uses NorthAmerica (ISNA 15°/15°), Shafi'i Asr, and the MiddleOfTheNight high-latitude rule. Its per-prayer adjustments are Fajr not before 03:15, Dhuhr +2 minutes, Maghrib +1 minute, and Isha not after 23:00. The historical Summer Isha -6 minute period is retained for 2026 only.
+
+Prayer bounds are inclusive `HH:mm` wall-clock times in the masjid timezone. They are applied after the configured prayer offset; schedule entries set `azan_customized: true` when either an offset or a bound changes the computed Azan. The schedule response also includes `asr_hanafi`; the existing `asr.azan` remains the majority/Shafi'i time.
 
 ## API Endpoints
 

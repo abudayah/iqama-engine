@@ -149,6 +149,36 @@ describe('resolveAdhanSettings', () => {
       expect(result.perPrayer.isha.offsetMinutes).toBe(0);
     });
 
+    it('resolves bounds from the base version', () => {
+      const versions = [
+        makeVersion(1, '1970-01-01', {
+          ...BASE_SETTINGS,
+          prayers: { fajr: { notBefore: '03:15' }, isha: { notAfter: '23:00' } },
+        }),
+      ];
+      const result = resolveAdhanSettings('2027-01-01', versions, []);
+      expect(result.perPrayer.fajr.notBefore).toBe('03:15');
+      expect(result.perPrayer.isha.notAfter).toBe('23:00');
+      expect(result.perPrayer.dhuhr.notBefore).toBeNull();
+    });
+
+    it('period overrides and explicitly clears base bounds', () => {
+      const versions = [
+        makeVersion(1, '1970-01-01', {
+          ...BASE_SETTINGS,
+          prayers: { fajr: { notBefore: '03:15', notAfter: '05:00' } },
+        }),
+      ];
+      const periods = [
+        makePeriod(1, '2027-01-01', '2027-01-31', {
+          prayers: { fajr: { notBefore: null, notAfter: '04:45' } },
+        }),
+      ];
+      const result = resolveAdhanSettings('2027-01-15', versions, periods);
+      expect(result.perPrayer.fajr.notBefore).toBeNull();
+      expect(result.perPrayer.fajr.notAfter).toBe('04:45');
+    });
+
     it('period sets offsetMinutes on a specific prayer', () => {
       const versions = [makeVersion(1, '1970-01-01')];
       const periods = [
