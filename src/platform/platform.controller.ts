@@ -18,6 +18,8 @@ class ProvisionMasjidDto {
   @IsString() @MinLength(12) adminPassword!: string;
   @IsOptional() @IsString() apiKeyName?: string;
 }
+class CreateAdminDto { @IsString() @MinLength(3) username!: string; @IsString() @MinLength(12) password!: string; }
+class CreateCredentialDto { @IsString() @MinLength(2) name!: string; @IsOptional() scopes?: string[]; }
 class UpdateMasjidDto {
   @IsOptional() @IsString() @MinLength(2) name?: string;
   @IsOptional() @IsString() address?: string;
@@ -42,11 +44,11 @@ export class PlatformController {
     return this.platform.update(id, dto, req.principal!.actorId);
   }
   @Post(':id/admins')
-  createAdmin(@Param('id', ParseIntPipe) id: number, @Body() dto: { username: string; password: string }, @Req() req: AuthenticatedRequest) {
+  createAdmin(@Param('id', ParseIntPipe) id: number, @Body() dto: CreateAdminDto, @Req() req: AuthenticatedRequest) {
     return this.platform.createAdmin(id, dto.username, dto.password, req.principal!.actorId);
   }
   @Post(':id/api-credentials')
-  createCredential(@Param('id', ParseIntPipe) id: number, @Body() dto: { name: string; scopes?: string[] }, @Req() req: AuthenticatedRequest) {
+  createCredential(@Param('id', ParseIntPipe) id: number, @Body() dto: CreateCredentialDto, @Req() req: AuthenticatedRequest) {
     return this.platform.createCredential(id, dto.name, dto.scopes ?? ['schedule:read', 'hijri:read'], req.principal!.actorId);
   }
   @Post(':id/api-credentials/:credentialId/revoke')

@@ -125,6 +125,6 @@ export class HijriCalendarController {
 
     // Invalidate cache for Ramadan months (month 9)
     // Since we don't know exact Gregorian dates, clear all cache
-    await this.scheduleBuilder.invalidateCache(undefined, undefined, 0);
+    await this.scheduleBuilder.invalidateCache(undefined, undefined, 1);
   }
 }

@@ -1,5 +1,6 @@
 import { BadRequestException, Body, Controller, Get, Headers, NotFoundException, Param, ParseIntPipe, Patch, Post, Put, Req, UseGuards } from '@nestjs/common';
-import { IsDateString, IsIn, IsInt, IsNumber, IsOptional, IsString, Max, Min, MinLength } from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsDateString, IsIn, IsInt, IsNumber, IsOptional, IsString, Matches, Max, Min, MinLength, ValidateNested } from 'class-validator';
+import { Type } from 'class-transformer';
 import { PrismaService } from '../prisma/prisma.service';
 import { ScheduleBuilderService } from '../schedule-builder/schedule-builder.service';
 import { OverrideService } from '../override/override.service';
@@ -23,11 +24,12 @@ class MasjidLocationDto {
   @IsOptional() @IsString() name?: string;
   @IsOptional() @IsString() address?: string;
 }
+class EidSlotDto { @IsString() @MinLength(1) label!: string; @IsString() @Matches(/^([01]\\d|2[0-3]):[0-5]\\d$/) time!: string; }
 class EidPrayerDto {
   @IsIn(['EID_AL_FITR','EID_AL_ADHA']) type!: string;
   @IsInt() hijriYear!: number;
   @IsDateString() date!: string;
-  prayers!: { label: string; time: string }[];
+  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(8) @ValidateNested({ each: true }) @Type(() => EidSlotDto) prayers!: EidSlotDto[];
 }
 class QiyamDto { @IsInt() hijriYear!: number; @IsString() @MinLength(5) start_time!: string; }
 @Controller('api/v1/partner/admin')

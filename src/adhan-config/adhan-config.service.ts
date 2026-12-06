@@ -543,6 +543,7 @@ export class AdhanConfigService {
     await this.scheduleBuilder.invalidateCache(
       existing.startDate,
       existing.endDate,
+      0,
     );
     if (newStart !== existing.startDate || newEnd !== existing.endDate) {
       await this.scheduleBuilder.invalidateCache(newStart, newEnd, 0);
@@ -578,6 +579,7 @@ export class AdhanConfigService {
     await this.scheduleBuilder.invalidateCache(
       existing.startDate,
       existing.endDate,
+      0,
     );
   }
 }
