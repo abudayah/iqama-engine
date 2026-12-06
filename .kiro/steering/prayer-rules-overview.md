@@ -11,10 +11,11 @@ This document explains the Islamic prayer time (Iqama) calculation rules used in
 
 ## Azan Calculation Method
 
-- **Method**: ISNA (Islamic Society of North America) — 15° for both Fajr and Isha
-- **High Latitude Rule**: `TwilightAngle` — caps Fajr and Isha in June/July when the 15° angle is unreachable at ~49.3°N. Zero effect on all other months.
-- **Madhab**: Shafi'i (for Asr)
-- **Rationale**: Aligns with IslamicFinder and FCNA guidance for Canada. See `PRAYER_TIMES_GUIDE.md` for full details.
+- **Through 2026**: NorthAmerica (ISNA, 15°/15°), Shafi'i Asr, and the historical `TwilightAngle` high-latitude rule. The legacy Summer Isha -6 minute period remains in 2026.
+- **From 2027-01-01**: NorthAmerica (15°/15°), Shafi'i Asr, `MiddleOfTheNight` high-latitude rule, Fajr floor `03:15`, Dhuhr offset `+2` minutes, Maghrib offset `+1` minute, and Isha cap `23:00`.
+- Per-prayer `notBefore` / `notAfter` bounds are inclusive local wall-clock times (`HH:mm`) in the masjid timezone. A bound clamps the computed Azan after its configured offset.
+- The API exposes majority/Shafi'i Asr as `asr.azan` and also exposes Hanafi Asr as `asr_hanafi`.
+- See `PRAYER_TIMES_GUIDE.md` for calculation background and references.
 
 ## Glossary
 

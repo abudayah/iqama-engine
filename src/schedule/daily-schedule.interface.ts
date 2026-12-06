@@ -23,6 +23,8 @@ export interface DailySchedule {
   sunrise: string; // HH:mm
   dhuhr: PrayerEntry;
   asr: PrayerEntry;
+  /** Hanafi Asr Azan time (`HH:mm`); `asr.azan` remains majority/Shafi'i. */
+  asr_hanafi: string;
   maghrib: PrayerEntry;
   isha: PrayerEntry;
   /** Eid prayer times injected when the date is an Eid day */

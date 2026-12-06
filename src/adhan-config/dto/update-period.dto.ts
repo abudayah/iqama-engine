@@ -13,6 +13,7 @@ export class UpdatePeriodDto {
   @IsDateString()
   endDate?: string;
 
+  /** Partial AdhanSettings JSON; prayer bounds remain in this serialized payload and are validated after parsing. */
   @IsOptional()
   @IsString()
   settings?: string;

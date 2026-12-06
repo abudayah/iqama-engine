@@ -27,6 +27,8 @@ function makeResolved(
     ishaInterval: null,
     maghribAngle: null,
     offsetMinutes: 0,
+    notBefore: null,
+    notAfter: null,
     madhab: 'shafi',
     highLatitudeRule: 'TwilightAngle',
     polarCircleResolution: 'Unresolved',
@@ -208,18 +210,60 @@ describe('AdhanAdapter', () => {
       );
     });
 
-    it('Hanafi Asr is later than Shafi Asr', () => {
+    it('Hanafi Asr is later than majority/Shafi Asr', () => {
       const date = new Date('2025-06-15T12:00:00.000Z');
-      const shafi = adapter.getPrayerTimesFromConfig(
+      const result = adapter.getPrayerTimesFromConfig(
         date,
         makeResolved({ madhab: 'shafi' }),
       );
-      const hanafi = adapter.getPrayerTimesFromConfig(
-        date,
-        makeResolved({ madhab: 'hanafi' }),
-      );
 
-      expect(hanafi.asr.valueOf()).toBeGreaterThan(shafi.asr.valueOf());
+      expect(result.asrHanafi.valueOf()).toBeGreaterThan(result.asr.valueOf());
+    });
+
+    it('clamps configured prayer times to inclusive bounds', () => {
+      const date = new Date('2025-06-15T12:00:00.000Z');
+      const resolved = makeResolved();
+      resolved.perPrayer.fajr = {
+        ...resolved.perPrayer.fajr,
+        notBefore: '05:00',
+      };
+      resolved.perPrayer.maghrib = {
+        ...resolved.perPrayer.maghrib,
+        notAfter: '18:00',
+      };
+
+      const result = adapter.getPrayerTimesFromConfig(date, resolved);
+      expect(result.fajr.format('HH:mm')).toBe('05:00');
+      expect(result.maghrib.format('HH:mm')).toBe('18:00');
+      expect(result.azanClamped.fajr).toBe(true);
+      expect(result.azanClamped.maghrib).toBe(true);
+    });
+
+    it('anchors a post-midnight Isha cap to the requested local prayer date', () => {
+      const date = new Date('2027-06-15T12:00:00.000Z');
+      const resolved = makeResolved({ highLatitudeRule: 'MiddleOfTheNight' });
+      resolved.perPrayer.isha = {
+        ...resolved.perPrayer.isha,
+        notAfter: '23:00',
+      };
+
+      const result = adapter.getPrayerTimesFromConfig(date, resolved);
+      expect(result.isha.format('YYYY-MM-DD')).toBe('2027-06-15');
+      expect(result.isha.format('HH:mm')).toBe('23:00');
+      expect(result.azanClamped.isha).toBe(true);
+    });
+
+    it('returns timezone-aware Hanafi Asr and accepts location overrides', () => {
+      const date = new Date('2027-06-15T12:00:00.000Z');
+      const result = adapter.getPrayerTimesFromConfig(date, makeResolved(), {
+        latitude: 49.2652047,
+        longitude: -122.7878735,
+        timezone: 'UTC',
+      });
+
+      expect(result.asrHanafi.valueOf()).toBeGreaterThan(result.asr.valueOf());
+      expect(result.asrHanafi.format('Z')).toBe('+00:00');
+      expect(result.asr.format('Z')).toBe('+00:00');
     });
 
     it('handles MuslimWorldLeague method without throwing', () => {

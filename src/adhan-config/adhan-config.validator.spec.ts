@@ -2,6 +2,8 @@ import {
   validateAdhanSettings,
   validatePartialAdhanSettings,
   validatePeriodDates,
+  validateYearSweep,
+  validateResolvedPrayerBounds,
 } from './adhan-config.validator';
 import type { AdhanSettings, PartialAdhanSettings } from './adhan-config.types';
 
@@ -102,6 +104,35 @@ describe('validateAdhanSettings', () => {
     expect(result.issues.some((i) => i.severity === 'warning')).toBe(true);
   });
 
+  it.each(['3:15', '24:00', '12:60', 'not-a-time'])(
+    'rejects invalid notBefore value %s',
+    (notBefore) => {
+      const result = validateAdhanSettings({
+        ...VALID_BASE,
+        prayers: { fajr: { notBefore } },
+      });
+      expect(result.valid).toBe(false);
+      expect(result.issues.some((issue) => issue.field === 'prayers.fajr.notBefore')).toBe(true);
+    },
+  );
+
+  it('accepts null bounds and valid HH:mm bounds', () => {
+    const result = validateAdhanSettings({
+      ...VALID_BASE,
+      prayers: { fajr: { notBefore: '03:15' }, isha: { notAfter: null } },
+    });
+    expect(result.valid).toBe(true);
+  });
+
+  it('rejects notBefore later than notAfter', () => {
+    const result = validateAdhanSettings({
+      ...VALID_BASE,
+      prayers: { fajr: { notBefore: '05:00', notAfter: '04:59' } },
+    });
+    expect(result.valid).toBe(false);
+    expect(result.issues.some((issue) => issue.message.includes('notBefore'))).toBe(true);
+  });
+
   it('accepts a valid offset within soft limit', () => {
     const settings: AdhanSettings = {
       ...VALID_BASE,
@@ -160,5 +191,53 @@ describe('validatePeriodDates', () => {
   it('warns for a range over one year', () => {
     const issues = validatePeriodDates('2025-01-01', '2026-06-01');
     expect(issues.some((i) => i.severity === 'warning')).toBe(true);
+  });
+});
+
+
+describe('validateResolvedPrayerBounds', () => {
+  it('rejects a bound conflict after base and period settings are merged', () => {
+    const empty = { notBefore: null, notAfter: null };
+    const issues = validateResolvedPrayerBounds({
+      fajr: { ...empty, notBefore: '05:00', notAfter: '04:59' },
+      sunrise: empty,
+      dhuhr: empty,
+      asr: empty,
+      maghrib: empty,
+      isha: empty,
+    });
+    expect(issues).toHaveLength(1);
+    expect(issues[0].field).toBe('prayers.fajr');
+  });
+});
+
+describe('validateYearSweep', () => {
+  const ordered = (day: number) => ({
+    fajr: { valueOf: () => day + 1 },
+    sunrise: { valueOf: () => day + 2 },
+    dhuhr: { valueOf: () => day + 3 },
+    asr: { valueOf: () => day + 4 },
+    maghrib: { valueOf: () => day + 5 },
+    isha: { valueOf: () => day + 6 },
+  });
+
+  it('checks all 365 dates in the sweep', () => {
+    const visited: string[] = [];
+    const issues = validateYearSweep('2027-01-01', (date) => {
+      visited.push(date);
+      return ordered(visited.length * 10);
+    });
+    expect(issues).toHaveLength(0);
+    expect(visited).toHaveLength(365);
+    expect(visited[0]).toBe('2027-01-01');
+    expect(visited[364]).toBe('2027-12-31');
+  });
+
+  it('rejects an order violation after bounds are applied', () => {
+    const issues = validateYearSweep('2027-01-01', (date) => ({
+      ...ordered(0),
+      fajr: { valueOf: () => date === '2027-01-03' ? 20 : 1 },
+    }));
+    expect(issues.some((issue) => issue.field === 'yearSweep.2027-01-03')).toBe(true);
   });
 });

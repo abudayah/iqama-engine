@@ -10,7 +10,7 @@ export class CreatePeriodDto {
   @IsDateString()
   endDate: string;
 
-  /** Partial AdhanSettings JSON — validated by AdhanConfigValidator */
+  /** Partial AdhanSettings JSON — includes per-prayer notBefore/notAfter bounds, validated after parsing by AdhanConfigValidator. */
   @IsString()
   settings: string;
 

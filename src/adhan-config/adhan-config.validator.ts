@@ -11,6 +11,7 @@ import type {
   GeneralSettings,
   PrayerSettings,
   PrayerKey,
+  ResolvedPrayerParams,
 } from './adhan-config.types';
 
 export interface ValidationIssue {
@@ -171,6 +172,34 @@ function validatePrayerSettings(
       );
   }
 
+  const timeBounds = [
+    ['notBefore', ps.notBefore],
+    ['notAfter', ps.notAfter],
+  ] as const;
+  for (const [field, value] of timeBounds) {
+    if (
+      value !== undefined &&
+      value !== null &&
+      !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value)
+    ) {
+      issues.push(
+        err(
+          `${prefix}.${field}`,
+          `${field} must be a valid 24-hour HH:mm time (00:00–23:59)`,
+        ),
+      );
+    }
+  }
+  if (
+    ps.notBefore != null &&
+    ps.notAfter != null &&
+    /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(ps.notBefore) &&
+    /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(ps.notAfter) &&
+    ps.notBefore > ps.notAfter
+  ) {
+    issues.push(err(`${prefix}`, 'notBefore must be on or before notAfter'));
+  }
+
   if (ps.offsetMinutes !== undefined) {
     if (!Number.isInteger(ps.offsetMinutes))
       issues.push(
@@ -307,5 +336,108 @@ export function validatePeriodDates(
       issues.push(warn('endDate', 'Period is longer than one year'));
   }
 
+  return issues;
+}
+
+
+/**
+ * Validate bound pairs after base-version and active-period merging. This catches
+ * conflicts split across configuration layers (for example, a period floor that
+ * exceeds a base-version cap).
+ */
+export function validateResolvedPrayerBounds(
+  perPrayer: Record<
+    PrayerKey,
+    Pick<ResolvedPrayerParams, 'notBefore' | 'notAfter'>
+  >,
+): ValidationIssue[] {
+  const issues: ValidationIssue[] = [];
+  for (const prayer of VALID_PRAYERS) {
+    const params = perPrayer[prayer];
+    const { notBefore, notAfter } = params;
+    if (
+      notBefore != null &&
+      notAfter != null &&
+      /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(notBefore) &&
+      /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(notAfter) &&
+      notBefore > notAfter
+    ) {
+      issues.push(
+        err(
+          `prayers.${prayer}`,
+          'Resolved notBefore must be on or before notAfter',
+        ),
+      );
+    }
+  }
+  return issues;
+}
+
+/**
+ * Check strict prayer order over 365 consecutive local-calendar dates.
+ * The callback must return the adapter's final (offset + bound-clamped) times.
+ * Keeping calculation outside this module makes the rule validator pure and
+ * allows the service to use the same resolver/adapter path as production.
+ */
+export type SweepPrayerTime = { valueOf(): number };
+export type SweepPrayerTimes = Pick<
+  Record<PrayerKey, SweepPrayerTime>,
+  'fajr' | 'sunrise' | 'dhuhr' | 'asr' | 'maghrib' | 'isha'
+>;
+
+export function validateYearSweep(
+  startDate: string,
+  getPrayerTimes: (date: string) => SweepPrayerTimes,
+): ValidationIssue[] {
+  const issues: ValidationIssue[] = [];
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(startDate)) {
+    return [err('yearSweep.startDate', 'startDate must be YYYY-MM-DD')];
+  }
+
+  const cursor = new Date(`${startDate}T00:00:00.000Z`);
+  if (
+    Number.isNaN(cursor.getTime()) ||
+    cursor.toISOString().slice(0, 10) !== startDate
+  ) {
+    return [err('yearSweep.startDate', 'startDate must be a valid calendar date')];
+  }
+
+  const order: PrayerKey[] = [
+    'fajr',
+    'sunrise',
+    'dhuhr',
+    'asr',
+    'maghrib',
+    'isha',
+  ];
+  for (let offset = 0; offset < 365; offset++) {
+    const date = new Date(cursor);
+    date.setUTCDate(cursor.getUTCDate() + offset);
+    const dateString = date.toISOString().slice(0, 10);
+    try {
+      const times = getPrayerTimes(dateString);
+      for (let index = 0; index < order.length - 1; index++) {
+        const earlier = order[index];
+        const later = order[index + 1];
+        if (!(times[earlier].valueOf() < times[later].valueOf())) {
+          issues.push(
+            err(
+              `yearSweep.${dateString}`,
+              `Prayer order violated: ${earlier} must be before ${later}`,
+            ),
+          );
+          break;
+        }
+      }
+    } catch (error) {
+      issues.push(
+        err(
+          `yearSweep.${dateString}`,
+          `Unable to calculate prayer times: ${error instanceof Error ? error.message : String(error)}`,
+        ),
+      );
+      break;
+    }
+  }
   return issues;
 }

@@ -348,6 +348,7 @@ export class ScheduleBuilderService {
           ...(azanCustomized['asr'] ? { azan_customized: true } : {}),
           ...(clamped['asr'] ? { iqama_clamped: true } : {}),
         },
+        asr_hanafi: formatHHmm(raw.asrHanafi ?? raw.asr),
         maghrib: {
           azan: formatHHmm(raw.maghrib),
           iqama: finalIqama.maghrib,
@@ -413,7 +414,8 @@ export class ScheduleBuilderService {
         for (const key of ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha']) {
           azanCustomized[key] =
             (resolved.perPrayer[key as keyof typeof resolved.perPrayer]
-              ?.offsetMinutes ?? 0) !== 0;
+              ?.offsetMinutes ?? 0) !== 0 ||
+            raw.azanClamped[key as keyof typeof raw.azanClamped] === true;
         }
         return {
           raw,

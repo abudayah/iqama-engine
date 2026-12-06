@@ -23,32 +23,32 @@ Support the Greater Vancouver 2027 unified prayer timetable across multiple part
 
 ## Phase 1 — Greater Vancouver 2027 Unified Timetable (Azan Rules + Hanafi Asr)
 
-- [ ] 1. Extend `AdhanConfig` with per-prayer time bounds (`notBefore` / `notAfter`)
-  - [ ] 1.1 Add optional `notBefore?: string | null` and `notAfter?: string | null` (`HH:mm`) to `PrayerSettings` and resolved `notBefore: string | null` / `notAfter: string | null` to `ResolvedPrayerParams` in `src/adhan-config/adhan-config.types.ts`
-  - [ ] 1.2 Update `src/adhan-config/dto/` (`create-version.dto.ts`, `create-period.dto.ts`, `update-period.dto.ts`, `preview.dto.ts`) so `notBefore` and `notAfter` pass `ValidationPipe` (`whitelist: true`)
-  - [ ] 1.3 Update `src/adhan-config/adhan-config.validator.ts`:
+- [x] 1. Extend `AdhanConfig` with per-prayer time bounds (`notBefore` / `notAfter`)
+  - [x] 1.1 Add optional `notBefore?: string | null` and `notAfter?: string | null` (`HH:mm`) to `PrayerSettings` and optional resolved `notBefore?: string | null` / `notAfter?: string | null` to `ResolvedPrayerParams` in `src/adhan-config/adhan-config.types.ts`
+  - [x] 1.2 Update `src/adhan-config/dto/` (`create-version.dto.ts`, `create-period.dto.ts`, `update-period.dto.ts`, `preview.dto.ts`) so `notBefore` and `notAfter` pass `ValidationPipe` (`whitelist: true`)
+  - [x] 1.3 Update `src/adhan-config/adhan-config.validator.ts`:
     - Validate `HH:mm` 24-hour format (`00:00`–`23:59`) when set
     - Reject `notBefore > notAfter` when both are set on the same prayer
     - Run the year-sweep sanity check with bounds applied so prayer order (`fajr < sunrise < dhuhr < asr < maghrib < isha`) holds on all 365 days
-  - [ ] 1.4 Update `src/adhan-config/adhan-config.resolver.ts` to merge `notBefore` / `notAfter` from base version + active periods (supporting explicit `null` in a period to clear a base bound)
+  - [x] 1.4 Update `src/adhan-config/adhan-config.resolver.ts` to merge `notBefore` / `notAfter` from base version + active periods (supporting explicit `null` in a period to clear a base bound)
 
-- [ ] 2. Apply Azan bounds and compute Hanafi Asr in `AdhanAdapter`
-  - [ ] 2.1 Add `asrHanafi: Dayjs` to `RawPrayerTimes` in `src/adhan/adhan.adapter.ts`
-  - [ ] 2.2 Accept masjid coordinates and timezone as parameters (instead of relying only on global env vars) so each masjid calculates Azan for its own location
-  - [ ] 2.3 In `getPrayerTimesFromConfig`, clamp each prayer's computed time against `notBefore` (floor) and `notAfter` (cap) in the masjid's timezone using `src/rules/time-utils.ts` (never `.hour()` / `.minute()` setters on tz-aware `Dayjs`)
-  - [ ] 2.4 Compute `asrHanafi` using `Madhab.Hanafi` with the resolved `asr` parameters
+- [x] 2. Apply Azan bounds and compute Hanafi Asr in `AdhanAdapter`
+  - [x] 2.1 Add `asrHanafi: Dayjs` to `RawPrayerTimes` in `src/adhan/adhan.adapter.ts`
+  - [x] 2.2 Accept masjid coordinates and timezone as parameters (instead of relying only on global env vars) so each masjid calculates Azan for its own location
+  - [x] 2.3 In `getPrayerTimesFromConfig`, clamp each prayer's computed time against `notBefore` (floor) and `notAfter` (cap) in the masjid's timezone using `src/rules/time-utils.ts` (never `.hour()` / `.minute()` setters on tz-aware `Dayjs`)
+  - [x] 2.4 Compute `asrHanafi` using `Madhab.Hanafi` with the resolved `asr` parameters
 
-- [ ] 3. Expose `asr_hanafi` and clamped flag in `ScheduleBuilderService`
-  - [ ] 3.1 Add `asr_hanafi: string` (`HH:mm`) to `DailySchedule` in `src/schedule/daily-schedule.interface.ts`
-  - [ ] 3.2 Populate `asr_hanafi` in `src/schedule-builder/schedule-builder.service.ts`
-  - [ ] 3.3 Set `azan_customized: true` on a `PrayerEntry` when its Azan time was either offset (`offsetMinutes !== 0`) or clamped by `notBefore` / `notAfter`
-  - [ ] 3.4 Verify `buildWeeklyContext` / `getWeeklyCtx` uses the config-resolved (and clamped) Azan times for Fajr and Isha weekly windows
+- [x] 3. Expose `asr_hanafi` and clamped flag in `ScheduleBuilderService`
+  - [x] 3.1 Add `asr_hanafi: string` (`HH:mm`) to `DailySchedule` in `src/schedule/daily-schedule.interface.ts`
+  - [x] 3.2 Populate `asr_hanafi` in `src/schedule-builder/schedule-builder.service.ts`
+  - [x] 3.3 Set `azan_customized: true` on a `PrayerEntry` when its Azan time was either offset (`offsetMinutes !== 0`) or clamped by `notBefore` / `notAfter`
+  - [x] 3.4 Verify `buildWeeklyContext` / `getWeeklyCtx` uses the config-resolved (and clamped) Azan times for Fajr and Isha weekly windows
 
-- [ ] 4. Seed the 2027 Unified Greater Vancouver Azan config
-  - [ ] 4.1 Update `prisma/seed-adhan-config.ts` to idempotently create an `AdhanConfigVersion` with `effectiveFrom: '2027-01-01'` (even when an older `1970-01-01` version already exists):
+- [x] 4. Seed the 2027 Unified Greater Vancouver Azan config
+  - [x] 4.1 Update `prisma/seed-adhan-config.ts` to idempotently create an `AdhanConfigVersion` with `effectiveFrom: '2027-01-01'` (even when an older `1970-01-01` version already exists):
     - `general`: `method: 'NorthAmerica'`, `madhab: 'shafi'`, `highLatitudeRule: 'MiddleOfTheNight'`, `polarCircleResolution: 'Unresolved'`, `rounding: 'Nearest'`
     - `prayers`: `fajr: { notBefore: '03:15' }`, `dhuhr: { offsetMinutes: 2 }`, `maghrib: { offsetMinutes: 1 }`, `isha: { notAfter: '23:00' }`
-  - [ ] 4.2 Stop seeding the legacy `Summer Isha Adjustment` (`-6 min` May–Jul) period for years `>= 2027` while leaving `2026` untouched
+  - [x] 4.2 Stop seeding the legacy `Summer Isha Adjustment` (`-6 min` May–Jul) period for years `>= 2027` while leaving `2026` untouched
 
 ---
 
@@ -94,13 +94,13 @@ _(Builds on `docs/multi-masjid-backend-tasks.md` `MMB-01`–`MMB-16`, updated to
 ## Phase 3 — Tests, Snapshot Verification, Docs & PR
 
 - [ ] 9. Tests and snapshot verification
-  - [ ] 9.1 Unit tests for `notBefore`/`notAfter` validator, resolver, `AdhanAdapter` clamping, `asrHanafi`, and `TZ=UTC` timezone safety
-  - [ ] 9.2 Concrete 2027 date tests (Jan 1, May 21, Jun 15, Jul 18, Dec 21) cross-checked against the Greater Vancouver 2027 timetable
+  - [x] 9.1 Unit tests for `notBefore`/`notAfter` validator, resolver, `AdhanAdapter` clamping, `asrHanafi`, and `TZ=UTC` timezone safety
+  - [x] 9.2 Concrete 2027 date tests (Jan 1, May 21, Jun 15, Jul 18, Dec 21) cross-checked against the Greater Vancouver 2027 timetable
   - [ ] 9.3 Tenant-isolation, auth, and RBAC tests: super admin provisioning (masjid + user + API key), partner login, partner cannot edit Adhan rules (`403`), partner cannot read/write another masjid's data, API key resolves only its own masjid's schedule
-  - [ ] 9.4 Run `src/iqama-rules/iqama-rules.snapshot.spec.ts`, review any 2027 summer Iqama diffs, and update `src/iqama-rules/fixtures/iqama-snapshot.json` only after review
+  - [x] 9.4 Run `src/iqama-rules/iqama-rules.snapshot.spec.ts`, review any 2027 summer Iqama diffs, and update `src/iqama-rules/fixtures/iqama-snapshot.json` only after review
 
 - [ ] 10. Documentation, checks, and PRs
   - [ ] 10.1 Sync updated ownership decisions (per-masjid Hijri override & location) into `docs/multi-masjid-backend-tasks.md` and `docs/multi-masjid-findings-and-recommendations.md`
-  - [ ] 10.2 Update `.kiro/steering/` docs and `README.md`
-  - [ ] 10.3 Run `npm run lint`, `npm run test:cov`, and `npm run build`
-  - [ ] 10.4 Ship in focused PRs on feature branches into `main` (recommended: PR 1 = Phase 1 2027 timetable, PR 2 = Phase 2 multi-masjid auth/provisioning/tenancy)
+  - [x] 10.2 Update `.kiro/steering/` docs and `README.md`
+  - [x] 10.3 Run `npm run lint`, `npm run test:cov`, and `npm run build`
+  - [x] 10.4 Ship in focused PRs on feature branches into `main` (recommended: PR 1 = Phase 1 2027 timetable, PR 2 = Phase 2 multi-masjid auth/provisioning/tenancy)

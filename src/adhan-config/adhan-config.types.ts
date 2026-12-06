@@ -46,6 +46,10 @@ export interface PrayerSettings {
   maghribAngle?: number;
   /** Maps to adhan `adjustments` — NOT methodAdjustments */
   offsetMinutes?: number;
+  /** Earliest permitted Azan time, inclusive, in the masjid timezone (HH:mm). */
+  notBefore?: string | null;
+  /** Latest permitted Azan time, inclusive, in the masjid timezone (HH:mm). */
+  notAfter?: string | null;
 }
 
 /** Full Adhan settings document (stored as JSON in AdhanConfigVersion.settings) */
@@ -69,6 +73,8 @@ export interface ResolvedPrayerParams {
   ishaInterval: number | null;
   maghribAngle: number | null;
   offsetMinutes: number;
+  notBefore?: string | null;
+  notAfter?: string | null;
   madhab: MadhabName;
   highLatitudeRule: HighLatitudeRuleName;
   polarCircleResolution: PolarCircleResolutionName;

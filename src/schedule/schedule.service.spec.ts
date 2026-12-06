@@ -17,6 +17,7 @@ describe('ScheduleService', () => {
     sunrise: '05:30',
     dhuhr: { azan: '13:15', iqama: '13:45' },
     asr: { azan: '17:30', iqama: '18:00' },
+    asr_hanafi: '18:15',
     maghrib: { azan: '21:00', iqama: '21:05' },
     isha: { azan: '22:45', iqama: '23:00' },
     metadata: {
