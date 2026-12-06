@@ -35,8 +35,14 @@ class ProvisionMasjidDto {
   @IsNumber() @Min(-90) @Max(90) latitude!: number;
   @IsNumber() @Min(-180) @Max(180) longitude!: number;
   @IsString() timezone!: string;
+  @IsOptional()
+  @IsString()
+  @Matches(/^#[0-9a-fA-F]{6}$/, {
+    message: 'themeColor must be a 6-digit hex color (e.g. #465fff)',
+  })
+  themeColor?: string;
   @IsString() @Matches(/^[a-z0-9._-]{3,64}$/) adminUsername!: string;
-  @IsString() @MinLength(12) adminPassword!: string;
+  @IsString() @MinLength(11) adminPassword!: string;
   @IsOptional() @IsString() apiKeyName?: string;
 }
 class CreateAdminDto {
@@ -45,7 +51,7 @@ class CreateAdminDto {
   username!: string;
 
   @IsString()
-  @MinLength(12)
+  @MinLength(11)
   password!: string;
 }
 class CreateCredentialDto {
@@ -57,7 +63,7 @@ class CreateCredentialDto {
   scopes?: string[];
 }
 class UpdateAdminDto {
-  @IsOptional() @IsString() @MinLength(12) password?: string;
+  @IsOptional() @IsString() @MinLength(11) password?: string;
   @IsOptional() @IsBoolean() isActive?: boolean;
 }
 class UpdateMasjidDto {
@@ -66,6 +72,12 @@ class UpdateMasjidDto {
   @IsOptional() @IsNumber() @Min(-90) @Max(90) latitude?: number;
   @IsOptional() @IsNumber() @Min(-180) @Max(180) longitude?: number;
   @IsOptional() @IsString() timezone?: string;
+  @IsOptional()
+  @IsString()
+  @Matches(/^#[0-9a-fA-F]{6}$/, {
+    message: 'themeColor must be a 6-digit hex color (e.g. #465fff)',
+  })
+  themeColor?: string;
   @IsOptional() @IsBoolean() isActive?: boolean;
 }
 @Controller('api/v1/platform/masjids')

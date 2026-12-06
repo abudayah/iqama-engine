@@ -52,6 +52,12 @@ class MasjidLocationDto {
   @IsOptional() @IsString() timezone?: string;
   @IsOptional() @IsString() name?: string;
   @IsOptional() @IsString() address?: string;
+  @IsOptional()
+  @IsString()
+  @Matches(/^#[0-9a-fA-F]{6}$/, {
+    message: 'themeColor must be a 6-digit hex color (e.g. #465fff)',
+  })
+  themeColor?: string;
 }
 
 export class EidSlotDto {
