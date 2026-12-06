@@ -107,3 +107,8 @@ The module uses the `dayjs-hijri` plugin via `(date as any).calendar('hijri')`.
   - `2026-03-09` = Hijri 9/20 → qiyam ✓
   - `2026-03-18` = Hijri 9/29 → qiyam ✓
   - `2026-03-19` = Hijri 9/30 → no qiyam
+
+
+## Multi-masjid ownership
+
+Hijri month-length CalendarOverride records are platform-wide and remain controlled by platform administrators. Eid prayer slots (SpecialPrayer) and QiyamConfig are masjid-owned. Always scope Eid and Qiyam reads/writes by the authenticated masjid ID. Partner admins can read the global Hijri month-length decision but cannot submit or delete it. Use the masjid IANA timezone to derive the current local Gregorian/Hijri date.

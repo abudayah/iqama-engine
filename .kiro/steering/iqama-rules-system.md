@@ -164,3 +164,8 @@ After any 422 the UI must discard the preview and ask for a new one.
 - Check existing overrides against the guardrail: `npx ts-node scripts/check-overrides-guardrail.ts` (read-only)
 - List overrides that overlap for the same prayer: `npx ts-node scripts/report-override-overlaps.ts` (read-only; deletes nothing; the newest override wins on shared days)
 - `npx prisma db seed` runs `prisma/seed.ts`, which seeds Adhan config and Iqama rules (both idempotent)
+
+
+## Multi-masjid ownership
+
+IqamaRuleVersion is tenant-owned. Each masjid has an independent effective-dated rule history and preview revision. Every lookup, revision check, preview token, save, and schedule preview must bind to the same masjid ID. Preview tokens are single-use and cannot be replayed across tenants. Schedule generation and cache invalidation must carry the tenant ID; never fall back to tenant 1 for an explicitly requested partner tenant.
