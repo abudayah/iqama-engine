@@ -6,9 +6,10 @@ export const SEED_EFFECTIVE_FROM = '2026-11-13';
 /** Minimal slice of the Prisma client used by the seed (keeps it testable). */
 export interface IqamaRuleSeedClient {
   iqamaRuleVersion: {
-    count(): Promise<number>;
+    count(args?: { where?: { masjidId: number } }): Promise<number>;
     create(args: {
       data: {
+        masjidId: number;
         effectiveFrom: string;
         settings: string;
         createdBy: string;
@@ -28,7 +29,7 @@ export async function seedIqamaRules(
   prisma: IqamaRuleSeedClient,
   effectiveFrom: string = SEED_EFFECTIVE_FROM,
 ): Promise<boolean> {
-  if ((await prisma.iqamaRuleVersion.count()) > 0) return false;
+  if ((await prisma.iqamaRuleVersion.count({ where: { masjidId: 1 } })) > 0) return false;
   await prisma.iqamaRuleVersion.create({
     data: {
       masjidId: 1,

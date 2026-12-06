@@ -1,0 +1,26 @@
+import { Controller, Get, Query, Req, UseGuards } from '@nestjs/common';
+import { PartnerApiKeyGuard } from '../auth/partner-api-key.guard';
+import type { AuthenticatedRequest } from '../auth/auth.types';
+import { CalendarOverrideService } from '../hijri-calendar/calendar-override.service';
+import { QiyamConfigService } from '../hijri-calendar/qiyam-config.service';
+import { AdhanConfigService } from '../adhan-config/adhan-config.service';
+import { PrismaService } from '../prisma/prisma.service';
+import { getHijriComponents } from '../hijri-calendar/hijri-utils';
+import dayjs from '../dayjs';
+@Controller('api/v1/partner')
+@UseGuards(PartnerApiKeyGuard)
+export class PartnerReadController {
+  constructor(private readonly prisma:PrismaService,private readonly calendar:CalendarOverrideService,private readonly qiyam:QiyamConfigService,private readonly adhan:AdhanConfigService){}
+  @Get('governance/adhan-config') getAdhan(){return this.adhan.getConfig();}
+  @Get('governance/hijri-calendar') getHijri(){return this.calendar.getStatus();}
+  @Get('hijri-calendar/eid-prayers') async getEid(@Req() req:AuthenticatedRequest,@Query('date') date?:string){
+    const masjid=await this.prisma.masjid.findUnique({where:{id:req.principal!.masjidId!}});
+    const today=date&&/^\d{4}-\d{2}-\d{2}$/.test(date)?date:dayjs().tz(masjid!.timezone).format('YYYY-MM-DD');
+    return this.calendar.getEidPrayers(today,false,masjid!.id);
+  }
+  @Get('hijri-calendar/qiyam-config') async getQiyam(@Req() req:AuthenticatedRequest){
+    const masjid=await this.prisma.masjid.findUnique({where:{id:req.principal!.masjidId!}});
+    const hijriYear=getHijriComponents(dayjs().tz(masjid!.timezone)).year;
+    return this.qiyam.getForYear(hijriYear,masjid!.id);
+  }
+}

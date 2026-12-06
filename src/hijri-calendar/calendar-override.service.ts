@@ -214,6 +214,10 @@ export class CalendarOverrideService {
     }
   }
 
+  async deleteSpecialPrayer(type: string, hijriYear: number, masjidId = 1): Promise<void> {
+    await this.prisma.specialPrayer.deleteMany({ where: { masjidId, type, hijri_year: hijriYear } });
+  }
+
   // Task 2.3: Return Eid prayer records that fall within the 3-day approach window.
   // When admin=true, skip the window filter and return all saved records.
   async getEidPrayers(

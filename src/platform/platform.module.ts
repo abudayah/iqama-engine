@@ -3,5 +3,12 @@ import { PrismaModule } from '../prisma/prisma.module';
 import { AuthModule } from '../auth/auth.module';
 import { PlatformController } from './platform.controller';
 import { PlatformService } from './platform.service';
-@Module({ imports: [PrismaModule, AuthModule], controllers: [PlatformController], providers: [PlatformService] })
+import { PartnerAdminController } from './partner-admin.controller';
+import { PartnerReadController } from './partner-read.controller';
+import { ScheduleBuilderModule } from '../schedule-builder/schedule-builder.module';
+import { OverrideModule } from '../override/override.module';
+import { IqamaRulesModule } from '../iqama-rules/iqama-rules.module';
+import { HijriCalendarModule } from '../hijri-calendar/hijri-calendar.module';
+import { AdhanConfigModule } from '../adhan-config/adhan-config.module';
+@Module({ imports: [PrismaModule, AuthModule, ScheduleBuilderModule, OverrideModule, IqamaRulesModule, HijriCalendarModule, AdhanConfigModule], controllers: [PlatformController, PartnerAdminController, PartnerReadController], providers: [PlatformService] })
 export class PlatformModule {}

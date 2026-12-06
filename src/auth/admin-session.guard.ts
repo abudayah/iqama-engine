@@ -1,6 +1,7 @@
 import { CanActivate, ExecutionContext, Injectable, UnauthorizedException, ForbiddenException } from '@nestjs/common';
 import type { Response } from 'express';
 import { AuthService } from './auth.service';
+import { sha256 } from './auth.crypto';
 import type { AuthenticatedRequest } from './auth.types';
 function cookie(req: AuthenticatedRequest, name: string): string | undefined {
   const header = req.headers.cookie ?? '';
@@ -18,7 +19,7 @@ export class AdminSessionGuard implements CanActivate {
     if (!session) throw new UnauthorizedException('Admin session expired or invalid');
     if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
       const csrf = req.headers['x-csrf-token'];
-      if (!csrf || typeof csrf !== 'string' || session.csrfHash !== (await import('./auth.crypto')).sha256(csrf)) {
+      if (!csrf || typeof csrf !== 'string' || session.csrfHash !== sha256(csrf)) {
         throw new ForbiddenException('CSRF validation failed');
       }
     }
