@@ -245,6 +245,7 @@ export class PlatformService {
     name: string,
     scopes: string[],
     actorId: number,
+    actorRole = 'PLATFORM_ADMIN',
   ) {
     if (!(await this.prisma.masjid.findUnique({ where: { id: masjidId } }))) {
       throw new NotFoundException('Masjid not found');
@@ -269,7 +270,7 @@ export class PlatformService {
     await this.prisma.auditLog.create({
       data: {
         actorId,
-        actorRole: 'PLATFORM_ADMIN',
+        actorRole,
         masjidId,
         action: 'API_CREDENTIAL_CREATED',
         resourceType: 'ApiCredential',
@@ -369,7 +370,7 @@ export class PlatformService {
     });
   }
 
-  async revokeCredential(id: number, actorId: number, masjidId: number) {
+  async revokeCredential(id: number, actorId: number, masjidId: number, actorRole = 'PLATFORM_ADMIN') {
     const existing = await this.prisma.apiCredential.findFirst({
       where: { id, masjidId },
     });
@@ -381,7 +382,7 @@ export class PlatformService {
     await this.prisma.auditLog.create({
       data: {
         actorId,
-        actorRole: 'PLATFORM_ADMIN',
+        actorRole,
         masjidId: existing.masjidId,
         action: 'API_CREDENTIAL_REVOKED',
         resourceType: 'ApiCredential',
