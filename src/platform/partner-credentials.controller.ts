@@ -11,6 +11,7 @@ import {
   Body,
   Controller,
   Get,
+  Headers,
   Param,
   ParseIntPipe,
   Post,
@@ -38,25 +39,44 @@ class CreatePartnerCredentialDto {
 export class PartnerCredentialsController {
   constructor(private readonly platform: PlatformService) {}
 
-  private tenant(req: AuthenticatedRequest) {
-    if (!req.principal?.masjidId) {
-      throw new BadRequestException('Masjid account required');
+  private tenant(req: AuthenticatedRequest, header?: string): number {
+    if (
+      ['MASJID_OWNER', 'MASJID_ADMIN', 'MASJID_EDITOR'].includes(
+        req.principal?.role ?? '',
+      ) &&
+      req.principal?.masjidId
+    ) {
+      return req.principal.masjidId;
     }
-    return req.principal.masjidId;
+    if (
+      req.principal?.role === 'PLATFORM_ADMIN' &&
+      header &&
+      /^\d+$/.test(header) &&
+      Number(header) > 0
+    ) {
+      return Number(header);
+    }
+    throw new BadRequestException(
+      'Platform admins must provide x-masjid-id; partner admins are bound to their own masjid',
+    );
   }
 
   @Get()
-  list(@Req() req: AuthenticatedRequest) {
-    return this.platform.listCredentials(this.tenant(req));
+  list(
+    @Req() req: AuthenticatedRequest,
+    @Headers('x-masjid-id') headerId?: string,
+  ) {
+    return this.platform.listCredentials(this.tenant(req, headerId));
   }
 
   @Post()
   create(
     @Body() dto: CreatePartnerCredentialDto,
     @Req() req: AuthenticatedRequest,
+    @Headers('x-masjid-id') headerId?: string,
   ) {
     return this.platform.createCredential(
-      this.tenant(req),
+      this.tenant(req, headerId),
       dto.name,
       dto.scopes ?? ['schedule:read', 'hijri:read'],
       req.principal!.actorId,
@@ -68,11 +88,12 @@ export class PartnerCredentialsController {
   revoke(
     @Param('id', ParseIntPipe) id: number,
     @Req() req: AuthenticatedRequest,
+    @Headers('x-masjid-id') headerId?: string,
   ) {
     return this.platform.revokeCredential(
       id,
       req.principal!.actorId,
-      this.tenant(req),
+      this.tenant(req, headerId),
       req.principal!.role,
     );
   }

@@ -9,6 +9,18 @@ import { DEFAULT_RULE_SET } from './../src/iqama-rules/iqama-rules.seed';
  * Mock PrismaService — returns empty overrides so no DB connection is needed.
  */
 const mockPrismaService = {
+  masjid: {
+    findUnique: vi.fn().mockResolvedValue({
+      id: 1,
+      slug: 'masjid-al-hidayah',
+      name: 'Masjid al-Hidayah',
+      isActive: true,
+      status: 'ACTIVE',
+      latitude: 49.2652047,
+      longitude: -122.7878735,
+      timezone: 'America/Vancouver',
+    }),
+  },
   override: {
     findMany: vi.fn().mockResolvedValue([]),
   },

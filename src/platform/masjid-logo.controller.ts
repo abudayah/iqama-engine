@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  Headers,
   HttpCode,
   HttpStatus,
   NotFoundException,
@@ -32,27 +33,56 @@ export class MasjidLogoController {
     private readonly logos: MasjidLogoService,
   ) {}
 
+  private tenant(req: AuthenticatedRequest, header?: string): number {
+    if (
+      ['MASJID_OWNER', 'MASJID_ADMIN', 'MASJID_EDITOR'].includes(
+        req.principal?.role ?? '',
+      ) &&
+      req.principal?.masjidId
+    ) {
+      return req.principal.masjidId;
+    }
+    if (
+      req.principal?.role === 'PLATFORM_ADMIN' &&
+      header &&
+      /^\d+$/.test(header) &&
+      Number(header) > 0
+    ) {
+      return Number(header);
+    }
+    throw new BadRequestException(
+      'Platform admins must provide x-masjid-id; partner admins are bound to their own masjid',
+    );
+  }
+
   @Post('api/v1/partner/admin/masjid/logo')
   @UseGuards(AdminSessionGuard, PermissionsGuard)
   @Permissions('masjid:profile:write')
-  @UseInterceptors(FileInterceptor('file', {
-    storage: memoryStorage(),
-    limits: { fileSize: 2 * 1024 * 1024, files: 1 },
-  }))
+  @UseInterceptors(
+    FileInterceptor('file', {
+      storage: memoryStorage(),
+      limits: { fileSize: 2 * 1024 * 1024, files: 1 },
+    }),
+  )
   async upload(
     @UploadedFile() file: { buffer: Buffer } | undefined,
     @Req() req: AuthenticatedRequest,
+    @Headers('x-masjid-id') headerId?: string,
   ) {
-    const masjidId = req.principal?.masjidId;
-    if (!masjidId) throw new BadRequestException('Masjid account required');
-    if (!file?.buffer?.length) throw new BadRequestException('An image file is required');
+    const masjidId = this.tenant(req, headerId);
+    if (!file?.buffer?.length)
+      throw new BadRequestException('An image file is required');
     let saved: { key: string; bytes: number; mimeType: 'image/webp' };
     try {
       saved = await this.logos.save(masjidId, file.buffer);
     } catch {
-      throw new BadRequestException('Upload must be a valid PNG, JPEG or WebP image');
+      throw new BadRequestException(
+        'Upload must be a valid PNG, JPEG or WebP image',
+      );
     }
-    const before = await this.prisma.masjid.findUnique({ where: { id: masjidId } });
+    const before = await this.prisma.masjid.findUnique({
+      where: { id: masjidId },
+    });
     if (!before) {
       await this.logos.delete(saved.key);
       throw new NotFoundException('Masjid not found');
@@ -63,7 +93,12 @@ export class MasjidLogoController {
       await this.prisma.$transaction([
         this.prisma.masjid.update({
           where: { id: masjidId },
-          data: { logoKey: saved.key, logoUrl, logoMimeType: saved.mimeType, logoUpdatedAt: updatedAt },
+          data: {
+            logoKey: saved.key,
+            logoUrl,
+            logoMimeType: saved.mimeType,
+            logoUpdatedAt: updatedAt,
+          },
         }),
         this.prisma.auditLog.create({
           data: {
@@ -74,7 +109,10 @@ export class MasjidLogoController {
             resourceType: 'Masjid',
             resourceId: String(masjidId),
             beforeJson: JSON.stringify({ logoKey: before.logoKey }),
-            afterJson: JSON.stringify({ logoKey: saved.key, bytes: saved.bytes }),
+            afterJson: JSON.stringify({
+              logoKey: saved.key,
+              bytes: saved.bytes,
+            }),
           },
         }),
       ]);
@@ -90,15 +128,24 @@ export class MasjidLogoController {
   @HttpCode(HttpStatus.NO_CONTENT)
   @UseGuards(AdminSessionGuard, PermissionsGuard)
   @Permissions('masjid:profile:write')
-  async remove(@Req() req: AuthenticatedRequest) {
-    const masjidId = req.principal?.masjidId;
-    if (!masjidId) throw new BadRequestException('Masjid account required');
-    const before = await this.prisma.masjid.findUnique({ where: { id: masjidId } });
+  async remove(
+    @Req() req: AuthenticatedRequest,
+    @Headers('x-masjid-id') headerId?: string,
+  ) {
+    const masjidId = this.tenant(req, headerId);
+    const before = await this.prisma.masjid.findUnique({
+      where: { id: masjidId },
+    });
     if (!before) throw new NotFoundException('Masjid not found');
     await this.prisma.$transaction([
       this.prisma.masjid.update({
         where: { id: masjidId },
-        data: { logoKey: null, logoUrl: null, logoMimeType: null, logoUpdatedAt: null },
+        data: {
+          logoKey: null,
+          logoUrl: null,
+          logoMimeType: null,
+          logoUpdatedAt: null,
+        },
       }),
       this.prisma.auditLog.create({
         data: {
@@ -121,7 +168,12 @@ export class MasjidLogoController {
     @Res({ passthrough: true }) response: Response,
   ) {
     const masjid = await this.prisma.masjid.findUnique({ where: { slug } });
-    if (!masjid || !masjid.isActive || masjid.status !== 'ACTIVE' || !masjid.logoKey) {
+    if (
+      !masjid ||
+      !masjid.isActive ||
+      masjid.status !== 'ACTIVE' ||
+      !masjid.logoKey
+    ) {
       throw new NotFoundException('Masjid logo not found');
     }
     const bytes = await this.logos.read(masjid.logoKey);

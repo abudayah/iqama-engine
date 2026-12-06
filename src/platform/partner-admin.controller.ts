@@ -38,6 +38,7 @@ import { QiyamConfigService } from '../hijri-calendar/qiyam-config.service';
 import { AdhanConfigService } from '../adhan-config/adhan-config.service';
 import { AdminSessionGuard } from '../auth/admin-session.guard';
 import { RolesGuard } from '../auth/roles.guard';
+import { Roles } from '../auth/roles.decorator';
 import { PermissionsGuard } from '../auth/permissions.guard';
 import { Permissions } from '../auth/permissions.decorator';
 import type { AuthenticatedRequest } from '../auth/auth.types';
@@ -101,6 +102,7 @@ class QiyamDto {
 
 @Controller('api/v1/partner/admin')
 @UseGuards(AdminSessionGuard, RolesGuard, PermissionsGuard)
+@Roles('PLATFORM_ADMIN', 'MASJID_OWNER', 'MASJID_ADMIN', 'MASJID_EDITOR')
 export class PartnerAdminController {
   constructor(
     private readonly prisma: PrismaService,
@@ -113,7 +115,12 @@ export class PartnerAdminController {
   ) {}
 
   private tenant(req: AuthenticatedRequest, header?: string): number {
-    if (['MASJID_OWNER', 'MASJID_ADMIN', 'MASJID_EDITOR'].includes(req.principal?.role ?? '') && req.principal?.masjidId) {
+    if (
+      ['MASJID_OWNER', 'MASJID_ADMIN', 'MASJID_EDITOR'].includes(
+        req.principal?.role ?? '',
+      ) &&
+      req.principal?.masjidId
+    ) {
       return req.principal.masjidId;
     }
     if (
@@ -179,7 +186,8 @@ export class PartnerAdminController {
         afterJson: JSON.stringify(dto),
       },
     });
-    return updated;
+    const { logoKey: _logoKey, ...safeUpdated } = updated;
+    return safeUpdated;
   }
 
   @Get('overrides')

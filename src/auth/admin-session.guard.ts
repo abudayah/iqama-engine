@@ -34,10 +34,15 @@ export class AdminSessionGuard implements CanActivate {
     req.principal = {
       actorId: session.actorId,
       username: session.username,
+      email: session.email,
+      displayName: session.displayName,
+      avatarUrl: session.avatarUrl,
       role: session.role,
       masjidId: session.masjidId,
+      masjidStatus: session.masjidStatus,
       authType: session.authType,
       scopes: session.scopes,
+      permissions: session.permissions,
     };
     return true;
   }

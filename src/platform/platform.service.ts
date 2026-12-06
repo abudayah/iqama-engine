@@ -247,8 +247,19 @@ export class PlatformService {
     actorId: number,
     actorRole = 'PLATFORM_ADMIN',
   ) {
-    if (!(await this.prisma.masjid.findUnique({ where: { id: masjidId } }))) {
+    const masjid = await this.prisma.masjid.findUnique({
+      where: { id: masjidId },
+    });
+    if (!masjid) {
       throw new NotFoundException('Masjid not found');
+    }
+    if (
+      actorRole !== 'PLATFORM_ADMIN' &&
+      (!masjid.isActive || masjid.status !== 'ACTIVE')
+    ) {
+      throw new BadRequestException(
+        'API credentials can only be created after masjid approval',
+      );
     }
     const allowed = new Set(['schedule:read', 'hijri:read']);
     if (!scopes.length || scopes.some((scope) => !allowed.has(scope))) {
@@ -289,7 +300,10 @@ export class PlatformService {
 
   async listAdmins(masjidId: number) {
     return this.prisma.adminAccount.findMany({
-      where: { masjidId, role: { in: ['MASJID_OWNER', 'MASJID_ADMIN', 'MASJID_EDITOR'] } },
+      where: {
+        masjidId,
+        role: { in: ['MASJID_OWNER', 'MASJID_ADMIN', 'MASJID_EDITOR'] },
+      },
       select: {
         id: true,
         username: true,
@@ -307,7 +321,11 @@ export class PlatformService {
     input: { password?: string; isActive?: boolean },
   ) {
     const existing = await this.prisma.adminAccount.findFirst({
-      where: { id: adminId, masjidId, role: { in: ['MASJID_OWNER', 'MASJID_ADMIN', 'MASJID_EDITOR'] } },
+      where: {
+        id: adminId,
+        masjidId,
+        role: { in: ['MASJID_OWNER', 'MASJID_ADMIN', 'MASJID_EDITOR'] },
+      },
     });
     if (!existing) {
       throw new NotFoundException('Masjid administrator not found');
@@ -370,7 +388,12 @@ export class PlatformService {
     });
   }
 
-  async revokeCredential(id: number, actorId: number, masjidId: number, actorRole = 'PLATFORM_ADMIN') {
+  async revokeCredential(
+    id: number,
+    actorId: number,
+    masjidId: number,
+    actorRole = 'PLATFORM_ADMIN',
+  ) {
     const existing = await this.prisma.apiCredential.findFirst({
       where: { id, masjidId },
     });
