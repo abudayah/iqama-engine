@@ -3,6 +3,8 @@ import {
   Controller,
   Delete,
   Get,
+  HttpCode,
+  HttpStatus,
   NotFoundException,
   Param,
   Post,
@@ -85,6 +87,7 @@ export class MasjidLogoController {
   }
 
   @Delete('api/v1/partner/admin/masjid/logo')
+  @HttpCode(HttpStatus.NO_CONTENT)
   @UseGuards(AdminSessionGuard, PermissionsGuard)
   @Permissions('masjid:profile:write')
   async remove(@Req() req: AuthenticatedRequest) {
