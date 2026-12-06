@@ -1,8 +1,8 @@
 import type { AuthenticatedRequest } from '../auth/auth.types';
 import { PlatformService } from './platform.service';
 declare class ApproveAccessRequestDto {
-    masjidId: number;
-    role: 'MASJID_OWNER' | 'MASJID_ADMIN' | 'MASJID_EDITOR';
+    masjidId?: number;
+    role: 'PLATFORM_ADMIN' | 'MASJID_OWNER' | 'MASJID_ADMIN' | 'MASJID_EDITOR';
     reviewNote?: string;
 }
 declare class RejectAccessRequestDto {

@@ -27,12 +27,13 @@ class ApproveAccessRequestDto {
     reviewNote;
 }
 __decorate([
+    (0, class_validator_1.IsOptional)(),
     (0, class_validator_1.IsInt)(),
     (0, class_validator_1.Min)(1),
     __metadata("design:type", Number)
 ], ApproveAccessRequestDto.prototype, "masjidId", void 0);
 __decorate([
-    (0, class_validator_1.IsIn)(['MASJID_OWNER', 'MASJID_ADMIN', 'MASJID_EDITOR']),
+    (0, class_validator_1.IsIn)(['PLATFORM_ADMIN', 'MASJID_OWNER', 'MASJID_ADMIN', 'MASJID_EDITOR']),
     __metadata("design:type", String)
 ], ApproveAccessRequestDto.prototype, "role", void 0);
 __decorate([

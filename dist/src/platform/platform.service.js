@@ -438,21 +438,28 @@ let PlatformService = class PlatformService {
             if (request.status !== 'PENDING') {
                 throw new common_1.ConflictException(`Access request has already been ${request.status.toLowerCase()}`);
             }
-            const masjid = await tx.masjid.findUnique({
-                where: { id: dto.masjidId },
-                select: {
-                    id: true,
-                    name: true,
-                    slug: true,
-                    isActive: true,
-                    status: true,
-                },
-            });
-            if (!masjid) {
-                throw new common_1.NotFoundException('Target masjid not found');
-            }
-            if (!masjid.isActive || masjid.status === 'SUSPENDED') {
-                throw new common_1.BadRequestException('Cannot assign a user to a suspended or inactive masjid');
+            let targetMasjidId = null;
+            if (dto.role !== 'PLATFORM_ADMIN') {
+                if (!dto.masjidId) {
+                    throw new common_1.BadRequestException('masjidId is required for masjid roles');
+                }
+                const masjid = await tx.masjid.findUnique({
+                    where: { id: dto.masjidId },
+                    select: {
+                        id: true,
+                        name: true,
+                        slug: true,
+                        isActive: true,
+                        status: true,
+                    },
+                });
+                if (!masjid) {
+                    throw new common_1.NotFoundException('Target masjid not found');
+                }
+                if (!masjid.isActive || masjid.status === 'SUSPENDED') {
+                    throw new common_1.BadRequestException('Cannot assign a user to a suspended or inactive masjid');
+                }
+                targetMasjidId = masjid.id;
             }
             const assigned = await tx.adminAccount.updateMany({
                 where: {
@@ -462,7 +469,7 @@ let PlatformService = class PlatformService {
                 },
                 data: {
                     role: dto.role,
-                    masjidId: masjid.id,
+                    masjidId: targetMasjidId,
                     isActive: true,
                 },
             });
@@ -473,7 +480,9 @@ let PlatformService = class PlatformService {
                 where: { id: requestId },
                 data: {
                     status: 'APPROVED',
-                    requestedMasjidId: masjid.id,
+                    requestedMasjidId: dto.role === 'PLATFORM_ADMIN'
+                        ? request.requestedMasjidId
+                        : targetMasjidId,
                     reviewedBy: actorId,
                     reviewedAt: new Date(),
                     reviewNote: dto.reviewNote?.trim() || null,
@@ -499,14 +508,14 @@ let PlatformService = class PlatformService {
                 data: {
                     actorId,
                     actorRole: 'PLATFORM_ADMIN',
-                    masjidId: masjid.id,
+                    masjidId: targetMasjidId,
                     action: 'ACCESS_REQUEST_APPROVED',
                     resourceType: 'AccessRequest',
                     resourceId: String(requestId),
                     afterJson: JSON.stringify({
                         adminAccountId: request.adminAccountId,
                         email: request.adminAccount.email,
-                        masjidId: masjid.id,
+                        masjidId: targetMasjidId,
                         role: dto.role,
                     }),
                 },

@@ -163,8 +163,8 @@ export declare class PlatformService {
         };
     }[]>;
     approveAccessRequest(requestId: number, dto: {
-        masjidId: number;
-        role: 'MASJID_OWNER' | 'MASJID_ADMIN' | 'MASJID_EDITOR';
+        masjidId?: number;
+        role: 'PLATFORM_ADMIN' | 'MASJID_OWNER' | 'MASJID_ADMIN' | 'MASJID_EDITOR';
         reviewNote?: string;
     }, actorId: number): Promise<{
         id: number;
