@@ -128,9 +128,8 @@ model IqamaRuleVersion {
 
 model AdminAccount {
   id           Int       @id @default(autoincrement())
-  username     String    @unique
   passwordHash String?
-  email        String?   @unique
+  email        String    @unique
   displayName  String?
   avatarUrl    String?
   role         String

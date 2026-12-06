@@ -33,7 +33,6 @@ export class AdminSessionGuard implements CanActivate {
     }
     req.principal = {
       actorId: session.actorId,
-      username: session.username,
       email: session.email,
       displayName: session.displayName,
       avatarUrl: session.avatarUrl,

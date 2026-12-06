@@ -18,7 +18,7 @@ function setup() {
   };
   const admin = {
     id: 8,
-    username: 'east-admin',
+    email: 'east-admin@example.com',
     role: 'MASJID_ADMIN',
     masjidId: 4,
     isActive: true,
@@ -83,14 +83,14 @@ describe('PlatformService', () => {
         latitude: 49,
         longitude: -123,
         timezone: 'America/Vancouver',
-        adminUsername: 'EAST-ADMIN',
+        adminEmail: 'EAST-ADMIN@EXAMPLE.COM',
         adminPassword: 'long-partner-password',
         apiKeyName: 'display',
       },
       1,
     );
     expect(result.masjid.id).toBe(4);
-    expect(result.admin.username).toBe('east-admin');
+    expect(result.admin.email).toBe('east-admin@example.com');
     expect(result.apiCredential.key).toMatch(/^iqm_/);
     expect(tx.iqamaRuleVersion.create).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -109,7 +109,7 @@ describe('PlatformService', () => {
           latitude: 0,
           longitude: 0,
           timezone: 'Not/AZone',
-          adminUsername: 'admin',
+          adminEmail: 'admin@example.com',
           adminPassword: 'long-password',
         },
         1,
@@ -123,7 +123,7 @@ describe('PlatformService', () => {
           latitude: 0,
           longitude: 0,
           timezone: 'UTC',
-          adminUsername: 'admin',
+          adminEmail: 'admin@example.com',
           adminPassword: 'short',
         },
         1,
@@ -144,7 +144,7 @@ describe('PlatformService', () => {
           latitude: 0,
           longitude: 0,
           timezone: 'UTC',
-          adminUsername: 'admin',
+          adminEmail: 'admin@example.com',
           adminPassword: 'long-password',
         },
         1,

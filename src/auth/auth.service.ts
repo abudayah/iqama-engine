@@ -49,8 +49,7 @@ export class AuthService {
       expiresAt,
       account: {
         id: account.id,
-        username: account.username,
-        email: account.email ?? null,
+        email: account.email,
         displayName: account.displayName ?? null,
         avatarUrl: account.avatarUrl ?? null,
         role: account.role,
@@ -84,10 +83,10 @@ export class AuthService {
     return this.issueSession(account);
   }
 
-  async login(username: string, password: string) {
-    const normalized = username.trim().toLowerCase();
+  async login(email: string, password: string) {
+    const normalized = email.trim().toLowerCase();
     const account = await this.prisma.adminAccount.findUnique({
-      where: { username: normalized },
+      where: { email: normalized },
       include: { masjid: true },
     });
     const valid = verifyPassword(
@@ -101,7 +100,7 @@ export class AuthService {
       !account.isActive ||
       isMasjidBlockedForAccount(account.role, account.masjid)
     ) {
-      throw new UnauthorizedException('Invalid username or password');
+      throw new UnauthorizedException('Invalid email or password');
     }
     return this.issueSession(account);
   }
@@ -127,8 +126,7 @@ export class AuthService {
     const role = session.admin.role as AdminRole;
     return {
       actorId: session.admin.id,
-      username: session.admin.username,
-      email: session.admin.email ?? null,
+      email: session.admin.email,
       displayName: session.admin.displayName ?? null,
       avatarUrl: session.admin.avatarUrl ?? null,
       role,
@@ -163,7 +161,7 @@ export class AuthService {
       .catch(() => undefined);
     return {
       actorId: credential.createdBy ?? 0,
-      username: credential.name,
+      email: credential.name,
       role: 'MASJID_ADMIN' as const,
       masjidId: credential.masjidId,
       authType: 'api-key' as const,

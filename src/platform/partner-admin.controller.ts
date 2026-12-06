@@ -380,7 +380,7 @@ export class PartnerAdminController {
     await this.requireMasjid(tenant);
     const version = await this.iqama.createVersion(
       dto,
-      req.principal!.username,
+      req.principal!.email,
       tenant,
     );
     await this.prisma.auditLog.create({

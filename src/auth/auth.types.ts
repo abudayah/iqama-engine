@@ -11,8 +11,7 @@ export type MasjidStatus = 'PENDING_APPROVAL' | 'ACTIVE' | 'SUSPENDED';
 
 export interface AuthPrincipal {
   actorId: number;
-  username: string;
-  email?: string | null;
+  email: string;
   displayName?: string | null;
   avatarUrl?: string | null;
   role: AdminRole;

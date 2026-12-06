@@ -11,7 +11,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
-import { IsString, MinLength } from 'class-validator';
+import { IsEmail, IsString, MinLength } from 'class-validator';
 import { Throttle } from '@nestjs/throttler';
 import { AuthService } from './auth.service';
 import { GoogleAuthService } from './google-auth.service';
@@ -20,8 +20,8 @@ import { parseCookie } from './auth.crypto';
 import type { AuthenticatedRequest } from './auth.types';
 
 class LoginDto {
-  @IsString()
-  username!: string;
+  @IsEmail()
+  email!: string;
 
   @IsString()
   @MinLength(1)
@@ -48,7 +48,7 @@ export class AuthController {
     @Body() dto: LoginDto,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const result = await this.auth.login(dto.username, dto.password);
+    const result = await this.auth.login(dto.email, dto.password);
     const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
     res.setHeader('Set-Cookie', [
       `iqama_session=${encodeURIComponent(result.token)}; Path=/api/v1; HttpOnly; SameSite=Strict; Max-Age=604800${secure}`,
@@ -70,7 +70,11 @@ export class AuthController {
       `iqama_session=${encodeURIComponent(result.token)}; Path=/api/v1; HttpOnly; SameSite=Strict; Max-Age=604800${secure}`,
       `iqama_csrf=${encodeURIComponent(result.csrf)}; Path=/; SameSite=Strict; Max-Age=604800${secure}`,
     ]);
-    return { account: result.account, expiresAt: result.expiresAt, onboardingRequired: result.onboardingRequired };
+    return {
+      account: result.account,
+      expiresAt: result.expiresAt,
+      onboardingRequired: result.onboardingRequired,
+    };
   }
 
   @Post('logout')

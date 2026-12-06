@@ -90,7 +90,7 @@ function setup() {
 const req: any = {
   principal: {
     actorId: 11,
-    username: 'east-admin',
+    email: 'east-admin@example.com',
     role: 'MASJID_ADMIN',
     masjidId: 4,
   },
@@ -173,7 +173,7 @@ describe('PartnerAdminController tenant isolation', () => {
     expect(iqama.preview).toHaveBeenCalledWith({ settings: '{}' }, 4);
     expect(iqama.createVersion).toHaveBeenCalledWith(
       { settings: '{}' },
-      'east-admin',
+      'east-admin@example.com',
       4,
     );
     expect(prisma.auditLog.create).toHaveBeenCalled();
