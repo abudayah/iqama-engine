@@ -110,7 +110,12 @@ export class PartnerAdminController {
   @Post('iqama-rules/preview')
   previewIqama(@Body() dto: PreviewIqamaRulesDto, @Req() req: AuthenticatedRequest, @Headers('x-masjid-id') id?: string) { return this.iqama.preview(dto,this.tenant(req,id)); }
   @Put('iqama-rules/base')
-  saveIqama(@Body() dto: CreateIqamaRulesVersionDto, @Req() req: AuthenticatedRequest, @Headers('x-masjid-id') id?: string) { const tenant=this.tenant(req,id); return this.iqama.createVersion(dto,req.principal!.username,tenant); }
+  async saveIqama(@Body() dto: CreateIqamaRulesVersionDto, @Req() req: AuthenticatedRequest, @Headers('x-masjid-id') id?: string) {
+    const tenant=this.tenant(req,id);
+    const version=await this.iqama.createVersion(dto,req.principal!.username,tenant);
+    await this.prisma.auditLog.create({data:{actorId:req.principal!.actorId,actorRole:req.principal!.role,masjidId:tenant,action:'IQAMA_RULE_VERSION_CREATED',resourceType:'IqamaRuleVersion',resourceId:String(version.id),afterJson:JSON.stringify({effectiveFrom:version.effectiveFrom,reason:version.reason})}});
+    return version;
+  }
   @Get('eid-prayers')
   async getEid(@Req() req: AuthenticatedRequest, @Headers('x-masjid-id') id?: string) {
     const masjidId=this.tenant(req,id);

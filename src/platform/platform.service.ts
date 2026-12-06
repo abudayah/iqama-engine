@@ -61,9 +61,10 @@ export class PlatformService {
   async updateAdmin(masjidId: number, adminId: number, actorId: number, input: { password?: string; isActive?: boolean }) {
     const existing = await this.prisma.adminAccount.findFirst({ where: { id: adminId, masjidId, role: 'MASJID_ADMIN' } });
     if (!existing) throw new NotFoundException('Masjid administrator not found');
+    if (!input.password && input.isActive === undefined) throw new BadRequestException('Provide a password reset or isActive change');
     if (input.password && input.password.length < 12) throw new BadRequestException('password must be at least 12 characters');
     const updated = await this.prisma.adminAccount.update({ where: { id: adminId }, data: { ...(input.password ? { passwordHash: hashPassword(input.password) } : {}), ...(input.isActive !== undefined ? { isActive: input.isActive } : {}) } });
-    if (input.isActive === false) await this.prisma.adminSession.deleteMany({ where: { adminId } });
+    if (input.password || input.isActive === false) await this.prisma.adminSession.deleteMany({ where: { adminId } });
     await this.prisma.auditLog.create({ data: { actorId, actorRole: 'PLATFORM_ADMIN', masjidId, action: input.password ? 'ADMIN_PASSWORD_RESET' : 'ADMIN_STATUS_UPDATED', resourceType: 'AdminAccount', resourceId: String(adminId), beforeJson: JSON.stringify({ isActive: existing.isActive }), afterJson: JSON.stringify({ isActive: updated.isActive }) } });
     return { id: updated.id, username: updated.username, isActive: updated.isActive };
   }
