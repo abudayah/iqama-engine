@@ -7,7 +7,7 @@ export declare class ScheduleController {
     private readonly scheduleService;
     private readonly prisma;
     constructor(scheduleService: ScheduleService, prisma: PrismaService);
-    private assertPublicMasjidActive;
+    private resolvePublicMasjidId;
     getSchedule(query: ScheduleQueryDto): Promise<DailySchedule | DailySchedule[]>;
     getPartnerSchedule(query: ScheduleQueryDto, req: AuthenticatedRequest): Promise<DailySchedule | DailySchedule[]>;
 }

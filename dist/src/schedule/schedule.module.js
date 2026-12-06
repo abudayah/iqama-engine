@@ -12,13 +12,14 @@ const auth_module_1 = require("../auth/auth.module");
 const schedule_builder_module_1 = require("../schedule-builder/schedule-builder.module");
 const schedule_service_1 = require("./schedule.service");
 const schedule_controller_1 = require("./schedule.controller");
+const public_masjids_controller_1 = require("./public-masjids.controller");
 let ScheduleModule = class ScheduleModule {
 };
 exports.ScheduleModule = ScheduleModule;
 exports.ScheduleModule = ScheduleModule = __decorate([
     (0, common_1.Module)({
         imports: [schedule_builder_module_1.ScheduleBuilderModule, auth_module_1.AuthModule],
-        controllers: [schedule_controller_1.ScheduleController],
+        controllers: [schedule_controller_1.ScheduleController, public_masjids_controller_1.PublicMasjidsController],
         providers: [schedule_service_1.ScheduleService],
         exports: [schedule_service_1.ScheduleService],
     })

@@ -12,10 +12,12 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.ScheduleQueryDto = void 0;
 const class_validator_1 = require("class-validator");
 const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
+const SLUG_REGEX = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 class ScheduleQueryDto {
     date;
     start_date;
     end_date;
+    masjid;
 }
 exports.ScheduleQueryDto = ScheduleQueryDto;
 __decorate([
@@ -33,4 +35,10 @@ __decorate([
     (0, class_validator_1.Matches)(DATE_REGEX, { message: 'Date values must be in YYYY-MM-DD format' }),
     __metadata("design:type", String)
 ], ScheduleQueryDto.prototype, "end_date", void 0);
+__decorate([
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsString)(),
+    (0, class_validator_1.Matches)(SLUG_REGEX, { message: 'masjid must be a valid slug' }),
+    __metadata("design:type", String)
+], ScheduleQueryDto.prototype, "masjid", void 0);
 //# sourceMappingURL=schedule-query.dto.js.map

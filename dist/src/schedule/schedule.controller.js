@@ -31,14 +31,17 @@ let ScheduleController = class ScheduleController {
         this.scheduleService = scheduleService;
         this.prisma = prisma;
     }
-    async assertPublicMasjidActive() {
-        const masjid = await this.prisma.masjid.findUnique({ where: { id: 1 } });
+    async resolvePublicMasjidId(slug) {
+        const masjid = slug
+            ? await this.prisma.masjid.findUnique({ where: { slug } })
+            : await this.prisma.masjid.findUnique({ where: { id: 1 } });
         if (!masjid || !masjid.isActive || masjid.status !== 'ACTIVE') {
             throw new common_1.NotFoundException('Schedule not found');
         }
+        return slug ? masjid.id : undefined;
     }
     async getSchedule(query) {
-        await this.assertPublicMasjidActive();
+        const masjidId = await this.resolvePublicMasjidId(query.masjid);
         const { date, start_date, end_date } = query;
         if (date && (start_date || end_date)) {
             throw new common_1.BadRequestException("Cannot use 'date' together with 'start_date' or 'end_date'");
@@ -59,9 +62,13 @@ let ScheduleController = class ScheduleController {
             }
         }
         if (date) {
-            return this.scheduleService.getScheduleForDate(date);
+            return masjidId !== undefined
+                ? this.scheduleService.getScheduleForDate(date, masjidId)
+                : this.scheduleService.getScheduleForDate(date);
         }
-        return this.scheduleService.getScheduleForRange(start_date, end_date);
+        return masjidId !== undefined
+            ? this.scheduleService.getScheduleForRange(start_date, end_date, masjidId)
+            : this.scheduleService.getScheduleForRange(start_date, end_date);
     }
     async getPartnerSchedule(query, req) {
         const masjidId = req.principal?.masjidId;
