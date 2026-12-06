@@ -498,7 +498,7 @@ Built with [NestJS](https://nestjs.com/) • Powered by [Adhan](https://github.c
 
 The initial tenant is Masjid al-Hidayah (masjid-al-hidayah). The migration assigns existing Iqama rules, overrides, Eid prayers and Qiyam settings to it. Adhan configuration and Hijri month-length decisions remain platform-wide.
 
-Human administrators use POST /api/v1/auth/login, POST /api/v1/auth/logout and GET /api/v1/auth/me. Sessions use HttpOnly cookies and CSRF validation. The first platform administrator is bootstrapped after migration with PLATFORM_ADMIN_USERNAME, PLATFORM_ADMIN_PASSWORD (minimum 12 characters), DATABASE_URL and npm run admin:bootstrap.
+Human administrators use POST /api/v1/auth/login, POST /api/v1/auth/logout and GET /api/v1/auth/me. Sessions use HttpOnly cookies and CSRF validation. The first platform administrator is bootstrapped after migration with PLATFORM_ADMIN_USERNAME, PLATFORM_ADMIN_PASSWORD (minimum 11 characters), DATABASE_URL and npm run admin:bootstrap.
 
 Platform admins provision masjids at /api/v1/platform/masjids, create partner admins at /api/v1/platform/masjids/:id/admins, and issue/revoke read-only API credentials at /api/v1/platform/masjids/:id/api-credentials. API keys are hashed at rest and shown only once.
 
