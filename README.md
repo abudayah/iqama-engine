@@ -505,3 +505,16 @@ Platform admins provision masjids at /api/v1/platform/masjids, create partner ad
 Partner schedule access is GET /api/v1/schedule/partner with x-api-key. Session-authenticated partner configuration endpoints are under /api/v1/partner/admin. API-key read endpoints are under /api/v1/partner. Available API scopes are schedule:read and hijri:read. Existing public schedule and Hijri endpoints remain bound to tenant 1 for backward compatibility.
 
 Run npx prisma migrate deploy, npx prisma generate and npx prisma db seed after backing up the database. Configure an explicit CORS_ORIGIN for cross-origin browser clients; wildcard CORS is rejected for cookie sessions.
+
+
+## Google sign-in, onboarding and masjid branding
+
+Google Identity Services ID tokens are accepted by `POST /api/v1/auth/google` as `{ "idToken": "..." }`. Configure `GOOGLE_CLIENT_ID`; the API verifies the RS256 signature against Google's published keys, audience, issuer, expiry and verified email before resolving the Google `sub` identity. Existing verified-email accounts can be linked; new accounts are disabled unless `ALLOW_GOOGLE_SIGNUP=true`.
+
+A new Google user receives a `PENDING_USER` session and completes setup with `POST /api/v1/onboarding/masjid`. New masjids default to `PENDING_APPROVAL`; a platform administrator activates them by setting `status: "ACTIVE"` on `PATCH /api/v1/platform/masjids/:id`. Set `AUTO_APPROVE_SIGNUPS=true` only if immediate activation is intended. Pending masjids can manage their draft configuration but do not receive live API credentials or public schedules.
+
+The permission model is enforced by `PermissionsGuard` and the typed role-to-permission matrix in `src/auth/permissions.ts`. Roles are `PLATFORM_ADMIN`, `MASJID_OWNER`, `MASJID_ADMIN`, `MASJID_EDITOR` and `PENDING_USER`; existing `MASJID_ADMIN` accounts remain supported.
+
+Masjid logos are uploaded as multipart field `file` to `POST /api/v1/partner/admin/masjid/logo` and removed with `DELETE` on the same path. Uploads are limited to 2 MB, decoded and re-encoded to metadata-stripped 512px WebP using Sharp. The default local driver stores files under `UPLOAD_DIR` (default `./data/uploads`); mount this directory on persistent storage and back it up. Public active-tenant logos are served at `GET /api/v1/masjids/:slug/logo`. This release implements local storage; S3/R2 is a future driver.
+
+New environment variables are documented in `.env.example`. After updating dependencies and schema, run `npm install`, `npx prisma generate`, `npx prisma migrate deploy`, then the project verification commands in `AGENTS.md`.
