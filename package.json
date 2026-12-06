@@ -22,7 +22,7 @@
     "test:debug": "TZ=UTC vitest run --inspect-brk --no-file-parallelism",
     "test:e2e": "TZ=UTC vitest run --config ./vitest.e2e.config.mts",
     "prepare": "husky",
-    "admin:bootstrap": "ts-node scripts/bootstrap-platform-admin.ts"
+    "admin:bootstrap": "npm run build && node dist/scripts/bootstrap-platform-admin.js"
   },
   "dependencies": {
     "@libsql/client": "^0.18.0",
