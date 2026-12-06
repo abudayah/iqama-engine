@@ -41,7 +41,9 @@ echo "==> Seeding initial Adhan + Iqama rule configuration (idempotent)..."
 npx prisma db seed
 
 echo "==> Building application..."
-npm run build
+# TypeScript 7 (tsgo) uses a Go runtime that spawns OS threads based on host CPUs,
+# which can exceed cPanel's ulimit -u cap (fatal error: newosproc).
+GOMAXPROCS=1 npm run build
 
 echo ""
 echo "==> Verifying build..."
@@ -55,8 +57,8 @@ fi
 echo "==> Restarting application via Passenger..."
 mkdir -p tmp
 touch tmp/restart.txt
-# Best-effort: nudge any lingering process. Never fail the deploy over this.
-pkill -f "dist/src/main" || true
+# Best-effort: nudge any lingering process. Bracket avoids matching this shell.
+pkill -f "[d]ist/src/main" || true
 
 echo ""
 echo "API deployment complete! Waiting for Passenger to restart..."
