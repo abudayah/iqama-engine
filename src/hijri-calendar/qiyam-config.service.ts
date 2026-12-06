@@ -7,9 +7,10 @@ export class QiyamConfigService {
 
   async getForYear(
     hijriYear: number,
+    masjidId = 1,
   ): Promise<{ hijri_year: number; start_time: string } | null> {
     const record = await this.prisma.qiyamConfig.findUnique({
-      where: { hijri_year: hijriYear },
+      where: { masjidId_hijri_year: { masjidId, hijri_year: hijriYear } },
     });
 
     if (!record) {
@@ -22,10 +23,11 @@ export class QiyamConfigService {
     };
   }
 
-  async upsert(hijriYear: number, startTime: string): Promise<void> {
+  async upsert(hijriYear: number, startTime: string, masjidId = 1): Promise<void> {
     await this.prisma.qiyamConfig.upsert({
-      where: { hijri_year: hijriYear },
+      where: { masjidId_hijri_year: { masjidId, hijri_year: hijriYear } },
       create: {
+        masjidId,
         hijri_year: hijriYear,
         start_time: startTime,
       },

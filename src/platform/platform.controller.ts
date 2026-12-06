@@ -49,4 +49,8 @@ export class PlatformController {
   createCredential(@Param('id', ParseIntPipe) id: number, @Body() dto: { name: string; scopes?: string[] }, @Req() req: AuthenticatedRequest) {
     return this.platform.createCredential(id, dto.name, dto.scopes ?? ['schedule:read', 'hijri:read'], req.principal!.actorId);
   }
+  @Post(':id/api-credentials/:credentialId/revoke')
+  revokeCredential(@Param('id', ParseIntPipe) id: number, @Param('credentialId', ParseIntPipe) credentialId: number, @Req() req: AuthenticatedRequest) {
+    return this.platform.revokeCredential(credentialId, req.principal!.actorId, id);
+  }
 }

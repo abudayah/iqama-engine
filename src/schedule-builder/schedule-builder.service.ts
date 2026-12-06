@@ -78,6 +78,8 @@ type WeekWindow = { date: string; raw: RawPrayerTimes }[];
 export interface BuildOptions {
   /** Evaluate these rule versions instead of the stored ones (used by the preview endpoint). */
   rules?: IqamaRuleVersionRecord[];
+  /** Tenant selected by a trusted credential; defaults to the migrated primary masjid. */
+  masjidId?: number;
 }
 
 @Injectable()
@@ -96,6 +98,8 @@ export class ScheduleBuilderService {
    * suppressed (the Promise resolves to the data but we skip the cache write).
    */
   private readonly inFlight = new Map<string, Promise<DailySchedule[]>>();
+  private readonly tenantEpoch = new Map<number, number>();
+  private globalEpoch = 0;
 
   constructor(
     private readonly adhanAdapter: AdhanAdapter,
@@ -136,11 +140,16 @@ export class ScheduleBuilderService {
     yearMonth: string,
     opts?: BuildOptions,
   ): Promise<DailySchedule[]> {
-    const tz = this.timezone;
+    const masjidId = opts?.masjidId ?? 1;
+    const masjid = await this.prisma.masjid.findUnique({ where: { id: masjidId } });
+    if (!masjid || !masjid.isActive) throw new Error('Masjid is missing or inactive');
+    const tz = masjid.timezone;
+    const location = { latitude: masjid.latitude, longitude: masjid.longitude, timezone: masjid.timezone };
 
     const ruleRows: IqamaRuleVersionRecord[] =
       opts?.rules ??
       (await this.prisma.iqamaRuleVersion.findMany({
+        where: { masjidId },
         orderBy: { effectiveFrom: 'asc' },
       }));
     const ruleSetCache = new Map<number, RuleSet>();
@@ -184,7 +193,7 @@ export class ScheduleBuilderService {
     const monthStart = `${yearMonth}-01`;
     const monthEnd = `${yearMonth}-${String(daysInMonth).padStart(2, '0')}`;
     const specialPrayers = await this.prisma.specialPrayer.findMany({
-      where: { date: { gte: monthStart, lte: monthEnd } },
+      where: { masjidId, date: { gte: monthStart, lte: monthEnd } },
     });
     // Build a map: date → { prayer1, prayer2 } for O(1) lookup.
     // Each SpecialPrayer record is stored against the first day of each Eid.
@@ -223,6 +232,7 @@ export class ScheduleBuilderService {
     const monthOverrides = await this.overrideService.getOverridesForRange(
       monthStart,
       monthEnd,
+      masjidId,
     );
 
     const schedules: DailySchedule[] = [];
@@ -230,7 +240,7 @@ export class ScheduleBuilderService {
     // Derive the Hijri year from the first day of the month and fetch qiyam config once
     const firstDay = dayjs.tz(`${yearMonth}-01`, tz);
     const hijriYear = getHijriComponents(firstDay).year;
-    const qiyamConfig = await this.qiyamConfigService.getForYear(hijriYear);
+    const qiyamConfig = await this.qiyamConfigService.getForYear(hijriYear, masjidId);
 
     // Pre-compute weekly contexts once per ISO week rather than once per day.
     // Days in the same week share the same Friday→Thursday window, so computing
@@ -249,7 +259,7 @@ export class ScheduleBuilderService {
       const cached = weeklyCtxCache.get(weekFridayKey);
       if (cached) return cached;
 
-      const ctx = this.buildWeeklyContext(date, tz, adhanConfig);
+      const ctx = this.buildWeeklyContext(date, tz, adhanConfig, location);
       weeklyCtxCache.set(weekFridayKey, ctx);
       return ctx;
     };
@@ -262,6 +272,7 @@ export class ScheduleBuilderService {
         date,
         tz,
         adhanConfig,
+        location,
       );
 
       // (b) Overrides covering this day (fetched once per month above)
@@ -391,6 +402,7 @@ export class ScheduleBuilderService {
       versions: AdhanConfigVersionRecord[];
       periods: AdhanConfigPeriodRecord[];
     },
+    location: { latitude: number; longitude: number; timezone: string },
   ): {
     raw: RawPrayerTimes;
     effectiveMethod: string;
@@ -410,6 +422,7 @@ export class ScheduleBuilderService {
         const raw = this.adhanAdapter.getPrayerTimesFromConfig(
           dateObj,
           resolved,
+          location,
         );
         for (const key of ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha']) {
           azanCustomized[key] =
@@ -427,7 +440,7 @@ export class ScheduleBuilderService {
       }
     }
     return {
-      raw: this.adhanAdapter.getPrayerTimes(dateObj),
+      raw: this.adhanAdapter.getPrayerTimes(dateObj, location),
       effectiveMethod: 'ISNA',
       azanCustomized: {},
     };
@@ -449,6 +462,7 @@ export class ScheduleBuilderService {
       versions: AdhanConfigVersionRecord[];
       periods: AdhanConfigPeriodRecord[];
     },
+    location: { latitude: number; longitude: number; timezone: string },
   ): WeekWindow {
     const d = dayjs.tz(date, tz);
 
@@ -469,6 +483,7 @@ export class ScheduleBuilderService {
         weekDateStr,
         tz,
         adhanConfig,
+        location,
       );
       rawWeek.push({ date: weekDateStr, raw: weekRaw });
     }
@@ -496,8 +511,10 @@ export class ScheduleBuilderService {
     return out;
   }
 
-  async getMonth(yearMonth: string): Promise<DailySchedule[]> {
-    const cacheKey = `schedule:${yearMonth}`;
+  async getMonth(yearMonth: string, masjidId = 1): Promise<DailySchedule[]> {
+    const globalEpoch = this.globalEpoch;
+    const tenantEpoch = this.tenantEpoch.get(masjidId) ?? 0;
+    const cacheKey = `schedule:${masjidId}:g${globalEpoch}:t${tenantEpoch}:${yearMonth}`;
 
     // 1. Cache hit — return immediately.
     const cached = await this.cacheManager.get<DailySchedule[]>(cacheKey);
@@ -513,7 +530,7 @@ export class ScheduleBuilderService {
     }
 
     // 3. Start a new build and register it so concurrent callers can share it.
-    const build = this.buildMonth(yearMonth).then(async (schedules) => {
+    const build = this.buildMonth(yearMonth, { masjidId }).then(async (schedules) => {
       // Only write to cache if this build is still the "current" one for this
       // key.  If invalidateCache() ran while we were building, it will have
       // removed this entry from inFlight — in that case we skip the set() so
@@ -540,36 +557,17 @@ export class ScheduleBuilderService {
    * a build which started before this invalidation cannot write stale data back
    * into the cache after the invalidation completes.
    */
-  async invalidateCache(startDate?: string, endDate?: string): Promise<void> {
-    if (!startDate && !endDate) {
-      // Clear all cached schedules and all in-flight builds.
-      this.inFlight.clear();
-      await this.cacheManager.clear();
+  async invalidateCache(
+    _startDate?: string,
+    _endDate?: string,
+    masjidId = 1,
+  ): Promise<void> {
+    // Epoch-based invalidation is O(1), covers every month and suppresses stale
+    // in-flight results because subsequent requests use a different cache key.
+    if (masjidId === 0) {
+      this.globalEpoch++;
       return;
     }
-
-    // Invalidate specific months affected by the date range.
-    // Strip to YYYY-MM-DD before parsing to avoid UTC→local timezone shifts
-    // that could cause dayjs to land on the wrong calendar day/month.
-    const startDateStr = startDate!.substring(0, 10);
-    const endDateStr = (endDate || startDate)!.substring(0, 10);
-    const start = dayjs(startDateStr);
-    const end = dayjs(endDateStr);
-
-    const monthsToInvalidate = new Set<string>();
-    let current = start.startOf('month');
-
-    while (current.isBefore(end) || current.isSame(end, 'month')) {
-      monthsToInvalidate.add(current.format('YYYY-MM'));
-      current = current.add(1, 'month');
-    }
-
-    for (const yearMonth of monthsToInvalidate) {
-      const cacheKey = `schedule:${yearMonth}`;
-      // Remove the in-flight promise first so any pending build's then()
-      // callback sees the key is gone and skips the cache write.
-      this.inFlight.delete(cacheKey);
-      await this.cacheManager.del(cacheKey);
-    }
+    this.tenantEpoch.set(masjidId, (this.tenantEpoch.get(masjidId) ?? 0) + 1);
   }
 }

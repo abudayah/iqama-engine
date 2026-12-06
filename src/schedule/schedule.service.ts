@@ -7,9 +7,9 @@ import { DailySchedule } from './daily-schedule.interface';
 export class ScheduleService {
   constructor(private readonly scheduleBuilder: ScheduleBuilderService) {}
 
-  async getScheduleForDate(date: string): Promise<DailySchedule> {
+  async getScheduleForDate(date: string, masjidId = 1): Promise<DailySchedule> {
     const yearMonth = date.substring(0, 7); // "YYYY-MM"
-    const schedules = await this.scheduleBuilder.getMonth(yearMonth);
+    const schedules = await this.scheduleBuilder.getMonth(yearMonth, masjidId);
     const schedule = schedules.find((s) => s.date === date);
     if (!schedule) {
       throw new NotFoundException(`No schedule found for date ${date}`);
@@ -20,6 +20,7 @@ export class ScheduleService {
   async getScheduleForRange(
     startDate: string,
     endDate: string,
+    masjidId = 1,
   ): Promise<DailySchedule[]> {
     // Collect all months in the range
     const start = dayjs(startDate);
@@ -35,7 +36,7 @@ export class ScheduleService {
     // Fetch all months
     const allSchedules: DailySchedule[] = [];
     for (const yearMonth of monthsNeeded) {
-      const schedules = await this.scheduleBuilder.getMonth(yearMonth);
+      const schedules = await this.scheduleBuilder.getMonth(yearMonth, masjidId);
       allSchedules.push(...schedules);
     }
 

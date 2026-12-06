@@ -35,6 +35,7 @@ export class OverrideService {
   async getOverridesForRange(
     startDate: string,
     endDate: string,
+    masjidId = 1,
   ): Promise<Override[]> {
     // SQLite stores DateTime as "YYYY-MM-DDTHH:mm:ss.sss+00:00".
     // Prisma serializes JS Date objects as "YYYY-MM-DD HH:mm:ss.sss" for SQLite
@@ -43,7 +44,8 @@ export class OverrideService {
     // Fix: use raw SQL comparing the YYYY-MM-DD prefix, which is format-agnostic.
     return this.prisma.$queryRaw<Override[]>`
       SELECT * FROM "Override"
-      WHERE substr("startDate", 1, 10) <= ${endDate}
+      WHERE "masjidId" = ${masjidId}
+        AND substr("startDate", 1, 10) <= ${endDate}
         AND substr("endDate",   1, 10) >= ${startDate}
         AND "deletedAt" IS NULL
       ORDER BY "createdAt" DESC
@@ -60,12 +62,14 @@ export class OverrideService {
     startDate: string,
     endDate: string,
     excludeId?: number,
+    masjidId = 1,
   ): Promise<void> {
     const clash = await this.findOverlaps(
       prayer,
       startDate,
       endDate,
       excludeId,
+      masjidId,
     );
     if (clash.length > 0) {
       const c = clash[0];
@@ -80,10 +84,12 @@ export class OverrideService {
     startDate: string,
     endDate: string,
     excludeId?: number,
+    masjidId = 1,
   ): Promise<Override[]> {
     return this.prisma.$queryRaw<Override[]>`
       SELECT * FROM "Override"
-      WHERE "prayer" = ${prayer}
+      WHERE "masjidId" = ${masjidId}
+        AND "prayer" = ${prayer}
         AND substr("startDate", 1, 10) <= ${endDate}
         AND substr("endDate",   1, 10) >= ${startDate}
         AND "deletedAt" IS NULL

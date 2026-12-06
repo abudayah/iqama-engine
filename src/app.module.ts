@@ -3,6 +3,8 @@ import { ConfigModule } from '@nestjs/config';
 import { CacheModule } from '@nestjs/cache-manager';
 import { appConfig } from './config/app.config';
 import { ScheduleModule } from './schedule/schedule.module';
+import { AuthModule } from './auth/auth.module';
+import { PlatformModule } from './platform/platform.module';
 import { AdminModule } from './admin/admin.module';
 import { HealthModule } from './health/health.module';
 import { HijriCalendarModule } from './hijri-calendar/hijri-calendar.module';
@@ -29,6 +31,8 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
       max: 100, // Store up to 100 months in cache
     }),
     ThrottlerModule.forRoot(THROTTLER_OPTIONS),
+    AuthModule,
+    PlatformModule,
     ScheduleModule,
     AdminModule,
     HealthModule,
