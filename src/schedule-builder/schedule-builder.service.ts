@@ -141,8 +141,9 @@ export class ScheduleBuilderService {
     opts?: BuildOptions,
   ): Promise<DailySchedule[]> {
     const masjidId = opts?.masjidId ?? 1;
-    const masjid = await this.prisma.masjid?.findUnique?.({ where: { id: masjidId } });
-    if (this.prisma.masjid?.findUnique && (!masjid || !masjid.isActive)) {
+    const prismaWithMasjid = this.prisma as unknown as { masjid?: { findUnique?: (args: { where: { id: number } }) => Promise<{ timezone: string; latitude: number; longitude: number; isActive: boolean } | null> } };
+    const masjid = await prismaWithMasjid.masjid?.findUnique?.({ where: { id: masjidId } });
+    if (prismaWithMasjid.masjid?.findUnique && (!masjid || !masjid.isActive)) {
       throw new Error('Masjid is missing or inactive');
     }
     // Legacy/default tenant calls remain compatible with existing deployments and
