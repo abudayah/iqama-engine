@@ -58,6 +58,7 @@ export class AuthService {
         avatarUrl: account.avatarUrl ?? null,
         role: account.role,
         masjidId: account.masjidId,
+        permissions: [...(ROLE_PERMISSIONS[account.role as AdminRole] ?? [])],
         masjid: account.masjid
           ? {
               id: account.masjid.id,

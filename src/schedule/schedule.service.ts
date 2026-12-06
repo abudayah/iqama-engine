@@ -33,12 +33,13 @@ export class ScheduleService {
       current = current.add(1, 'month');
     }
 
-    // Fetch all months
-    const allSchedules: DailySchedule[] = [];
-    for (const yearMonth of monthsNeeded) {
-      const schedules = await this.scheduleBuilder.getMonth(yearMonth, masjidId);
-      allSchedules.push(...schedules);
-    }
+    // Fetch all months in parallel
+    const monthResults = await Promise.all(
+      Array.from(monthsNeeded, (yearMonth) =>
+        this.scheduleBuilder.getMonth(yearMonth, masjidId),
+      ),
+    );
+    const allSchedules = monthResults.flat();
 
     // Filter to the requested range
     return allSchedules.filter((s) => s.date >= startDate && s.date <= endDate);

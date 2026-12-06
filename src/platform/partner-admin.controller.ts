@@ -2,14 +2,18 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Delete,
   Get,
   Headers,
+  HttpCode,
+  HttpStatus,
   NotFoundException,
   Param,
   ParseIntPipe,
   Patch,
   Post,
   Put,
+  Query,
   Req,
   UseGuards,
 } from '@nestjs/common';
@@ -46,6 +50,14 @@ import { CreateOverrideDto } from '../admin/dto/create-override.dto';
 import { UpdateOverrideDto } from '../admin/dto/update-override.dto';
 import { PreviewIqamaRulesDto } from '../iqama-rules/dto/preview-iqama-rules.dto';
 import { CreateIqamaRulesVersionDto } from '../iqama-rules/dto/create-iqama-rules-version.dto';
+import {
+  CreatePeriodDto,
+  CreateVersionDto,
+  PreviewDto,
+  UpdatePeriodDto,
+} from '../adhan-config/dto';
+import { SubmitOverrideDto } from '../hijri-calendar/dto/submit-override.dto';
+import { getHijriComponents } from '../hijri-calendar/hijri-utils';
 import dayjs from '../dayjs';
 
 class MasjidLocationDto {
@@ -492,8 +504,150 @@ export class PartnerAdminController {
     return { saved: true };
   }
 
+  @Get('schedule')
+  async getAdminSchedule(
+    @Query('date') date: string | undefined,
+    @Req() req: AuthenticatedRequest,
+    @Headers('x-masjid-id') id?: string,
+  ) {
+    const masjidId = this.tenant(req, id);
+    const masjid = await this.requireMasjid(masjidId);
+    const targetDate =
+      date && /^\d{4}-\d{2}-\d{2}$/.test(date)
+        ? date
+        : dayjs().tz(masjid.timezone).format('YYYY-MM-DD');
+    const schedules = await this.scheduleBuilder.getMonth(
+      targetDate.slice(0, 7),
+      masjidId,
+    );
+    const match = schedules.find((s) => s.date === targetDate);
+    if (!match) throw new NotFoundException(`No schedule for ${targetDate}`);
+    return match;
+  }
+
+  @Get('hijri-calendar/status')
+  async getHijriStatus(
+    @Req() req: AuthenticatedRequest,
+    @Headers('x-masjid-id') id?: string,
+  ) {
+    const masjidId = this.tenant(req, id);
+    const masjid = await this.requireMasjid(masjidId);
+    return this.calendar.getStatus(masjid.timezone);
+  }
+
+  @Permissions('platform:governance:write')
+  @Post('hijri-calendar/override')
+  @HttpCode(HttpStatus.CREATED)
+  async submitHijriOverride(
+    @Body() dto: SubmitOverrideDto,
+    @Req() req: AuthenticatedRequest,
+    @Headers('x-masjid-id') id?: string,
+  ) {
+    const masjidId =
+      req.principal?.role === 'PLATFORM_ADMIN' && id && /^\d+$/.test(id)
+        ? Number(id)
+        : (req.principal?.masjidId ?? 1);
+    await this.calendar.submitOverride(dto, masjidId);
+    await this.scheduleBuilder.invalidateCache(undefined, undefined, 0);
+    await this.prisma.auditLog.create({
+      data: {
+        actorId: req.principal!.actorId,
+        actorRole: req.principal!.role,
+        masjidId: null,
+        action: 'HIJRI_OVERRIDE_SUBMITTED',
+        resourceType: 'CalendarOverride',
+        resourceId: `${dto.hijriYear}:${dto.hijriMonth}`,
+        afterJson: JSON.stringify({ length: dto.length }),
+      },
+    });
+    return { saved: true };
+  }
+
+  @Permissions('platform:governance:write')
+  @Delete('hijri-calendar/override')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async deleteHijriOverride(
+    @Req() req: AuthenticatedRequest,
+    @Headers('x-masjid-id') id?: string,
+  ) {
+    const masjidId =
+      req.principal?.role === 'PLATFORM_ADMIN' && id && /^\d+$/.test(id)
+        ? Number(id)
+        : (req.principal?.masjidId ?? 1);
+    const masjid = await this.prisma.masjid.findUnique({
+      where: { id: masjidId },
+      select: { timezone: true },
+    });
+    const tz = masjid?.timezone ?? 'America/Vancouver';
+    const { year: hijriYear, month: hijriMonth } = getHijriComponents(
+      dayjs().tz(tz),
+    );
+    await this.calendar.deleteCalendarOverride(hijriYear, hijriMonth);
+    await this.scheduleBuilder.invalidateCache(undefined, undefined, 0);
+    await this.prisma.auditLog.create({
+      data: {
+        actorId: req.principal!.actorId,
+        actorRole: req.principal!.role,
+        masjidId: null,
+        action: 'HIJRI_OVERRIDE_DELETED',
+        resourceType: 'CalendarOverride',
+        resourceId: `${hijriYear}:${hijriMonth}`,
+      },
+    });
+  }
+
   @Get('adhan-config')
   getAdhanReadOnly() {
     return this.adhan.getConfig();
+  }
+
+  @Get('adhan-config/catalog')
+  getAdhanCatalog() {
+    return this.adhan.getCatalog();
+  }
+
+  @Permissions('platform:governance:write')
+  @Post('adhan-config/preview')
+  @HttpCode(HttpStatus.OK)
+  previewAdhan(@Body() dto: PreviewDto) {
+    return this.adhan.preview(dto);
+  }
+
+  @Permissions('platform:governance:write')
+  @Put('adhan-config/base')
+  createAdhanVersion(
+    @Body() dto: CreateVersionDto,
+    @Req() req: AuthenticatedRequest,
+  ) {
+    return this.adhan.createVersion(dto, req.principal!.email);
+  }
+
+  @Permissions('platform:governance:write')
+  @Post('adhan-config/periods')
+  @HttpCode(HttpStatus.CREATED)
+  createAdhanPeriod(
+    @Body() dto: CreatePeriodDto,
+    @Req() req: AuthenticatedRequest,
+  ) {
+    return this.adhan.createPeriod(dto, req.principal!.email);
+  }
+
+  @Permissions('platform:governance:write')
+  @Put('adhan-config/periods/:id')
+  updateAdhanPeriod(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: UpdatePeriodDto,
+  ) {
+    return this.adhan.updatePeriod(id, dto);
+  }
+
+  @Permissions('platform:governance:write')
+  @Delete('adhan-config/periods/:id')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  deleteAdhanPeriod(
+    @Param('id', ParseIntPipe) id: number,
+    @Query('previewId') previewId: string,
+  ) {
+    return this.adhan.deletePeriod(id, previewId);
   }
 }

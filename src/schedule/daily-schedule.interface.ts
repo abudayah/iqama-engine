@@ -14,7 +14,10 @@ export interface PrayerEntry {
 
 export interface DailySchedule {
   date: string; // YYYY-MM-DD
+  timezone?: string; // IANA timezone for the masjid, e.g. "America/Vancouver"
   hijri_date: string; // e.g., "Dhul Hijjah 25, 1446"
+  hijri_day?: number; // 1–30
+  hijri_month?: number; // 1–12
   day_of_week: string; // e.g. "Friday"
   is_dst: boolean;
   /** Day-level flag: true when any prayer on this day has `iqama_conflict` (today only Fajr). */

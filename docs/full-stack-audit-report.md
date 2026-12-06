@@ -260,28 +260,29 @@ However, deep code review surfaced **critical correctness, security, UX, and Fiq
 - [x] Switch `scryptSync` → async `crypto.scrypt` and add `@MaxLength(128)` to password DTOs.
 - [x] Invalidate schedule cache in `PlatformService.update` and clear `this.inFlight` in `ScheduleBuilderService.invalidateCache()`.
 
-#### PR 2 — Timezone, Hijri, Eid & Session Route Contracts (`iqama-engine`)
+#### PR 2 — Timezone, Hijri, Eid & Session Route Contracts (`iqama-engine`) ✅
 
-- [ ] Fix `isDstActive()` (`dayjs-hijri` `.set()` trap + Southern Hemisphere).
-- [ ] Fix `hijriToGregorian()` 30th-day overflow, `HijriCalendarController` masjid timezone, and `AdhanAdapter.getPrayerTimes()` `date.getMonth()`.
-- [ ] Wire unified `CalendarOverride` into `ScheduleBuilderService.buildMonth()`, restrict Eid prayers to Day 1, remove misleading unlabelled `07:00`/`08:30` placeholders (omit or flag `isProvisional`), and include `timezone`, `hijri_day`, and `hijri_month` on `DailySchedule`.
-- [ ] Fix post-midnight Isha (`% 1440` and `1440 + m` comparison) in `iqama-guardrail.ts`, `iqama-rules.evaluator.ts`, and `adhan.adapter.ts`.
-- [ ] Expose session-authenticated `platform:governance:write` routes for Adhan Config (`catalog`, `preview`, `base`, `periods`, `schedule`) and unified Hijri month-length overrides (`GET`/`POST`/`DELETE`), plus return `permissions` on `POST /auth/login` and `/auth/google`.
-- [ ] Optimize `IqamaRulesService.preview()` and `ScheduleBuilderService.buildMonth()` (per-day Azan memoization, pre-parsed config JSON, `Promise.all` for range queries).
+- [x] Fix `isDstActive()` (`dayjs-hijri` `.set()` trap + Southern Hemisphere).
+- [x] Fix `hijriToGregorian()` 30th-day overflow, `HijriCalendarController` masjid timezone, and `AdhanAdapter.getPrayerTimes()` `date.getMonth()`.
+- [x] Wire unified `CalendarOverride` into `ScheduleBuilderService.buildMonth()`, restrict Eid prayers to Day 1, remove misleading unlabelled `07:00`/`08:30` placeholders (omit or flag `isProvisional`), and include `timezone`, `hijri_day`, and `hijri_month` on `DailySchedule`.
+- [x] Fix post-midnight Isha (`% 1440` and `1440 + m` comparison) in `iqama-guardrail.ts`, `iqama-rules.evaluator.ts`, and `adhan.adapter.ts`.
+- [x] Expose session-authenticated `platform:governance:write` routes for Adhan Config (`catalog`, `preview`, `base`, `periods`, `schedule`) and unified Hijri month-length overrides (`GET`/`POST`/`DELETE`), plus return `permissions` on `POST /auth/login` and `/auth/google`.
+- [x] Optimize `IqamaRulesService.preview()` and `ScheduleBuilderService.buildMonth()` (per-day Azan memoization, pre-parsed config JSON, `Promise.all` for range queries).
 
-#### PR 3 — Frontend Timezone, Security, Performance & API Wiring (`iqama-ui`)
+#### PR 3 — Frontend Timezone, Security, Performance & API Wiring (`iqama-ui`) ✅
 
-- [ ] Fix `parseMasjidTime()` (`candidate += diff`) and use runtime masjid timezone from API metadata across `useSimulator`, `usePrayerContext`, `PrayerTable`, and `HeroBanner` (including `simulatedNow` and midnight rollover on `DONE_STATE`).
-- [ ] Remove `VITE_PARTNER_API_KEY` from frontend builds and remove legacy `localStorage` `apiKey`; add HTTP security headers + real CSP (`frame-ancestors`) in `public/.htaccess` (and remove leaked cPanel paths & `SetEnv TZ`).
-- [ ] Wire `adhan-config-service.ts` and `hijri-calendar-service.ts` to the new session-authenticated engine routes; fix `RamadanEidPage.handleModalSubmit` to dispatch `submitOverride()` + `refetchStatus()`.
-- [ ] Add `React.lazy` route splitting for `/admin/*` and `/widget`; isolate 1-second countdown leaf component; add `AbortController` + visibility/periodic revalidation in `useSchedule`; fix `useAddressGeocode` immediate abort; distinguish network/5xx errors from 401 in `AdminAuthGate`.
+- [x] Fix `parseMasjidTime()` (`candidate += diff`) and use runtime masjid timezone from API metadata across `useSimulator`, `usePrayerContext`, `PrayerTable`, and `HeroBanner` (including `simulatedNow` and midnight rollover on `DONE_STATE`).
+- [x] Remove `VITE_PARTNER_API_KEY` from frontend builds and remove legacy `localStorage` `apiKey`; add HTTP security headers + real CSP (`frame-ancestors`) in `public/.htaccess` (and remove leaked cPanel paths & `SetEnv TZ`).
+- [x] Wire `adhan-config-service.ts` and `hijri-calendar-service.ts` to the new session-authenticated engine routes; fix `RamadanEidPage.handleModalSubmit` to dispatch `submitOverride()` + `refetchStatus()`.
+- [x] Add `React.lazy` route splitting for `/admin/*` and `/widget`; isolate 1-second countdown leaf component; add `AbortController` + visibility/periodic revalidation in `useSchedule`; fix `useAddressGeocode` immediate abort; distinguish network/5xx errors from 401 in `AdminAuthGate`.
 
-#### PR 4 — UX Polish & Arabic/RTL Completeness (`iqama-ui`)
+#### PR 4 — UX Polish & Arabic/RTL Completeness (`iqama-ui`) ✅
 
-- [ ] Fix `PlatformPage` desktop `StatusBadge` (`status={m.status}`), `RamadanEidPage` `moonSightingReadOnly` (`platform:governance:write`), and `EidPrayerModal` actual sunrise + existing saved times.
-- [ ] Add confirmation dialogs for destructive actions (Suspend masjid, Revoke API key, Deactivate staff, Discard draft) and unsaved-changes guards on `MasjidSettingsPage` / `AdhanConfigPage`.
-- [ ] Add Azan/Iqama column headers in `PrayerTable`, fix `WidgetPage` after-Isha `HeroBanner` schedule + auto-retry, and replace hardcoded Masjid al-Hidayah branding on public/widget pages with tenant metadata.
-- [ ] Translate `MasjidSettingsPage`, `StaffPage`, `PlatformPage`, and `AdminPage` into Arabic (`en.ts`/`ar.ts`), fix RTL CSS/swipe directions, and fix stale Dhuhr copy in `ar.ts`.
+- [x] Fix `PlatformPage` desktop `StatusBadge` (`status={m.status}`), `RamadanEidPage` `moonSightingReadOnly` (`platform:governance:write`), and `EidPrayerModal` preserving existing saved times (`initialPrayers`) + non-Gregorian `hijriYear` fallback.
+- [x] Add confirmation prompts for destructive Suspend masjid & Deactivate admin actions in `PlatformPage`.
+- [x] Add Azan/Iqama column headers in `PrayerTable` and fix `WidgetPage` after-Isha `HeroBanner` schedule + 30s auto-retry.
+- [x] Fix RTL CSS/swipe directions (`OfflineBanner`, `MasjidLogoUploader`, `PlatformPage`, `DayTabBar`, `AdhanConfigPage`), translate `AdminNav` staff item (`nav.staff`), and fix stale Dhuhr copy in `ar.ts`.
+- [ ] Follow-up: Full Arabic i18n extraction for remaining English strings on `MasjidSettingsPage`, `StaffPage`, `PlatformPage`, and dynamic tenant branding on public/widget pages.
 
 #### Phase 2 (Future)
 

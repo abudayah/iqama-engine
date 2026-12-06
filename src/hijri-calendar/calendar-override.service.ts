@@ -37,15 +37,19 @@ const ASTRONOMICAL_FALLBACK_PRAYERS = [
  * We start from dayjs() (today), switch to Hijri, then set the desired Hijri
  * year/month/day — the plugin's $set handler converts back to Gregorian internally.
  */
-function hijriToGregorian(
+export function hijriToGregorian(
   hijriYear: number,
   hijriMonth1Based: number,
   hijriDay: number,
 ): string {
+  // Always reset date to 1 before setting year/month so that running on the
+  // 30th of a Hijri month never overflows a 29-day target month.
   // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call
   const h: any = (dayjs() as any)
     // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
     .calendar('hijri')
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
+    .set('date', 1)
     // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
     .set('year', hijriYear)
     // plugin uses 0-indexed months
@@ -98,7 +102,9 @@ export function computeFallbackDate(
 export class CalendarOverrideService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async getStatus(timezone = 'America/Vancouver'): Promise<HijriCalendarStatusDto> {
+  async getStatus(
+    timezone = 'America/Vancouver',
+  ): Promise<HijriCalendarStatusDto> {
     const now = dayjs().tz(timezone);
 
     // Switch to Hijri calendar to get Hijri date components.
@@ -214,8 +220,14 @@ export class CalendarOverrideService {
     }
   }
 
-  async deleteSpecialPrayer(type: string, hijriYear: number, masjidId = 1): Promise<void> {
-    await this.prisma.specialPrayer.deleteMany({ where: { masjidId, type, hijri_year: hijriYear } });
+  async deleteSpecialPrayer(
+    type: string,
+    hijriYear: number,
+    masjidId = 1,
+  ): Promise<void> {
+    await this.prisma.specialPrayer.deleteMany({
+      where: { masjidId, type, hijri_year: hijriYear },
+    });
   }
 
   // Task 2.3: Return Eid prayer records that fall within the 3-day approach window.
@@ -227,7 +239,9 @@ export class CalendarOverrideService {
     timezone = 'America/Vancouver',
   ): Promise<EidPrayerRecordDto[]> {
     // 1. Get current Hijri year from today
-    const { year: currentHijriYear } = getHijriComponents(dayjs.tz(today, timezone));
+    const { year: currentHijriYear } = getHijriComponents(
+      dayjs.tz(today, timezone),
+    );
 
     const results: EidPrayerRecordDto[] = [];
 
@@ -235,7 +249,11 @@ export class CalendarOverrideService {
       // 2. Query SpecialPrayer for an admin-submitted override
       const specialPrayer = await this.prisma.specialPrayer.findUnique({
         where: {
-          masjidId_hijri_year_type: { masjidId, hijri_year: currentHijriYear, type: eidType },
+          masjidId_hijri_year_type: {
+            masjidId,
+            hijri_year: currentHijriYear,
+            type: eidType,
+          },
         },
       });
 
