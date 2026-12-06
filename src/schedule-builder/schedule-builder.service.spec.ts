@@ -471,6 +471,32 @@ describe('ScheduleBuilderService', () => {
     });
   });
 
+  describe('tenant cache isolation', () => {
+    it('uses independent cache and in-flight keys for each masjid', async () => {
+      const build = vi.spyOn(service, 'buildMonth').mockResolvedValue([]);
+      await service.getMonth('2027-01', 1);
+      await service.getMonth('2027-01', 2);
+      expect(build).toHaveBeenNthCalledWith(1, '2027-01', { masjidId: 1 });
+      expect(build).toHaveBeenNthCalledWith(2, '2027-01', { masjidId: 2 });
+      const keys = (service as any).cacheManager.get.mock.calls.map((call: unknown[]) => call[0]);
+      expect(keys[0]).not.toBe(keys[1]);
+      expect(keys[0]).toContain('schedule:1:');
+      expect(keys[1]).toContain('schedule:2:');
+    });
+    it('invalidates a single tenant without invalidating another tenant epoch', async () => {
+      const build = vi.spyOn(service, 'buildMonth').mockResolvedValue([]);
+      await service.getMonth('2027-02', 1);
+      await service.getMonth('2027-02', 2);
+      await service.invalidateCache(undefined, undefined, 1);
+      await service.getMonth('2027-02', 1);
+      await service.getMonth('2027-02', 2);
+      expect(build).toHaveBeenCalledTimes(4);
+      const keys = (service as any).cacheManager.get.mock.calls.map((call: unknown[]) => call[0]);
+      expect(keys[0]).not.toBe(keys[2]);
+      expect(keys[1]).toBe(keys[3]);
+    });
+  });
+
   describe('getMonth', () => {
     it('should call buildMonth and return schedules', async () => {
       const yearMonth = '2026-06';
