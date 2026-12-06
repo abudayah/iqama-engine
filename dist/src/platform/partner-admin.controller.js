@@ -216,28 +216,12 @@ let PartnerAdminController = class PartnerAdminController {
     async listOverrides(req, id) {
         const masjidId = this.tenant(req, id);
         await this.requireMasjid(masjidId);
-        return this.prisma.override.findMany({
-            where: { masjidId, deletedAt: null },
-            orderBy: [{ startDate: 'desc' }, { prayer: 'asc' }],
-        });
+        return this.overrides.listOverrides(masjidId);
     }
     async createOverride(dto, req, id) {
         const masjidId = this.tenant(req, id);
         await this.requireMasjid(masjidId);
-        const start = dto.startDate.slice(0, 10);
-        const end = dto.endDate.slice(0, 10);
-        await this.overrides.assertNoOverlap(dto.prayer, start, end, undefined, masjidId);
-        const result = await this.prisma.override.create({
-            data: {
-                masjidId,
-                prayer: dto.prayer,
-                overrideType: dto.overrideType,
-                value: dto.value,
-                startDate: new Date(dto.startDate),
-                endDate: new Date(dto.endDate),
-            },
-        });
-        await this.scheduleBuilder.invalidateCache(start, end, masjidId);
+        const result = await this.overrides.createOverride(dto, masjidId);
         await this.prisma.auditLog.create({
             data: {
                 actorId: req.principal.actorId,
@@ -258,27 +242,8 @@ let PartnerAdminController = class PartnerAdminController {
     }
     async updateOverride(id, dto, req, target) {
         const masjidId = this.tenant(req, target);
-        const existing = await this.prisma.override.findFirst({
-            where: { id, masjidId, deletedAt: null },
-        });
-        if (!existing)
-            throw new common_1.NotFoundException('Override not found');
-        const start = dto.startDate?.slice(0, 10) ??
-            existing.startDate.toISOString().slice(0, 10);
-        const end = dto.endDate?.slice(0, 10) ?? existing.endDate.toISOString().slice(0, 10);
-        await this.overrides.assertNoOverlap(dto.prayer ?? existing.prayer, start, end, id, masjidId);
-        const updated = await this.prisma.override.update({
-            where: { id },
-            data: {
-                ...(dto.prayer && { prayer: dto.prayer }),
-                ...(dto.overrideType && { overrideType: dto.overrideType }),
-                ...(dto.value && { value: dto.value }),
-                ...(dto.startDate && { startDate: new Date(dto.startDate) }),
-                ...(dto.endDate && { endDate: new Date(dto.endDate) }),
-            },
-        });
-        await this.scheduleBuilder.invalidateCache(existing.startDate.toISOString().slice(0, 10), existing.endDate.toISOString().slice(0, 10), masjidId);
-        await this.scheduleBuilder.invalidateCache(start, end, masjidId);
+        const existing = await this.overrides.getOverride(id, masjidId);
+        const updated = await this.overrides.updateOverride(id, dto, masjidId);
         await this.prisma.auditLog.create({
             data: {
                 actorId: req.principal.actorId,
@@ -295,16 +260,7 @@ let PartnerAdminController = class PartnerAdminController {
     }
     async deleteOverride(id, req, target) {
         const masjidId = this.tenant(req, target);
-        const existing = await this.prisma.override.findFirst({
-            where: { id, masjidId, deletedAt: null },
-        });
-        if (!existing)
-            throw new common_1.NotFoundException('Override not found');
-        await this.prisma.override.update({
-            where: { id },
-            data: { deletedAt: new Date() },
-        });
-        await this.scheduleBuilder.invalidateCache(existing.startDate.toISOString().slice(0, 10), existing.endDate.toISOString().slice(0, 10), masjidId);
+        const existing = await this.overrides.softDeleteOverride(id, masjidId);
         await this.prisma.auditLog.create({
             data: {
                 actorId: req.principal.actorId,

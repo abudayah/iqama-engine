@@ -79,42 +79,9 @@ export declare class PartnerAdminController {
         createdAt: Date;
         updatedAt: Date;
     }>;
-    listOverrides(req: AuthenticatedRequest, id?: string): Promise<{
-        id: number;
-        masjidId: number;
-        prayer: string;
-        overrideType: string;
-        value: string;
-        startDate: Date;
-        endDate: Date;
-        createdAt: Date;
-        updatedAt: Date;
-        deletedAt: Date | null;
-    }[]>;
-    createOverride(dto: CreateOverrideDto, req: AuthenticatedRequest, id?: string): Promise<{
-        id: number;
-        masjidId: number;
-        prayer: string;
-        overrideType: string;
-        value: string;
-        startDate: Date;
-        endDate: Date;
-        createdAt: Date;
-        updatedAt: Date;
-        deletedAt: Date | null;
-    }>;
-    updateOverride(id: number, dto: UpdateOverrideDto, req: AuthenticatedRequest, target?: string): Promise<{
-        id: number;
-        masjidId: number;
-        prayer: string;
-        overrideType: string;
-        value: string;
-        startDate: Date;
-        endDate: Date;
-        createdAt: Date;
-        updatedAt: Date;
-        deletedAt: Date | null;
-    }>;
+    listOverrides(req: AuthenticatedRequest, id?: string): Promise<import("../override/override.service").Override[]>;
+    createOverride(dto: CreateOverrideDto, req: AuthenticatedRequest, id?: string): Promise<import("../override/override.service").Override>;
+    updateOverride(id: number, dto: UpdateOverrideDto, req: AuthenticatedRequest, target?: string): Promise<import("../override/override.service").Override>;
     deleteOverride(id: number, req: AuthenticatedRequest, target?: string): Promise<{
         deleted: boolean;
     }>;

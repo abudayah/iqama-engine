@@ -46,6 +46,7 @@ exports.PlatformModule = PlatformModule = __decorate([
             partner_staff_controller_1.PartnerStaffController,
         ],
         providers: [platform_service_1.PlatformService, masjid_logo_service_1.MasjidLogoService],
+        exports: [platform_service_1.PlatformService],
     })
 ], PlatformModule);
 //# sourceMappingURL=platform.module.js.map

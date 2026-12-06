@@ -9,13 +9,14 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.OverrideModule = void 0;
 const common_1 = require("@nestjs/common");
 const prisma_module_1 = require("../prisma/prisma.module");
+const schedule_builder_module_1 = require("../schedule-builder/schedule-builder.module");
 const override_service_1 = require("./override.service");
 let OverrideModule = class OverrideModule {
 };
 exports.OverrideModule = OverrideModule;
 exports.OverrideModule = OverrideModule = __decorate([
     (0, common_1.Module)({
-        imports: [prisma_module_1.PrismaModule],
+        imports: [prisma_module_1.PrismaModule, (0, common_1.forwardRef)(() => schedule_builder_module_1.ScheduleBuilderModule)],
         providers: [override_service_1.OverrideService],
         exports: [override_service_1.OverrideService],
     })

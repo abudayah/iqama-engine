@@ -19,7 +19,12 @@ let ScheduleBuilderModule = class ScheduleBuilderModule {
 exports.ScheduleBuilderModule = ScheduleBuilderModule;
 exports.ScheduleBuilderModule = ScheduleBuilderModule = __decorate([
     (0, common_1.Module)({
-        imports: [config_1.ConfigModule, adhan_module_1.AdhanModule, override_module_1.OverrideModule, prisma_module_1.PrismaModule],
+        imports: [
+            config_1.ConfigModule,
+            adhan_module_1.AdhanModule,
+            (0, common_1.forwardRef)(() => override_module_1.OverrideModule),
+            prisma_module_1.PrismaModule,
+        ],
         providers: [schedule_builder_service_1.ScheduleBuilderService, qiyam_config_service_1.QiyamConfigService],
         exports: [schedule_builder_service_1.ScheduleBuilderService],
     })

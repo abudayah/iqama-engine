@@ -23,6 +23,7 @@ const core_1 = require("@nestjs/core");
 const throttler_1 = require("@nestjs/throttler");
 const throttle_config_1 = require("./throttle/throttle.config");
 const iqama_rules_module_1 = require("./iqama-rules/iqama-rules.module");
+const mcp_module_1 = require("./mcp/mcp.module");
 const path_1 = require("path");
 const observe_1 = require("@nestjs/observe");
 ({ ObserveModule: exports.ObserveModule, ObserveInstrument: exports.ObserveInstrument } = (0, observe_1.createObserveModule)());
@@ -52,6 +53,7 @@ exports.AppModule = AppModule = __decorate([
             hijri_calendar_module_1.HijriCalendarModule,
             adhan_config_module_1.AdhanConfigModule,
             iqama_rules_module_1.IqamaRulesModule,
+            mcp_module_1.McpModule,
             exports.ObserveModule.forRoot({
                 appKey: process.env.OBSERVE_APP_KEY ?? 'YOUR_APP_KEY',
                 appSecret: process.env.OBSERVE_APP_SECRET ?? 'YOUR_APP_SECRET',

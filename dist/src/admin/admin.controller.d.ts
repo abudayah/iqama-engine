@@ -8,54 +8,10 @@ export declare class AdminController {
     private readonly scheduleBuilder;
     private readonly overrideService;
     constructor(prisma: PrismaService, scheduleBuilder: ScheduleBuilderService, overrideService: OverrideService);
-    createOverride(dto: CreateOverrideDto): Promise<{
-        id: number;
-        masjidId: number;
-        prayer: string;
-        overrideType: string;
-        value: string;
-        startDate: Date;
-        endDate: Date;
-        createdAt: Date;
-        updatedAt: Date;
-        deletedAt: Date | null;
-    }>;
-    listOverrides(): Promise<{
-        id: number;
-        masjidId: number;
-        prayer: string;
-        overrideType: string;
-        value: string;
-        startDate: Date;
-        endDate: Date;
-        createdAt: Date;
-        updatedAt: Date;
-        deletedAt: Date | null;
-    }[]>;
-    getOverride(id: number): Promise<{
-        id: number;
-        masjidId: number;
-        prayer: string;
-        overrideType: string;
-        value: string;
-        startDate: Date;
-        endDate: Date;
-        createdAt: Date;
-        updatedAt: Date;
-        deletedAt: Date | null;
-    }>;
-    updateOverride(id: number, dto: UpdateOverrideDto): Promise<{
-        id: number;
-        masjidId: number;
-        prayer: string;
-        overrideType: string;
-        value: string;
-        startDate: Date;
-        endDate: Date;
-        createdAt: Date;
-        updatedAt: Date;
-        deletedAt: Date | null;
-    }>;
+    createOverride(dto: CreateOverrideDto): Promise<import("../override/override.service").Override>;
+    listOverrides(): Promise<import("../override/override.service").Override[]>;
+    getOverride(id: number): Promise<import("../override/override.service").Override>;
+    updateOverride(id: number, dto: UpdateOverrideDto): Promise<import("../override/override.service").Override>;
     deleteOverride(id: number): Promise<void>;
     clearCache(): Promise<void>;
     clearAllOverrides(): Promise<void>;
