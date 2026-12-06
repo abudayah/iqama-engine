@@ -518,3 +518,5 @@ The permission model is enforced by `PermissionsGuard` and the typed role-to-per
 Masjid logos are uploaded as multipart field `file` to `POST /api/v1/partner/admin/masjid/logo` and removed with `DELETE` on the same path. Uploads are limited to 2 MB, decoded and re-encoded to metadata-stripped 512px WebP using Sharp. The default local driver stores files under `UPLOAD_DIR` (default `./data/uploads`); mount this directory on persistent storage and back it up. Public active-tenant logos are served at `GET /api/v1/masjids/:slug/logo`. This release implements local storage; S3/R2 is a future driver.
 
 New environment variables are documented in `.env.example`. After updating dependencies and schema, run `npm install`, `npx prisma generate`, `npx prisma migrate deploy`, then the project verification commands in `AGENTS.md`.
+
+Masjid owners can list, create and revoke their own read-only API credentials under `/api/v1/partner/admin/api-credentials` (GET, POST, and POST `/:id/revoke`). A newly created key is returned once; only its prefix and hash are retained afterward.
