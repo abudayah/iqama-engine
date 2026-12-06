@@ -162,6 +162,14 @@ describe('QiyamConfigService', () => {
       expect(result?.start_time).toBe('03:00');
     });
 
+    it('isolates the same Hijri year across different masjids', async () => {
+      await service.upsert(1446, '02:45', 1);
+      await service.upsert(1446, '03:15', 2);
+      expect((await service.getForYear(1446, 1))?.start_time).toBe('02:45');
+      expect((await service.getForYear(1446, 2))?.start_time).toBe('03:15');
+      expect(mockPrisma.qiyamConfig._store.size).toBe(2);
+    });
+
     it('creates independent records for different years', async () => {
       await service.upsert(1446, '03:00');
       await service.upsert(1447, '04:00');
