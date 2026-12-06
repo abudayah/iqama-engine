@@ -6,18 +6,31 @@ import { ScheduleService } from './schedule.service';
 import { ScheduleQueryDto } from './dto/schedule-query.dto';
 import { DailySchedule } from './daily-schedule.interface';
 import dayjs from '../dayjs';
+import { PrismaService } from '../prisma/prisma.service';
+import { NotFoundException } from '@nestjs/common';
 
 /** Maximum allowed date range for range queries (inclusive). */
 const MAX_RANGE_DAYS = 366;
 
 @Controller('api/v1/schedule')
 export class ScheduleController {
-  constructor(private readonly scheduleService: ScheduleService) {}
+  constructor(
+    private readonly scheduleService: ScheduleService,
+    private readonly prisma: PrismaService,
+  ) {}
+
+  private async assertPublicMasjidActive() {
+    const masjid = await this.prisma.masjid.findUnique({ where: { id: 1 } });
+    if (!masjid || !masjid.isActive || masjid.status !== 'ACTIVE') {
+      throw new NotFoundException('Schedule not found');
+    }
+  }
 
   @Get()
   async getSchedule(
     @Query() query: ScheduleQueryDto,
   ): Promise<DailySchedule | DailySchedule[]> {
+    await this.assertPublicMasjidActive();
     const { date, start_date, end_date } = query;
 
     // Mutual exclusion: date + (start_date or end_date)
