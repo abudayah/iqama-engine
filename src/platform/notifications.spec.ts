@@ -20,7 +20,13 @@ describe('NotificationsService', () => {
         createMany: vi.fn().mockResolvedValue({ count: 2 }),
       },
       adminAccount: {
-        findMany: vi.fn().mockResolvedValue([{ id: 1 }, { id: 2 }]),
+        findMany: vi.fn().mockResolvedValue([
+          { id: 1, role: 'PLATFORM_ADMIN' },
+          { id: 2, role: 'MASJID_OWNER' },
+        ]),
+      },
+      masjid: {
+        findUnique: vi.fn().mockResolvedValue({ name: 'Masjid Al-Sahaba' }),
       },
     } as any;
   }
@@ -78,14 +84,39 @@ describe('NotificationsService', () => {
     await service.notifyMasjidTeam(4, 1, 'new@masjid.org');
     expect(prisma.adminAccount.findMany).toHaveBeenLastCalledWith({
       where: {
-        masjidId: 4,
         isActive: true,
         id: { not: 1 },
-        role: { in: ['MASJID_OWNER', 'MASJID_ADMIN'] },
+        OR: [
+          {
+            masjidId: 4,
+            role: { in: ['MASJID_OWNER', 'MASJID_ADMIN'] },
+          },
+          {
+            role: 'PLATFORM_ADMIN',
+          },
+        ],
       },
-      select: { id: true },
+      select: { id: true, role: true },
     });
     expect(prisma.notification.createMany).toHaveBeenCalledTimes(2);
+    expect(prisma.notification.createMany).toHaveBeenLastCalledWith({
+      data: [
+        {
+          adminId: 1,
+          type: 'TEAM_MEMBER_ADDED',
+          title: 'New team member',
+          message: 'new@masjid.org was added to Masjid Al-Sahaba.',
+          href: '/admin/platform',
+        },
+        {
+          adminId: 2,
+          type: 'TEAM_MEMBER_ADDED',
+          title: 'New team member',
+          message: 'new@masjid.org was added to your masjid team.',
+          href: '/admin/staff',
+        },
+      ],
+    });
 
     // No-op when no recipients exist
     prisma.adminAccount.findMany.mockResolvedValueOnce([]);

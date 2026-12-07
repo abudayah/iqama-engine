@@ -14,7 +14,11 @@ export class NotificationsService {
   }
 
   async unreadCount(adminId: number) {
-    return { count: await this.prisma.notification.count({ where: { adminId, readAt: null } }) };
+    return {
+      count: await this.prisma.notification.count({
+        where: { adminId, readAt: null },
+      }),
+    };
   }
 
   async markRead(adminId: number, id: number) {
@@ -23,7 +27,9 @@ export class NotificationsService {
       data: { readAt: new Date() },
     });
     if (!result.count) {
-      const existing = await this.prisma.notification.findFirst({ where: { id, adminId } });
+      const existing = await this.prisma.notification.findFirst({
+        where: { id, adminId },
+      });
       if (!existing) throw new NotFoundException('Notification not found');
     }
     return this.prisma.notification.findFirst({ where: { id, adminId } });
@@ -37,35 +43,67 @@ export class NotificationsService {
     return { updated: result.count };
   }
 
-  async notifyPlatformAdmins(type: string, title: string, message: string, href: string) {
+  async notifyPlatformAdmins(
+    type: string,
+    title: string,
+    message: string,
+    href: string,
+  ) {
     const admins = await this.prisma.adminAccount.findMany({
       where: { role: 'PLATFORM_ADMIN', isActive: true },
       select: { id: true },
     });
     if (!admins.length) return;
     await this.prisma.notification.createMany({
-      data: admins.map(({ id }) => ({ adminId: id, type, title, message, href })),
+      data: admins.map(({ id }) => ({
+        adminId: id,
+        type,
+        title,
+        message,
+        href,
+      })),
     });
   }
 
-  async notifyMasjidTeam(masjidId: number, actorId: number, memberEmail: string) {
-    const admins = await this.prisma.adminAccount.findMany({
-      where: {
-        masjidId,
-        isActive: true,
-        id: { not: actorId },
-        role: { in: ['MASJID_OWNER', 'MASJID_ADMIN'] },
-      },
-      select: { id: true },
-    });
+  async notifyMasjidTeam(
+    masjidId: number,
+    actorId: number,
+    memberEmail: string,
+  ) {
+    const [masjid, admins] = await Promise.all([
+      this.prisma.masjid.findUnique({
+        where: { id: masjidId },
+        select: { name: true },
+      }),
+      this.prisma.adminAccount.findMany({
+        where: {
+          isActive: true,
+          id: { not: actorId },
+          OR: [
+            {
+              masjidId,
+              role: { in: ['MASJID_OWNER', 'MASJID_ADMIN'] },
+            },
+            {
+              role: 'PLATFORM_ADMIN',
+            },
+          ],
+        },
+        select: { id: true, role: true },
+      }),
+    ]);
     if (!admins.length) return;
+    const masjidLabel = masjid?.name ?? `Masjid #${masjidId}`;
     await this.prisma.notification.createMany({
-      data: admins.map(({ id }) => ({
+      data: admins.map(({ id, role }) => ({
         adminId: id,
         type: 'TEAM_MEMBER_ADDED',
         title: 'New team member',
-        message: `${memberEmail} was added to your masjid team.`,
-        href: '/admin/staff',
+        message:
+          role === 'PLATFORM_ADMIN'
+            ? `${memberEmail} was added to ${masjidLabel}.`
+            : `${memberEmail} was added to your masjid team.`,
+        href: role === 'PLATFORM_ADMIN' ? '/admin/platform' : '/admin/staff',
       })),
     });
   }
