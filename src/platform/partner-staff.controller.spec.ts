@@ -6,23 +6,22 @@ describe('PartnerStaffController', () => {
   it('lists, creates, and updates staff scoped to the partner masjid', async () => {
     const platform: any = {
       listAdmins: vi.fn().mockResolvedValue([]),
-      createAdmin: vi
-        .fn()
-        .mockResolvedValue({
-          id: 9,
-          email: 'editor@example.com',
-          role: 'MASJID_EDITOR',
-        }),
-      updateAdmin: vi
-        .fn()
-        .mockResolvedValue({
-          id: 9,
-          email: 'editor@example.com',
-          role: 'MASJID_ADMIN',
-          isActive: true,
-        }),
+      createAdmin: vi.fn().mockResolvedValue({
+        id: 9,
+        email: 'editor@example.com',
+        role: 'MASJID_EDITOR',
+      }),
+      updateAdmin: vi.fn().mockResolvedValue({
+        id: 9,
+        email: 'editor@example.com',
+        role: 'MASJID_ADMIN',
+        isActive: true,
+      }),
     };
-    const controller = new PartnerStaffController(platform);
+    const notifications: any = {
+      notifyMasjidTeam: vi.fn().mockResolvedValue(undefined),
+    };
+    const controller = new PartnerStaffController(platform, notifications);
     const req: any = {
       principal: {
         actorId: 5,
@@ -52,6 +51,11 @@ describe('PartnerStaffController', () => {
       'MASJID_EDITOR',
       'MASJID_OWNER',
     );
+    expect(notifications.notifyMasjidTeam).toHaveBeenCalledWith(
+      4,
+      5,
+      'editor@example.com',
+    );
     expect(platform.updateAdmin).toHaveBeenCalledWith(
       4,
       9,
@@ -62,7 +66,7 @@ describe('PartnerStaffController', () => {
   });
 
   it('requires x-masjid-id for platform admins', () => {
-    const controller = new PartnerStaffController({} as any);
+    const controller = new PartnerStaffController({} as any, {} as any);
     expect(() =>
       controller.list({
         principal: { actorId: 1, role: 'PLATFORM_ADMIN' },

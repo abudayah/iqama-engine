@@ -146,7 +146,11 @@ export class PlatformController {
       req.principal!.actorId,
       dto.role ?? 'MASJID_ADMIN',
     );
-    await this.notifications.notifyMasjidTeam(id, req.principal!.actorId, created.email);
+    await this.notifications.notifyMasjidTeam(
+      id,
+      req.principal!.actorId,
+      String((created as { email?: string }).email ?? dto.email),
+    );
     return created;
   }
   @Get(':id/api-credentials')

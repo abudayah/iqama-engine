@@ -1,6 +1,18 @@
 import {
-  Body, Controller, Get, Param, ParseIntPipe, Patch, Post, Req, UseGuards,
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  NotFoundException,
+  Param,
+  ParseIntPipe,
+  Patch,
+  Post,
+  Req,
+  UseGuards,
 } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import { IsEmail, IsString, MaxLength, MinLength } from 'class-validator';
 import { AdminSessionGuard } from '../auth/admin-session.guard';
 import { RolesGuard } from '../auth/roles.guard';
@@ -12,12 +24,26 @@ import { PrismaService } from '../prisma/prisma.service';
 import { NotificationsService } from './notifications.service';
 
 class CreateMasjidRequestDto {
-  @IsString() @MinLength(2) @MaxLength(120) masjidName!: string;
-  @IsString() @MinLength(5) @MaxLength(300) address!: string;
-  @IsEmail() @MaxLength(254) adminEmail!: string;
+  @IsString()
+  @MinLength(2)
+  @MaxLength(120)
+  masjidName!: string;
+
+  @IsString()
+  @MinLength(5)
+  @MaxLength(300)
+  address!: string;
+
+  @IsEmail()
+  @MaxLength(254)
+  adminEmail!: string;
 }
+
 class ReviewMasjidRequestDto {
-  @IsString() @MinLength(2) @MaxLength(1000) reviewNote!: string;
+  @IsString()
+  @MinLength(2)
+  @MaxLength(1000)
+  reviewNote!: string;
 }
 
 @Controller('api/v1/masjid-onboarding-requests')
@@ -28,18 +54,24 @@ export class MasjidOnboardingRequestsController {
   ) {}
 
   @Post()
+  @Throttle({ public: { limit: 5, ttl: 300_000 } })
   async create(@Body() dto: CreateMasjidRequestDto) {
     const adminEmail = dto.adminEmail.trim().toLowerCase();
     const existing = await this.prisma.masjidOnboardingRequest.findFirst({
       where: { adminEmail, status: 'PENDING' },
+      select: { id: true, status: true, createdAt: true },
     });
-    if (existing) return existing;
+    if (existing) {
+      // Return minimal acknowledgement without leaking previously submitted details
+      return existing;
+    }
     const request = await this.prisma.masjidOnboardingRequest.create({
       data: {
         masjidName: dto.masjidName.trim(),
         address: dto.address.trim(),
         adminEmail,
       },
+      select: { id: true, masjidName: true, status: true, createdAt: true },
     });
     await this.notifications.notifyPlatformAdmins(
       'MASJID_ONBOARDING_REQUEST',
@@ -47,7 +79,11 @@ export class MasjidOnboardingRequestsController {
       `${request.masjidName} requested to join Iqama.`,
       '/admin/platform?tab=onboarding',
     );
-    return request;
+    return {
+      id: request.id,
+      status: request.status,
+      createdAt: request.createdAt,
+    };
   }
 }
 
@@ -66,25 +102,41 @@ export class PlatformMasjidOnboardingRequestsController {
   }
 
   @Post(':id/review')
+  @HttpCode(HttpStatus.OK)
   async review(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: ReviewMasjidRequestDto,
     @Req() req: AuthenticatedRequest,
   ) {
-    const request = await this.prisma.masjidOnboardingRequest.findUnique({ where: { id } });
+    const request = await this.prisma.masjidOnboardingRequest.findUnique({
+      where: { id },
+    });
     if (!request) {
-      const { NotFoundException } = await import('@nestjs/common');
       throw new NotFoundException('Onboarding request not found');
     }
-    return this.prisma.masjidOnboardingRequest.update({
+    const reviewNote = dto.reviewNote.trim();
+    const updated = await this.prisma.masjidOnboardingRequest.update({
       where: { id },
       data: {
         status: 'REVIEWED',
-        reviewNote: dto.reviewNote.trim(),
+        reviewNote,
         reviewedBy: req.principal!.actorId,
         reviewedAt: new Date(),
       },
     });
+    await this.prisma.auditLog.create({
+      data: {
+        actorId: req.principal!.actorId,
+        actorRole: req.principal!.role,
+        masjidId: null,
+        action: 'MASJID_ONBOARDING_REQUEST_REVIEWED',
+        resourceType: 'MasjidOnboardingRequest',
+        resourceId: String(id),
+        beforeJson: JSON.stringify({ status: request.status }),
+        afterJson: JSON.stringify({ status: updated.status, reviewNote }),
+      },
+    });
+    return updated;
   }
 }
 
@@ -104,11 +156,15 @@ export class NotificationsController {
   }
 
   @Patch(':id/read')
-  markRead(@Req() req: AuthenticatedRequest, @Param('id', ParseIntPipe) id: number) {
+  markRead(
+    @Req() req: AuthenticatedRequest,
+    @Param('id', ParseIntPipe) id: number,
+  ) {
     return this.notifications.markRead(req.principal!.actorId, id);
   }
 
   @Post('read-all')
+  @HttpCode(HttpStatus.OK)
   markAllRead(@Req() req: AuthenticatedRequest) {
     return this.notifications.markAllRead(req.principal!.actorId);
   }

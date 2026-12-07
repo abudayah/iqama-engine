@@ -8,12 +8,17 @@ describe('PlatformController', () => {
       update: vi.fn().mockResolvedValue({ id: 4 }),
       listAdmins: vi.fn().mockResolvedValue([]),
       updateAdmin: vi.fn().mockResolvedValue({ id: 8 }),
-      createAdmin: vi.fn().mockResolvedValue({ id: 9 }),
+      createAdmin: vi
+        .fn()
+        .mockResolvedValue({ id: 9, email: 'new@example.com' }),
       listCredentials: vi.fn().mockResolvedValue([]),
       createCredential: vi.fn().mockResolvedValue({ key: 'once' }),
       revokeCredential: vi.fn().mockResolvedValue({ id: 2 }),
     };
-    const controller = new PlatformController(service);
+    const notifications: any = {
+      notifyMasjidTeam: vi.fn().mockResolvedValue(undefined),
+    };
+    const controller = new PlatformController(service, notifications);
     const req: any = { principal: { actorId: 1 } };
     await controller.provision(
       {
@@ -47,5 +52,10 @@ describe('PlatformController', () => {
     expect(service.provision).toHaveBeenCalled();
     expect(service.update).toHaveBeenCalledWith(4, { status: 'ACTIVE' }, 1);
     expect(service.revokeCredential).toHaveBeenCalledWith(2, 1, 4);
+    expect(notifications.notifyMasjidTeam).toHaveBeenCalledWith(
+      4,
+      1,
+      'new@example.com',
+    );
   });
 });

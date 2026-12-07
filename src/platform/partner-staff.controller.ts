@@ -111,7 +111,11 @@ export class PartnerStaffController {
       dto.role ?? 'MASJID_ADMIN',
       req.principal!.role,
     );
-    await this.notifications.notifyMasjidTeam(masjidId, req.principal!.actorId, created.email);
+    await this.notifications.notifyMasjidTeam(
+      masjidId,
+      req.principal!.actorId,
+      String((created as { email?: string }).email ?? dto.email),
+    );
     return created;
   }
 
