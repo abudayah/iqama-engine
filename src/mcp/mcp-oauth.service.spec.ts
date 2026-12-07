@@ -244,7 +244,15 @@ describe('McpOAuthService full OAuth 2.1 PKCE flow', () => {
     ).rejects.toThrow();
   });
 
-  it('rejects non-PLATFORM_ADMIN during approval and non-S256 PKCE', async () => {
+  it('rejects non-S256 PKCE and PENDING_USER during approval', async () => {
+    const masjid = {
+      id: 5,
+      slug: 'east-masjid',
+      name: 'East Masjid',
+      timezone: 'America/Vancouver',
+      status: 'ACTIVE',
+      isActive: true,
+    };
     const prisma: any = {
       mcpOAuthClient: {
         findUnique: vi.fn().mockResolvedValue({
@@ -257,15 +265,19 @@ describe('McpOAuthService full OAuth 2.1 PKCE flow', () => {
       },
       adminAccount: {
         findUnique: vi.fn().mockResolvedValue({
-          id: 2,
-          email: 'editor@example.com',
-          role: 'MASJID_EDITOR',
+          id: 99,
+          email: 'pending@example.com',
+          role: 'PENDING_USER',
           isActive: true,
+          masjidId: null,
+          masjid: null,
         }),
       },
+      $transaction: vi.fn(),
     };
     const service = new McpOAuthService(prisma);
 
+    // non-S256 PKCE rejected
     await expect(
       service.validateAuthorizeParams({
         response_type: 'code',
@@ -276,6 +288,7 @@ describe('McpOAuthService full OAuth 2.1 PKCE flow', () => {
       }),
     ).rejects.toThrow(BadRequestException);
 
+    // PENDING_USER is rejected
     await expect(
       service.approveAuthorization(
         {
@@ -284,9 +297,242 @@ describe('McpOAuthService full OAuth 2.1 PKCE flow', () => {
           code_challenge: 'a'.repeat(43),
           code_challenge_method: 'S256',
         },
-        2,
+        99,
       ),
     ).rejects.toThrow(ForbiddenException);
+
+    // MASJID_EDITOR with active masjid is now allowed
+    prisma.adminAccount.findUnique.mockResolvedValue({
+      id: 2,
+      email: 'editor@example.com',
+      role: 'MASJID_EDITOR',
+      isActive: true,
+      masjidId: 5,
+      masjid,
+    });
+    prisma.$transaction.mockImplementation((ops: unknown[]) =>
+      Promise.all(ops),
+    );
+    // $transaction items: McpOAuthCode.create and auditLog.create
+    prisma.mcpOAuthCode = { create: vi.fn().mockResolvedValue({}) };
+    prisma.auditLog = { create: vi.fn().mockResolvedValue({}) };
+    // Use $transaction array form
+    prisma.$transaction.mockImplementation((arg: unknown) =>
+      typeof arg === 'function'
+        ? arg({
+            mcpOAuthCode: { create: vi.fn().mockResolvedValue({}) },
+            auditLog: { create: vi.fn().mockResolvedValue({}) },
+          })
+        : Promise.all(arg as Promise<unknown>[]),
+    );
+
+    const result = await service.approveAuthorization(
+      {
+        client_id: 'mcp_1',
+        redirect_uri: 'https://claude.ai/api/mcp/auth_callback',
+        code_challenge: 'a'.repeat(43),
+        code_challenge_method: 'S256',
+      },
+      2,
+    );
+    expect(result.redirectUrl).toContain(
+      'https://claude.ai/api/mcp/auth_callback',
+    );
+  });
+
+  it('partner MASJID_OWNER can authorize and gets mcp:partner scope; SUSPENDED masjid is rejected', async () => {
+    const activeMasjid = {
+      id: 10,
+      slug: 'north-masjid',
+      name: 'North Masjid',
+      timezone: 'America/Vancouver',
+      status: 'ACTIVE',
+      isActive: true,
+    };
+    const suspendedMasjid = { ...activeMasjid, status: 'SUSPENDED' };
+
+    const makePartnerPrisma = (masjid: typeof activeMasjid) => ({
+      mcpOAuthClient: {
+        findUnique: vi.fn().mockResolvedValue({
+          clientId: 'mcp_2',
+          clientName: 'Claude',
+          redirectUris: JSON.stringify([
+            'https://claude.ai/api/mcp/auth_callback',
+          ]),
+        }),
+      },
+      adminAccount: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: 20,
+          email: 'owner@north.com',
+          role: 'MASJID_OWNER',
+          isActive: true,
+          masjidId: 10,
+          masjid,
+        }),
+      },
+      mcpOAuthCode: { create: vi.fn().mockResolvedValue({}) },
+      auditLog: { create: vi.fn().mockResolvedValue({}) },
+      $transaction: vi.fn().mockImplementation((arg: unknown) =>
+        Array.isArray(arg)
+          ? Promise.all(arg)
+          : (arg as (tx: unknown) => Promise<unknown>)({
+              mcpOAuthCode: { create: vi.fn().mockResolvedValue({}) },
+              auditLog: { create: vi.fn().mockResolvedValue({}) },
+            }),
+      ),
+    });
+
+    // Active masjid: approval succeeds with mcp:partner scope
+    const activePrisma = makePartnerPrisma(activeMasjid);
+    const activeService = new McpOAuthService(activePrisma as any);
+    const { redirectUrl } = await activeService.approveAuthorization(
+      {
+        client_id: 'mcp_2',
+        redirect_uri: 'https://claude.ai/api/mcp/auth_callback',
+        code_challenge: 'a'.repeat(43),
+        code_challenge_method: 'S256',
+      },
+      20,
+    );
+    expect(redirectUrl).toContain('code=');
+    // scope stored in DB call should be mcp:partner
+    const codeCreateCall = activePrisma.mcpOAuthCode.create.mock.calls[0][0];
+    expect(codeCreateCall.data.scope).toBe('mcp:partner');
+
+    // Suspended masjid: approval rejected
+    const suspendedPrisma = makePartnerPrisma(suspendedMasjid);
+    const suspendedService = new McpOAuthService(suspendedPrisma as any);
+    await expect(
+      suspendedService.approveAuthorization(
+        {
+          client_id: 'mcp_2',
+          redirect_uri: 'https://claude.ai/api/mcp/auth_callback',
+          code_challenge: 'a'.repeat(43),
+          code_challenge_method: 'S256',
+        },
+        20,
+      ),
+    ).rejects.toThrow(ForbiddenException);
+  });
+
+  it('verifyAccessToken returns McpPrincipal with kind=partner for partner OAuth tokens', async () => {
+    const masjid = {
+      id: 5,
+      slug: 'east-masjid',
+      name: 'East Masjid',
+      timezone: 'America/Toronto',
+      status: 'ACTIVE',
+      isActive: true,
+    };
+    const prisma: any = {
+      mcpOAuthToken: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: 7,
+          revokedAt: null,
+          accessExpiresAt: new Date(Date.now() + 3600_000),
+          clientId: 'mcp_3',
+          adminAccount: {
+            id: 30,
+            email: 'admin@east.com',
+            role: 'MASJID_ADMIN',
+            isActive: true,
+            masjidId: 5,
+            masjid,
+          },
+        }),
+        update: vi.fn().mockResolvedValue({}),
+      },
+    };
+    const service = new McpOAuthService(prisma);
+    const principal = await service.verifyAccessToken('iqm_at_partner_token');
+    expect(principal).not.toBeNull();
+    expect(principal!.kind).toBe('partner');
+    if (principal!.kind === 'partner') {
+      expect(principal.masjidId).toBe(5);
+      expect(principal.masjidTimezone).toBe('America/Toronto');
+      expect(principal.email).toBe('admin@east.com');
+      expect(principal.scope).toBe('mcp:partner');
+      expect(principal.permissions).toContain('masjid:overrides:write');
+    }
+  });
+
+  it('verifyAccessToken returns null for SUSPENDED masjid (immediate revocation)', async () => {
+    const prisma: any = {
+      mcpOAuthToken: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: 8,
+          revokedAt: null,
+          accessExpiresAt: new Date(Date.now() + 3600_000),
+          clientId: 'mcp_4',
+          adminAccount: {
+            id: 40,
+            email: 'owner@suspended.com',
+            role: 'MASJID_OWNER',
+            isActive: true,
+            masjidId: 99,
+            masjid: {
+              id: 99,
+              slug: 'suspended-masjid',
+              name: 'Suspended Masjid',
+              timezone: 'America/Vancouver',
+              status: 'SUSPENDED',
+              isActive: true,
+            },
+          },
+        }),
+        update: vi.fn().mockResolvedValue({}),
+      },
+    };
+    const service = new McpOAuthService(prisma);
+    const result = await service.verifyAccessToken('iqm_at_suspended_token');
+    expect(result).toBeNull();
+  });
+
+  it('listConnections returns only own tokens; revokeConnection writes AuditLog', async () => {
+    const now = new Date();
+    const prisma: any = {
+      mcpOAuthToken: {
+        findMany: vi.fn().mockResolvedValue([
+          {
+            id: 1,
+            clientId: 'mcp_1',
+            scope: 'mcp:partner',
+            createdAt: now,
+            lastUsedAt: now,
+            refreshExpiresAt: new Date(now.getTime() + 86400_000),
+            client: { clientName: 'Claude' },
+          },
+        ]),
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+      },
+      auditLog: { create: vi.fn().mockResolvedValue({}) },
+    };
+    const service = new McpOAuthService(prisma);
+
+    const connections = await service.listConnections(42);
+    expect(connections).toHaveLength(1);
+    expect(connections[0].clientName).toBe('Claude');
+    expect(prisma.mcpOAuthToken.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ adminAccountId: 42 }),
+      }),
+    );
+
+    await service.revokeConnection(1, 42, 'MASJID_OWNER', 5);
+    expect(prisma.mcpOAuthToken.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 1, adminAccountId: 42, revokedAt: null },
+      }),
+    );
+    expect(prisma.auditLog.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          action: 'MCP_OAUTH_TOKEN_REVOKED',
+          actorId: 42,
+        }),
+      }),
+    );
   });
 
   it('McpAuthGuard accepts OAuth access tokens and sets WWW-Authenticate on 401', async () => {

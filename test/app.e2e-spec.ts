@@ -1,3 +1,4 @@
+import { createHash } from 'crypto';
 import { Test, TestingModule } from '@nestjs/testing';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import request from 'supertest';
@@ -10,6 +11,7 @@ const mockMasjid1 = {
   slug: 'masjid-al-hidayah',
   name: 'Masjid al-Hidayah',
   address: '2626 Kingsway Ave, Port Coquitlam, BC',
+  themeColor: '#465fff',
   isActive: true,
   status: 'ACTIVE',
   latitude: 49.2652047,
@@ -17,13 +19,59 @@ const mockMasjid1 = {
   timezone: 'America/Vancouver',
 };
 
+const mockMasjid2 = {
+  id: 2,
+  slug: 'al-noor-masjid',
+  name: 'Al-Noor Masjid',
+  address: '100 Main St, Toronto, ON',
+  themeColor: '#1a7f37',
+  isActive: true,
+  status: 'ACTIVE',
+  latitude: 43.6532,
+  longitude: -79.3832,
+  timezone: 'America/Toronto',
+};
+
+const PARTNER_OAUTH_TOKEN = 'iqm_at_partner_e2e_token_0123456789abcdef';
+const PARTNER_OAUTH_TOKEN_HASH = createHash('sha256')
+  .update(PARTNER_OAUTH_TOKEN)
+  .digest('hex');
+
 /**
  * Mock PrismaService — returns empty overrides so no DB connection is needed.
  */
 const mockPrismaService = {
   masjid: {
-    findUnique: vi.fn().mockResolvedValue(mockMasjid1),
-    findMany: vi.fn().mockResolvedValue([mockMasjid1]),
+    findUnique: vi.fn(({ where }: { where?: { id?: number } } = {}) =>
+      Promise.resolve(where?.id === 2 ? mockMasjid2 : mockMasjid1),
+    ),
+    findMany: vi.fn().mockResolvedValue([mockMasjid1, mockMasjid2]),
+    update: vi.fn(({ data }: { data: Record<string, unknown> }) =>
+      Promise.resolve({ ...mockMasjid2, ...data }),
+    ),
+  },
+  mcpOAuthToken: {
+    findUnique: vi.fn(({ where }: { where?: { accessTokenHash?: string } }) => {
+      if (where?.accessTokenHash !== PARTNER_OAUTH_TOKEN_HASH) {
+        return Promise.resolve(null);
+      }
+      return Promise.resolve({
+        id: 42,
+        clientId: 'mcp_partner_client',
+        scope: 'mcp:partner',
+        revokedAt: null,
+        accessExpiresAt: new Date(Date.now() + 3600_000),
+        adminAccount: {
+          id: 20,
+          email: 'owner@alnoor.ca',
+          role: 'MASJID_OWNER',
+          isActive: true,
+          masjidId: 2,
+          masjid: mockMasjid2,
+        },
+      });
+    }),
+    update: vi.fn().mockResolvedValue({}),
   },
   override: {
     findMany: vi.fn().mockResolvedValue([]),
@@ -427,5 +475,63 @@ describe('POST /api/v1/mcp (e2e)', () => {
       params: { name: 'this-weeks-schedule' },
     }).expect(200);
     expect(promptGetRes.body.result.messages).toHaveLength(1);
+  });
+
+  it('scopes partner OAuth Bearer token to partner masjid with non-destructive tools only', async () => {
+    const postPartnerMcp = (body: Record<string, unknown>) =>
+      request(app.getHttpServer())
+        .post('/api/v1/mcp')
+        .set('Authorization', `Bearer ${PARTNER_OAUTH_TOKEN}`)
+        .set('Accept', 'application/json, text/event-stream')
+        .send(body);
+
+    const initRes = await postPartnerMcp({
+      jsonrpc: '2.0',
+      id: 10,
+      method: 'initialize',
+      params: {
+        protocolVersion: '2025-03-26',
+        capabilities: {},
+        clientInfo: { name: 'partner-client', version: '1.0.0' },
+      },
+    }).expect(200);
+    expect(initRes.body.result.instructions).toContain('Al-Noor Masjid');
+    expect(initRes.body.result.instructions).toContain('America/Toronto');
+    expect(initRes.body.result.instructions).not.toContain('Masjid al-Hidayah');
+
+    const toolsRes = await postPartnerMcp({
+      jsonrpc: '2.0',
+      id: 11,
+      method: 'tools/list',
+      params: {},
+    }).expect(200);
+    const tools: Array<{
+      name: string;
+      inputSchema?: { properties?: Record<string, unknown> };
+    }> = toolsRes.body.result.tools;
+    const toolNames = tools.map((t) => t.name);
+    expect(toolNames).toContain('get_masjid_profile');
+    expect(toolNames).toContain('update_masjid_profile');
+    expect(toolNames).not.toContain('list_masjids');
+    expect(toolNames).not.toContain('submit_hijri_override');
+    // Partner tools must never expose masjidId input parameter
+    for (const tool of tools) {
+      expect(tool.inputSchema?.properties).not.toHaveProperty('masjidId');
+    }
+
+    const profileRes = await postPartnerMcp({
+      jsonrpc: '2.0',
+      id: 12,
+      method: 'tools/call',
+      params: {
+        name: 'get_masjid_profile',
+        arguments: {},
+      },
+    }).expect(200);
+    expect(profileRes.body.result.isError).toBeFalsy();
+    const profilePayload = JSON.parse(profileRes.body.result.content[0].text);
+    expect(profilePayload.id).toBe(2);
+    expect(profilePayload.name).toBe('Al-Noor Masjid');
+    expect(profilePayload).not.toHaveProperty('logoKey');
   });
 });

@@ -1,9 +1,13 @@
 import {
   Body,
   Controller,
+  ForbiddenException,
   Get,
   HttpCode,
   HttpStatus,
+  NotFoundException,
+  Param,
+  ParseIntPipe,
   Post,
   Query,
   Req,
@@ -91,23 +95,21 @@ export class McpOAuthController {
 
   @Get('authorize/info')
   @UseGuards(AdminSessionGuard, RolesGuard)
-  @Roles('PLATFORM_ADMIN')
-  async authorizeInfo(@Query() query: Record<string, string | undefined>) {
-    const validated = await this.oauth.validateAuthorizeParams({
-      response_type: 'code',
-      ...query,
-    });
-    return {
-      clientId: validated.clientId,
-      clientName: validated.clientName,
-      redirectOrigin: validated.redirectOrigin,
-      scope: validated.scope,
-    };
+  @Roles('PLATFORM_ADMIN', 'MASJID_OWNER', 'MASJID_ADMIN', 'MASJID_EDITOR')
+  async authorizeInfo(
+    @Query() query: Record<string, string | undefined>,
+    @Req() req: AuthenticatedRequest,
+  ) {
+    const principal = req.principal;
+    if (!principal) {
+      throw new ForbiddenException('Not authenticated');
+    }
+    return this.oauth.getAuthorizeInfo(query, principal.actorId);
   }
 
   @Post('approve')
   @UseGuards(AdminSessionGuard, RolesGuard)
-  @Roles('PLATFORM_ADMIN')
+  @Roles('PLATFORM_ADMIN', 'MASJID_OWNER', 'MASJID_ADMIN', 'MASJID_EDITOR')
   @Throttle({ admin: { limit: 15, ttl: 60_000 } })
   @HttpCode(HttpStatus.OK)
   approve(@Body() dto: ApproveMcpOAuthDto, @Req() req: AuthenticatedRequest) {
@@ -140,6 +142,41 @@ export class McpOAuthController {
   @HttpCode(HttpStatus.OK)
   async revoke(@Body() dto: RevokeMcpOAuthDto) {
     await this.oauth.revokeToken(dto.token);
+    return { revoked: true };
+  }
+
+  @Get('connections')
+  @UseGuards(AdminSessionGuard, RolesGuard)
+  @Roles('PLATFORM_ADMIN', 'MASJID_OWNER', 'MASJID_ADMIN', 'MASJID_EDITOR')
+  async listConnections(@Req() req: AuthenticatedRequest) {
+    const actorId = req.principal!.actorId;
+    const connections = await this.oauth.listConnections(actorId);
+    return { connections };
+  }
+
+  @Post('connections/:id/revoke')
+  @UseGuards(AdminSessionGuard, RolesGuard)
+  @Roles('PLATFORM_ADMIN', 'MASJID_OWNER', 'MASJID_ADMIN', 'MASJID_EDITOR')
+  @HttpCode(HttpStatus.OK)
+  async revokeConnection(
+    @Param('id', ParseIntPipe) tokenId: number,
+    @Req() req: AuthenticatedRequest,
+  ) {
+    const principal = req.principal!;
+    try {
+      await this.oauth.revokeConnection(
+        tokenId,
+        principal.actorId,
+        principal.role,
+        principal.masjidId ?? null,
+      );
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (msg.includes('not found')) {
+        throw new NotFoundException('Connection not found or already revoked');
+      }
+      throw err;
+    }
     return { revoked: true };
   }
 }

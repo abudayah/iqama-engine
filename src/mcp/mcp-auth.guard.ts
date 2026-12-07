@@ -9,6 +9,7 @@ import { ConfigService } from '@nestjs/config';
 import { createHash, timingSafeEqual } from 'crypto';
 import type { Request, Response } from 'express';
 import { McpOAuthService, resolvePublicOrigin } from './mcp-oauth.service';
+import type { McpAuthenticatedRequest, McpPrincipal } from './mcp.types';
 
 export const MIN_MCP_TOKEN_LENGTH = 32;
 
@@ -96,7 +97,7 @@ export class McpAuthGuard implements CanActivate {
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const http = context.switchToHttp();
-    const request = http.getRequest<Request>();
+    const request = http.getRequest<McpAuthenticatedRequest>();
     const response =
       typeof http.getResponse === 'function'
         ? http.getResponse<Response>()
@@ -141,14 +142,26 @@ export class McpAuthGuard implements CanActivate {
         this.configService.get<string>('MCP_SUPERADMIN_TOKEN') ??
         this.configService.get<string>('app.mcpSuperadminToken');
       if (configuredToken && safeCompare(incomingToken, configuredToken)) {
+        const principal: McpPrincipal = {
+          kind: 'superadmin',
+          authMethod: 'static-token',
+          actorId: null,
+          actorRole: 'MCP_SUPERADMIN',
+          email: null,
+          masjidId: 1,
+          scope: 'mcp:superadmin',
+        };
+        (request as McpAuthenticatedRequest).mcpPrincipal = principal;
         return true;
       }
     }
 
     // 2. OAuth 2.1 Bearer access token (Claude.ai Web / Mobile / Desktop)
     if (this.oauthService) {
-      const verified = await this.oauthService.verifyAccessToken(incomingToken);
-      if (verified) {
+      const principal =
+        await this.oauthService.verifyAccessToken(incomingToken);
+      if (principal) {
+        (request as McpAuthenticatedRequest).mcpPrincipal = principal;
         return true;
       }
     } else {

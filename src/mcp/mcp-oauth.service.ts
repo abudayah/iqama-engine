@@ -8,8 +8,20 @@ import {
 import { createHash, randomBytes, timingSafeEqual } from 'crypto';
 import type { Request } from 'express';
 import { PrismaService } from '../prisma/prisma.service';
+import { ROLE_PERMISSIONS } from '../auth/permissions';
+import type { McpPrincipal } from './mcp.types';
 
-export const MCP_OAUTH_SCOPE = 'mcp:superadmin';
+export const MCP_SUPERADMIN_SCOPE = 'mcp:superadmin';
+export const MCP_PARTNER_SCOPE = 'mcp:partner';
+/** Backward-compat alias */
+export const MCP_OAUTH_SCOPE = MCP_SUPERADMIN_SCOPE;
+
+const PARTNER_ROLES = new Set([
+  'MASJID_OWNER',
+  'MASJID_ADMIN',
+  'MASJID_EDITOR',
+]);
+
 const AUTH_CODE_TTL_MS = 5 * 60 * 1000;
 const ACCESS_TOKEN_TTL_SECONDS = 3600;
 const REFRESH_TOKEN_TTL_SECONDS = 30 * 24 * 3600;
@@ -137,6 +149,64 @@ export function redirectUriMatches(
   });
 }
 
+type AccountWithMasjid = {
+  id: number;
+  email: string;
+  role: string;
+  isActive: boolean;
+  masjidId: number | null;
+  masjid: {
+    id: number;
+    slug: string;
+    name: string;
+    timezone: string;
+    status: string;
+    isActive: boolean;
+  } | null;
+};
+
+type EligibilityResult =
+  | { kind: 'superadmin'; scopeToIssue: 'mcp:superadmin'; masjid: null }
+  | {
+      kind: 'partner';
+      scopeToIssue: 'mcp:partner';
+      masjid: NonNullable<AccountWithMasjid['masjid']>;
+    };
+
+export function assertEligibleMcpAccount(
+  account: AccountWithMasjid,
+): EligibilityResult {
+  if (!account.isActive) {
+    throw new ForbiddenException('Account is inactive');
+  }
+  if (account.role === 'PLATFORM_ADMIN') {
+    return {
+      kind: 'superadmin',
+      scopeToIssue: MCP_SUPERADMIN_SCOPE,
+      masjid: null,
+    };
+  }
+  if (PARTNER_ROLES.has(account.role)) {
+    if (!account.masjidId || !account.masjid) {
+      throw new ForbiddenException('Partner account has no associated masjid');
+    }
+    if (!account.masjid.isActive) {
+      throw new ForbiddenException('Masjid account is inactive');
+    }
+    if (account.masjid.status === 'SUSPENDED') {
+      throw new ForbiddenException('Masjid is suspended');
+    }
+    return {
+      kind: 'partner',
+      scopeToIssue: MCP_PARTNER_SCOPE,
+      masjid: account.masjid,
+    };
+  }
+  throw new ForbiddenException(
+    'Only active platform admins and masjid partner admins can authorize MCP access',
+  );
+}
+
 @Injectable()
 export class McpOAuthService {
   constructor(private readonly prisma: PrismaService) {}
@@ -146,7 +216,7 @@ export class McpOAuthService {
       resource: `${origin}/api/v1/mcp`,
       authorization_servers: [`${origin}/api/v1/mcp/oauth`],
       bearer_methods_supported: ['header'],
-      scopes_supported: [MCP_OAUTH_SCOPE],
+      scopes_supported: [MCP_SUPERADMIN_SCOPE, MCP_PARTNER_SCOPE],
     };
   }
 
@@ -166,7 +236,7 @@ export class McpOAuthService {
         'client_secret_post',
         'client_secret_basic',
       ],
-      scopes_supported: [MCP_OAUTH_SCOPE],
+      scopes_supported: [MCP_SUPERADMIN_SCOPE, MCP_PARTNER_SCOPE],
     };
   }
 
@@ -300,8 +370,98 @@ export class McpOAuthService {
       codeChallenge,
       codeChallengeMethod: 'S256' as const,
       state: params.state?.trim() || undefined,
-      scope: MCP_OAUTH_SCOPE,
+      // scope is always derived server-side during approve; here we just pass-through for display
+      scope: params.scope?.trim() || MCP_SUPERADMIN_SCOPE,
       resource: params.resource?.trim() || undefined,
+    };
+  }
+
+  async getAuthorizeInfo(
+    params: {
+      client_id?: string;
+      redirect_uri?: string;
+      code_challenge?: string;
+      code_challenge_method?: string;
+      state?: string;
+      scope?: string;
+      resource?: string;
+    },
+    adminAccountId: number,
+  ) {
+    const validated = await this.validateAuthorizeParams({
+      response_type: 'code',
+      ...params,
+    });
+
+    const account = await this.prisma.adminAccount.findUnique({
+      where: { id: adminAccountId },
+      select: {
+        id: true,
+        email: true,
+        role: true,
+        isActive: true,
+        masjidId: true,
+        masjid: {
+          select: {
+            id: true,
+            slug: true,
+            name: true,
+            timezone: true,
+            status: true,
+            isActive: true,
+          },
+        },
+      },
+    });
+    if (!account) {
+      throw new ForbiddenException('Account not found');
+    }
+
+    const eligibility = assertEligibleMcpAccount(account);
+
+    let masjid: {
+      id: number;
+      slug: string;
+      name: string;
+      timezone: string;
+      status: string;
+    } | null = null;
+
+    if (eligibility.kind === 'partner') {
+      masjid = {
+        id: eligibility.masjid.id,
+        slug: eligibility.masjid.slug,
+        name: eligibility.masjid.name,
+        timezone: eligibility.masjid.timezone,
+        status: eligibility.masjid.status,
+      };
+    } else {
+      const primary = await this.prisma.masjid?.findUnique?.({
+        where: { id: 1 },
+        select: {
+          id: true,
+          slug: true,
+          name: true,
+          timezone: true,
+          status: true,
+        },
+      });
+      masjid = primary ?? {
+        id: 1,
+        slug: 'masjid-al-hidayah',
+        name: 'Masjid al-Hidayah',
+        timezone: 'America/Vancouver',
+        status: 'ACTIVE',
+      };
+    }
+
+    return {
+      clientId: validated.clientId,
+      clientName: validated.clientName,
+      redirectOrigin: validated.redirectOrigin,
+      scope: eligibility.scopeToIssue,
+      role: account.role,
+      masjid,
     };
   }
 
@@ -324,13 +484,30 @@ export class McpOAuthService {
 
     const account = await this.prisma.adminAccount.findUnique({
       where: { id: adminAccountId },
-      select: { id: true, email: true, role: true, isActive: true },
+      select: {
+        id: true,
+        email: true,
+        role: true,
+        isActive: true,
+        masjidId: true,
+        masjid: {
+          select: {
+            id: true,
+            slug: true,
+            name: true,
+            timezone: true,
+            status: true,
+            isActive: true,
+          },
+        },
+      },
     });
-    if (!account || !account.isActive || account.role !== 'PLATFORM_ADMIN') {
-      throw new ForbiddenException(
-        'Only active platform super administrators can authorize Claude MCP access',
-      );
+    if (!account) {
+      throw new ForbiddenException('Account not found');
     }
+
+    const eligibility = assertEligibleMcpAccount(account);
+    const issuedScope = eligibility.scopeToIssue;
 
     const rawCode = randomBytes(32).toString('base64url');
     const expiresAt = new Date(Date.now() + AUTH_CODE_TTL_MS);
@@ -344,7 +521,7 @@ export class McpOAuthService {
           redirectUri: validated.redirectUri,
           codeChallenge: validated.codeChallenge,
           codeChallengeMethod: validated.codeChallengeMethod,
-          scope: validated.scope,
+          scope: issuedScope,
           resource: validated.resource ?? null,
           expiresAt,
         },
@@ -353,14 +530,16 @@ export class McpOAuthService {
         data: {
           actorId: account.id,
           actorRole: account.role,
-          masjidId: null,
+          masjidId:
+            eligibility.kind === 'partner' ? (account.masjidId ?? null) : null,
           action: 'MCP_OAUTH_AUTHORIZED',
           resourceType: 'McpOAuthClient',
           resourceId: validated.clientId,
           afterJson: JSON.stringify({
             clientName: validated.clientName,
             redirectOrigin: validated.redirectOrigin,
-            scope: validated.scope,
+            scope: issuedScope,
+            via: 'mcp',
           }),
         },
       }),
@@ -463,7 +642,23 @@ export class McpOAuthService {
         where: { codeHash },
         include: {
           adminAccount: {
-            select: { id: true, email: true, role: true, isActive: true },
+            select: {
+              id: true,
+              email: true,
+              role: true,
+              isActive: true,
+              masjidId: true,
+              masjid: {
+                select: {
+                  id: true,
+                  slug: true,
+                  name: true,
+                  timezone: true,
+                  status: true,
+                  isActive: true,
+                },
+              },
+            },
           },
         },
       });
@@ -502,14 +697,14 @@ export class McpOAuthService {
         );
       }
 
-      if (
-        !record.adminAccount.isActive ||
-        record.adminAccount.role !== 'PLATFORM_ADMIN'
-      ) {
+      let eligibility: EligibilityResult;
+      try {
+        eligibility = assertEligibleMcpAccount(record.adminAccount);
+      } catch {
         throw oauthError(
           HttpStatus.BAD_REQUEST,
           'invalid_grant',
-          'Authorizing account is no longer an active platform administrator',
+          'Authorizing account is no longer eligible for MCP access',
         );
       }
 
@@ -528,7 +723,7 @@ export class McpOAuthService {
           refreshTokenHash: sha256Hex(refreshToken),
           clientId,
           adminAccountId: record.adminAccountId,
-          scope: record.scope,
+          scope: eligibility.scopeToIssue,
           accessExpiresAt,
           refreshExpiresAt,
         },
@@ -537,12 +732,18 @@ export class McpOAuthService {
       await tx.auditLog.create({
         data: {
           actorId: record.adminAccountId,
-          actorRole: 'PLATFORM_ADMIN',
-          masjidId: null,
+          actorRole: record.adminAccount.role,
+          masjidId:
+            eligibility.kind === 'partner'
+              ? (record.adminAccount.masjidId ?? null)
+              : null,
           action: 'MCP_OAUTH_TOKEN_ISSUED',
           resourceType: 'McpOAuthClient',
           resourceId: clientId,
-          afterJson: JSON.stringify({ scope: record.scope }),
+          afterJson: JSON.stringify({
+            scope: eligibility.scopeToIssue,
+            via: 'mcp',
+          }),
         },
       });
 
@@ -551,7 +752,7 @@ export class McpOAuthService {
         token_type: 'Bearer',
         expires_in: ACCESS_TOKEN_TTL_SECONDS,
         refresh_token: refreshToken,
-        scope: record.scope,
+        scope: eligibility.scopeToIssue,
       };
     });
   }
@@ -580,7 +781,23 @@ export class McpOAuthService {
         include: {
           client: true,
           adminAccount: {
-            select: { id: true, email: true, role: true, isActive: true },
+            select: {
+              id: true,
+              email: true,
+              role: true,
+              isActive: true,
+              masjidId: true,
+              masjid: {
+                select: {
+                  id: true,
+                  slug: true,
+                  name: true,
+                  timezone: true,
+                  status: true,
+                  isActive: true,
+                },
+              },
+            },
           },
         },
       });
@@ -602,14 +819,14 @@ export class McpOAuthService {
         body.client_secret,
       );
 
-      if (
-        !existing.adminAccount.isActive ||
-        existing.adminAccount.role !== 'PLATFORM_ADMIN'
-      ) {
+      let eligibility: EligibilityResult;
+      try {
+        eligibility = assertEligibleMcpAccount(existing.adminAccount);
+      } catch {
         throw oauthError(
           HttpStatus.BAD_REQUEST,
           'invalid_grant',
-          'Account is no longer an active platform administrator',
+          'Account is no longer eligible for MCP access',
         );
       }
 
@@ -644,7 +861,7 @@ export class McpOAuthService {
           refreshTokenHash: sha256Hex(refreshToken),
           clientId: existing.clientId,
           adminAccountId: existing.adminAccountId,
-          scope: existing.scope,
+          scope: eligibility.scopeToIssue,
           accessExpiresAt,
           refreshExpiresAt,
         },
@@ -655,7 +872,7 @@ export class McpOAuthService {
         token_type: 'Bearer',
         expires_in: ACCESS_TOKEN_TTL_SECONDS,
         refresh_token: refreshToken,
-        scope: existing.scope,
+        scope: eligibility.scopeToIssue,
       };
     });
   }
@@ -673,12 +890,7 @@ export class McpOAuthService {
     });
   }
 
-  async verifyAccessToken(rawToken: string): Promise<{
-    adminAccountId: number;
-    email: string;
-    clientId: string;
-    scope: string;
-  } | null> {
+  async verifyAccessToken(rawToken: string): Promise<McpPrincipal | null> {
     if (!rawToken.startsWith('iqm_at_')) return null;
     const accessTokenHash = sha256Hex(rawToken);
     const now = new Date();
@@ -686,30 +898,131 @@ export class McpOAuthService {
       where: { accessTokenHash },
       include: {
         adminAccount: {
-          select: { id: true, email: true, role: true, isActive: true },
+          select: {
+            id: true,
+            email: true,
+            role: true,
+            isActive: true,
+            masjidId: true,
+            masjid: {
+              select: {
+                id: true,
+                slug: true,
+                name: true,
+                timezone: true,
+                status: true,
+                isActive: true,
+              },
+            },
+          },
         },
       },
     });
-    if (
-      !record ||
-      record.revokedAt !== null ||
-      record.accessExpiresAt <= now ||
-      !record.adminAccount.isActive ||
-      record.adminAccount.role !== 'PLATFORM_ADMIN'
-    ) {
+    if (!record || record.revokedAt !== null || record.accessExpiresAt <= now) {
       return null;
     }
+
+    let eligibility: EligibilityResult;
+    try {
+      eligibility = assertEligibleMcpAccount(record.adminAccount);
+    } catch {
+      return null;
+    }
+
     void this.prisma.mcpOAuthToken
       .update({
         where: { id: record.id },
         data: { lastUsedAt: now },
       })
       .catch(() => undefined);
+
+    if (eligibility.kind === 'superadmin') {
+      return {
+        kind: 'superadmin',
+        authMethod: 'oauth',
+        actorId: record.adminAccount.id,
+        actorRole: 'PLATFORM_ADMIN',
+        email: record.adminAccount.email,
+        masjidId: 1,
+        scope: 'mcp:superadmin',
+      };
+    }
+
+    // partner
     return {
-      adminAccountId: record.adminAccount.id,
+      kind: 'partner',
+      authMethod: 'oauth',
+      actorId: record.adminAccount.id,
+      actorRole: record.adminAccount.role as
+        'MASJID_OWNER' | 'MASJID_ADMIN' | 'MASJID_EDITOR',
       email: record.adminAccount.email,
-      clientId: record.clientId,
-      scope: record.scope,
+      masjidId: record.adminAccount.masjidId!,
+      masjidName: eligibility.masjid.name,
+      masjidSlug: eligibility.masjid.slug,
+      masjidTimezone: eligibility.masjid.timezone,
+      masjidStatus: eligibility.masjid.status,
+      permissions:
+        ROLE_PERMISSIONS[
+          record.adminAccount.role as keyof typeof ROLE_PERMISSIONS
+        ] ?? [],
+      scope: 'mcp:partner',
     };
+  }
+
+  async listConnections(adminAccountId: number) {
+    const now = new Date();
+    const tokens = await this.prisma.mcpOAuthToken.findMany({
+      where: {
+        adminAccountId,
+        revokedAt: null,
+        refreshExpiresAt: { gt: now },
+      },
+      select: {
+        id: true,
+        clientId: true,
+        scope: true,
+        createdAt: true,
+        lastUsedAt: true,
+        refreshExpiresAt: true,
+        client: { select: { clientName: true } },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+    return tokens.map((t) => ({
+      id: t.id,
+      clientId: t.clientId,
+      clientName: t.client.clientName,
+      scope: t.scope,
+      createdAt: t.createdAt,
+      lastUsedAt: t.lastUsedAt,
+      refreshExpiresAt: t.refreshExpiresAt,
+    }));
+  }
+
+  async revokeConnection(
+    tokenId: number,
+    adminAccountId: number,
+    actorRole: string,
+    masjidId: number | null,
+  ): Promise<void> {
+    const now = new Date();
+    const result = await this.prisma.mcpOAuthToken.updateMany({
+      where: { id: tokenId, adminAccountId, revokedAt: null },
+      data: { revokedAt: now },
+    });
+    if (result.count === 0) {
+      throw new Error('Connection not found or already revoked');
+    }
+    await this.prisma.auditLog.create({
+      data: {
+        actorId: adminAccountId,
+        actorRole,
+        masjidId,
+        action: 'MCP_OAUTH_TOKEN_REVOKED',
+        resourceType: 'McpOAuthToken',
+        resourceId: String(tokenId),
+        afterJson: JSON.stringify({ via: 'mcp', revokedAt: now }),
+      },
+    });
   }
 }
