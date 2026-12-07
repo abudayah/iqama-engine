@@ -51,11 +51,19 @@ export declare class McpOAuthController {
         client_id_issued_at: number;
     }>;
     authorize(query: Record<string, string | undefined>, req: Request, res: Response): Promise<void>;
-    authorizeInfo(query: Record<string, string | undefined>): Promise<{
+    authorizeInfo(query: Record<string, string | undefined>, req: AuthenticatedRequest): Promise<{
         clientId: string;
         clientName: string;
         redirectOrigin: string;
-        scope: string;
+        scope: "mcp:partner" | "mcp:superadmin";
+        role: string;
+        masjid: {
+            id: number;
+            slug: string;
+            name: string;
+            timezone: string;
+            status: string;
+        };
     }>;
     approve(dto: ApproveMcpOAuthDto, req: AuthenticatedRequest): Promise<{
         redirectUrl: string;
@@ -65,9 +73,23 @@ export declare class McpOAuthController {
         token_type: string;
         expires_in: number;
         refresh_token: string;
-        scope: string;
+        scope: "mcp:partner" | "mcp:superadmin";
     }>;
     revoke(dto: RevokeMcpOAuthDto): Promise<{
+        revoked: boolean;
+    }>;
+    listConnections(req: AuthenticatedRequest): Promise<{
+        connections: {
+            id: number;
+            clientId: string;
+            clientName: string;
+            scope: string;
+            createdAt: Date;
+            lastUsedAt: Date | null;
+            refreshExpiresAt: Date;
+        }[];
+    }>;
+    revokeConnection(tokenId: number, req: AuthenticatedRequest): Promise<{
         revoked: boolean;
     }>;
 }

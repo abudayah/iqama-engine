@@ -23,7 +23,11 @@ let McpController = class McpController {
         this.mcpTools = mcpTools;
     }
     async handlePost(req, res) {
-        const server = this.mcpTools.createServer();
+        const principal = req.mcpPrincipal;
+        if (!principal) {
+            throw new common_1.UnauthorizedException('MCP authentication principal is missing');
+        }
+        const server = this.mcpTools.createServer(principal);
         const transport = new streamableHttp_js_1.StreamableHTTPServerTransport({
             sessionIdGenerator: undefined,
             enableJsonResponse: true,

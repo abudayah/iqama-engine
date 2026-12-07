@@ -101,12 +101,23 @@ let McpAuthGuard = class McpAuthGuard {
             const configuredToken = this.configService.get('MCP_SUPERADMIN_TOKEN') ??
                 this.configService.get('app.mcpSuperadminToken');
             if (configuredToken && safeCompare(incomingToken, configuredToken)) {
+                const principal = {
+                    kind: 'superadmin',
+                    authMethod: 'static-token',
+                    actorId: null,
+                    actorRole: 'MCP_SUPERADMIN',
+                    email: null,
+                    masjidId: 1,
+                    scope: 'mcp:superadmin',
+                };
+                request.mcpPrincipal = principal;
                 return true;
             }
         }
         if (this.oauthService) {
-            const verified = await this.oauthService.verifyAccessToken(incomingToken);
-            if (verified) {
+            const principal = await this.oauthService.verifyAccessToken(incomingToken);
+            if (principal) {
+                request.mcpPrincipal = principal;
                 return true;
             }
         }

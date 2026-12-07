@@ -7,6 +7,7 @@ import { IqamaRulesService } from '../iqama-rules/iqama-rules.service';
 import { CalendarOverrideService } from '../hijri-calendar/calendar-override.service';
 import { QiyamConfigService } from '../hijri-calendar/qiyam-config.service';
 import { OverrideService } from '../override/override.service';
+import type { McpPrincipal } from './mcp.types';
 export declare class McpToolsService {
     private readonly prisma;
     private readonly platformService;
@@ -18,11 +19,15 @@ export declare class McpToolsService {
     private readonly overrideService;
     constructor(prisma: PrismaService, platformService: PlatformService, scheduleService: ScheduleService, scheduleBuilder: ScheduleBuilderService, iqamaRulesService: IqamaRulesService, calendarOverrideService: CalendarOverrideService, qiyamConfigService: QiyamConfigService, overrideService: OverrideService);
     private requireMasjid;
+    private requireMasjidFull;
     private writeAuditLog;
     private fetchLiveScheduleSlice;
     private validateOverrideFields;
-    createServer(): McpServer;
+    createServer(principal?: McpPrincipal): McpServer;
     private registerReadTools;
     private registerWriteTools;
     private registerPrompts;
+    private registerPartnerReadTools;
+    private registerPartnerWriteTools;
+    private registerPartnerPrompts;
 }

@@ -33,7 +33,14 @@ exports.THROTTLER_OPTIONS = [
         ttl: exports.THROTTLE_WINDOW_MS,
         limit: exports.ADMIN_LIMIT_PER_MIN,
         skipIf: (context) => !isAdminRoute(context),
-        generateKey: (_context, tracker, name) => (0, crypto_1.createHash)('sha256').update(`${name}:${tracker}`).digest('hex'),
+        generateKey: (context, tracker, name) => {
+            const hasHandlerOverride = Reflect.getMetadata(`THROTTLER:LIMIT${name}`, context.getHandler()) !==
+                undefined;
+            const scope = hasHandlerOverride
+                ? `${name}:${context.getClass().name}:${context.getHandler().name}:${tracker}`
+                : `${name}:${tracker}`;
+            return (0, crypto_1.createHash)('sha256').update(scope).digest('hex');
+        },
     },
 ];
 //# sourceMappingURL=throttle.config.js.map

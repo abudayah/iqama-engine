@@ -21,6 +21,7 @@ const mcp_controller_1 = require("./mcp.controller");
 const mcp_oauth_controller_1 = require("./mcp-oauth.controller");
 const mcp_oauth_service_1 = require("./mcp-oauth.service");
 const mcp_tools_service_1 = require("./mcp-tools.service");
+const partner_mcp_controller_1 = require("./partner-mcp.controller");
 const platform_mcp_controller_1 = require("./platform-mcp.controller");
 let McpModule = class McpModule {
 };
@@ -42,6 +43,7 @@ exports.McpModule = McpModule = __decorate([
             mcp_oauth_controller_1.McpOAuthController,
             mcp_oauth_controller_1.McpDiscoveryController,
             platform_mcp_controller_1.PlatformMcpController,
+            partner_mcp_controller_1.PartnerMcpController,
         ],
         providers: [mcp_auth_guard_1.McpAuthGuard, mcp_oauth_service_1.McpOAuthService, mcp_tools_service_1.McpToolsService],
     })

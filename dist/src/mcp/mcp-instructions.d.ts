@@ -23,3 +23,77 @@ export declare const MCP_PROMPT_CATALOG: readonly [{
     readonly title: 'Moon Sighting, Qiyam & Eid Setup';
     readonly description: 'Guided Hijri month-end moon sighting, Ramadan Qiyam, or Eid prayer setup';
 }];
+import type { McpPrincipal } from './mcp.types';
+export declare function buildMcpServerInstructions(principal: McpPrincipal): string;
+export declare function buildPartnerClaudeProjectPrompt(masjidName: string, timezone: string): string;
+export interface McpToolDescriptorFull extends McpToolDescriptor {
+    requiredPermission?: string;
+}
+export declare const PARTNER_TOOL_CATALOG: McpToolDescriptorFull[];
+export declare function getToolCatalogForPrincipal(principal: McpPrincipal): McpToolDescriptorFull[];
+export declare const PARTNER_PROMPT_CATALOG: readonly [{
+    readonly name: 'this-weeks-schedule';
+    readonly title: "This Week's Schedule (Fri–Thu)";
+    readonly description: 'Show this Friday–Thursday Azan & Iqama times';
+}, {
+    readonly name: 'update-iqama-times';
+    readonly title: 'Update Iqama Times';
+    readonly description: 'Guided Iqama rule change with preview table & confirmation';
+    readonly requiredPermission: 'masjid:iqama:write';
+}, {
+    readonly name: 'temporary-override';
+    readonly title: 'Temporary Prayer Override';
+    readonly description: 'Set or cancel a temporary prayer time override';
+    readonly requiredPermission: 'masjid:overrides:write';
+}, {
+    readonly name: 'eid-and-qiyam';
+    readonly title: 'Eid & Qiyam Setup';
+    readonly description: 'Guided Eid prayer and Ramadan Qiyam setup (no moon-sighting)';
+    readonly requiredPermission: 'masjid:overrides:write';
+}, {
+    readonly name: 'update-masjid-profile';
+    readonly title: 'Update Masjid Profile';
+    readonly description: 'Guided masjid name, address, coordinates, timezone, or theme color update';
+    readonly requiredPermission: 'masjid:profile:write';
+}];
+export declare function getPromptCatalogForPrincipal(principal: McpPrincipal): ({
+    readonly name: 'this-weeks-schedule';
+    readonly title: "This Week's Schedule (Fri–Thu)";
+    readonly description: 'Show this Friday–Thursday Azan & Iqama times';
+} | {
+    readonly name: 'update-iqama-times';
+    readonly title: 'Update Iqama Times';
+    readonly description: 'Guided Iqama rule change with preview table & confirmation';
+    readonly requiredPermission: 'masjid:iqama:write';
+} | {
+    readonly name: 'temporary-override';
+    readonly title: 'Temporary Prayer Override';
+    readonly description: 'Set or cancel a temporary prayer time override';
+    readonly requiredPermission: 'masjid:overrides:write';
+} | {
+    readonly name: 'eid-and-qiyam';
+    readonly title: 'Eid & Qiyam Setup';
+    readonly description: 'Guided Eid prayer and Ramadan Qiyam setup (no moon-sighting)';
+    readonly requiredPermission: 'masjid:overrides:write';
+} | {
+    readonly name: 'update-masjid-profile';
+    readonly title: 'Update Masjid Profile';
+    readonly description: 'Guided masjid name, address, coordinates, timezone, or theme color update';
+    readonly requiredPermission: 'masjid:profile:write';
+})[] | readonly [{
+    readonly name: 'this-weeks-schedule';
+    readonly title: "This Week's Schedule (Fri–Thu)";
+    readonly description: 'Show this Friday–Thursday Azan & Iqama times';
+}, {
+    readonly name: 'update-iqama-times';
+    readonly title: 'Update Iqama Times';
+    readonly description: 'Guided Iqama rule change with preview table & confirmation';
+}, {
+    readonly name: 'temporary-override';
+    readonly title: 'Temporary Prayer Override';
+    readonly description: 'Set or cancel a temporary prayer time override';
+}, {
+    readonly name: 'moon-sighting-and-eid';
+    readonly title: 'Moon Sighting, Qiyam & Eid Setup';
+    readonly description: 'Guided Hijri month-end moon sighting, Ramadan Qiyam, or Eid prayer setup';
+}];

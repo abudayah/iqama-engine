@@ -101,17 +101,12 @@ let McpOAuthController = class McpOAuthController {
         }
         res.redirect(common_1.HttpStatus.FOUND, consentUrl.toString());
     }
-    async authorizeInfo(query) {
-        const validated = await this.oauth.validateAuthorizeParams({
-            response_type: 'code',
-            ...query,
-        });
-        return {
-            clientId: validated.clientId,
-            clientName: validated.clientName,
-            redirectOrigin: validated.redirectOrigin,
-            scope: validated.scope,
-        };
+    async authorizeInfo(query, req) {
+        const principal = req.principal;
+        if (!principal) {
+            throw new common_1.ForbiddenException('Not authenticated');
+        }
+        return this.oauth.getAuthorizeInfo(query, principal.actorId);
     }
     approve(dto, req) {
         return this.oauth.approveAuthorization(dto, req.principal.actorId);
@@ -134,6 +129,25 @@ let McpOAuthController = class McpOAuthController {
     }
     async revoke(dto) {
         await this.oauth.revokeToken(dto.token);
+        return { revoked: true };
+    }
+    async listConnections(req) {
+        const actorId = req.principal.actorId;
+        const connections = await this.oauth.listConnections(actorId);
+        return { connections };
+    }
+    async revokeConnection(tokenId, req) {
+        const principal = req.principal;
+        try {
+            await this.oauth.revokeConnection(tokenId, principal.actorId, principal.role, principal.masjidId ?? null);
+        }
+        catch (err) {
+            const msg = err instanceof Error ? err.message : String(err);
+            if (msg.includes('not found')) {
+                throw new common_1.NotFoundException('Connection not found or already revoked');
+            }
+            throw err;
+        }
         return { revoked: true };
     }
 };
@@ -175,16 +189,17 @@ __decorate([
 __decorate([
     (0, common_1.Get)('authorize/info'),
     (0, common_1.UseGuards)(admin_session_guard_1.AdminSessionGuard, roles_guard_1.RolesGuard),
-    (0, roles_decorator_1.Roles)('PLATFORM_ADMIN'),
+    (0, roles_decorator_1.Roles)('PLATFORM_ADMIN', 'MASJID_OWNER', 'MASJID_ADMIN', 'MASJID_EDITOR'),
     __param(0, (0, common_1.Query)()),
+    __param(1, (0, common_1.Req)()),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [Object]),
+    __metadata("design:paramtypes", [Object, Object]),
     __metadata("design:returntype", Promise)
 ], McpOAuthController.prototype, "authorizeInfo", null);
 __decorate([
     (0, common_1.Post)('approve'),
     (0, common_1.UseGuards)(admin_session_guard_1.AdminSessionGuard, roles_guard_1.RolesGuard),
-    (0, roles_decorator_1.Roles)('PLATFORM_ADMIN'),
+    (0, roles_decorator_1.Roles)('PLATFORM_ADMIN', 'MASJID_OWNER', 'MASJID_ADMIN', 'MASJID_EDITOR'),
     (0, throttler_1.Throttle)({ admin: { limit: 15, ttl: 60_000 } }),
     (0, common_1.HttpCode)(common_1.HttpStatus.OK),
     __param(0, (0, common_1.Body)()),
@@ -211,6 +226,26 @@ __decorate([
     __metadata("design:paramtypes", [RevokeMcpOAuthDto]),
     __metadata("design:returntype", Promise)
 ], McpOAuthController.prototype, "revoke", null);
+__decorate([
+    (0, common_1.Get)('connections'),
+    (0, common_1.UseGuards)(admin_session_guard_1.AdminSessionGuard, roles_guard_1.RolesGuard),
+    (0, roles_decorator_1.Roles)('PLATFORM_ADMIN', 'MASJID_OWNER', 'MASJID_ADMIN', 'MASJID_EDITOR'),
+    __param(0, (0, common_1.Req)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object]),
+    __metadata("design:returntype", Promise)
+], McpOAuthController.prototype, "listConnections", null);
+__decorate([
+    (0, common_1.Post)('connections/:id/revoke'),
+    (0, common_1.UseGuards)(admin_session_guard_1.AdminSessionGuard, roles_guard_1.RolesGuard),
+    (0, roles_decorator_1.Roles)('PLATFORM_ADMIN', 'MASJID_OWNER', 'MASJID_ADMIN', 'MASJID_EDITOR'),
+    (0, common_1.HttpCode)(common_1.HttpStatus.OK),
+    __param(0, (0, common_1.Param)('id', common_1.ParseIntPipe)),
+    __param(1, (0, common_1.Req)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Number, Object]),
+    __metadata("design:returntype", Promise)
+], McpOAuthController.prototype, "revokeConnection", null);
 exports.McpOAuthController = McpOAuthController = __decorate([
     (0, common_1.Controller)('api/v1/mcp/oauth'),
     __metadata("design:paramtypes", [mcp_oauth_service_1.McpOAuthService])
