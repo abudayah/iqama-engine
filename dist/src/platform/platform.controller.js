@@ -22,6 +22,7 @@ const permissions_decorator_1 = require("../auth/permissions.decorator");
 const roles_decorator_1 = require("../auth/roles.decorator");
 const common_2 = require("@nestjs/common");
 const platform_service_1 = require("./platform.service");
+const notifications_service_1 = require("./notifications.service");
 class ProvisionMasjidDto {
     name;
     slug;
@@ -206,8 +207,10 @@ __decorate([
 ], UpdateMasjidDto.prototype, "status", void 0);
 let PlatformController = class PlatformController {
     platform;
-    constructor(platform) {
+    notifications;
+    constructor(platform, notifications) {
         this.platform = platform;
+        this.notifications = notifications;
     }
     provision(dto, req) {
         return this.platform.provision(dto, req.principal.actorId);
@@ -224,8 +227,10 @@ let PlatformController = class PlatformController {
     updateAdmin(id, adminId, dto, req) {
         return this.platform.updateAdmin(id, adminId, req.principal.actorId, dto);
     }
-    createAdmin(id, dto, req) {
-        return this.platform.createAdmin(id, dto.email, dto.password, req.principal.actorId, dto.role ?? 'MASJID_ADMIN');
+    async createAdmin(id, dto, req) {
+        const created = await this.platform.createAdmin(id, dto.email, dto.password, req.principal.actorId, dto.role ?? 'MASJID_ADMIN');
+        await this.notifications.notifyMasjidTeam(id, req.principal.actorId, String(created.email ?? dto.email));
+        return created;
     }
     listCredentials(id) {
         return this.platform.listCredentials(id);
@@ -285,7 +290,7 @@ __decorate([
     __param(2, (0, common_2.Req)()),
     __metadata("design:type", Function),
     __metadata("design:paramtypes", [Number, CreateAdminDto, Object]),
-    __metadata("design:returntype", void 0)
+    __metadata("design:returntype", Promise)
 ], PlatformController.prototype, "createAdmin", null);
 __decorate([
     (0, common_1.Get)(':id/api-credentials'),
@@ -317,6 +322,6 @@ exports.PlatformController = PlatformController = __decorate([
     (0, common_1.UseGuards)(admin_session_guard_1.AdminSessionGuard, roles_guard_1.RolesGuard, permissions_guard_1.PermissionsGuard),
     (0, roles_decorator_1.Roles)('PLATFORM_ADMIN'),
     (0, permissions_decorator_1.Permissions)('platform:masjids:manage'),
-    __metadata("design:paramtypes", [platform_service_1.PlatformService])
+    __metadata("design:paramtypes", [platform_service_1.PlatformService, notifications_service_1.NotificationsService])
 ], PlatformController);
 //# sourceMappingURL=platform.controller.js.map

@@ -24,6 +24,8 @@ const masjid_logo_service_1 = require("../storage/masjid-logo.service");
 const partner_credentials_controller_1 = require("./partner-credentials.controller");
 const partner_staff_controller_1 = require("./partner-staff.controller");
 const platform_access_requests_controller_1 = require("./platform-access-requests.controller");
+const notifications_controller_1 = require("./notifications.controller");
+const notifications_service_1 = require("./notifications.service");
 let PlatformModule = class PlatformModule {
 };
 exports.PlatformModule = PlatformModule;
@@ -46,8 +48,11 @@ exports.PlatformModule = PlatformModule = __decorate([
             partner_credentials_controller_1.PartnerCredentialsController,
             partner_staff_controller_1.PartnerStaffController,
             platform_access_requests_controller_1.PlatformAccessRequestsController,
+            notifications_controller_1.NotificationsController,
+            notifications_controller_1.MasjidOnboardingRequestsController,
+            notifications_controller_1.PlatformMasjidOnboardingRequestsController,
         ],
-        providers: [platform_service_1.PlatformService, masjid_logo_service_1.MasjidLogoService],
+        providers: [platform_service_1.PlatformService, masjid_logo_service_1.MasjidLogoService, notifications_service_1.NotificationsService],
         exports: [platform_service_1.PlatformService],
     })
 ], PlatformModule);

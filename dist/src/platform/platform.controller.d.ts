@@ -1,5 +1,6 @@
 import type { AuthenticatedRequest } from '../auth/auth.types';
 import { PlatformService } from './platform.service';
+import { NotificationsService } from './notifications.service';
 declare class ProvisionMasjidDto {
     name: string;
     slug: string;
@@ -38,7 +39,8 @@ declare class UpdateMasjidDto {
 }
 export declare class PlatformController {
     private readonly platform;
-    constructor(platform: PlatformService);
+    private readonly notifications;
+    constructor(platform: PlatformService, notifications: NotificationsService);
     provision(dto: ProvisionMasjidDto, req: AuthenticatedRequest): Promise<{
         masjid: {
             id: number;

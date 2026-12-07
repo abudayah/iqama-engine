@@ -1,5 +1,6 @@
 import type { AuthenticatedRequest } from '../auth/auth.types';
 import { PlatformService } from './platform.service';
+import { NotificationsService } from './notifications.service';
 declare class CreateStaffDto {
     email: string;
     password: string;
@@ -12,7 +13,8 @@ declare class UpdateStaffDto {
 }
 export declare class PartnerStaffController {
     private readonly platform;
-    constructor(platform: PlatformService);
+    private readonly notifications;
+    constructor(platform: PlatformService, notifications: NotificationsService);
     private tenant;
     list(req: AuthenticatedRequest, headerId?: string): Promise<{
         createdAt: Date;

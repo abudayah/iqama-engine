@@ -19,6 +19,7 @@ const admin_session_guard_1 = require("../auth/admin-session.guard");
 const permissions_guard_1 = require("../auth/permissions.guard");
 const permissions_decorator_1 = require("../auth/permissions.decorator");
 const platform_service_1 = require("./platform.service");
+const notifications_service_1 = require("./notifications.service");
 class CreateStaffDto {
     email;
     password;
@@ -63,8 +64,10 @@ __decorate([
 ], UpdateStaffDto.prototype, "role", void 0);
 let PartnerStaffController = class PartnerStaffController {
     platform;
-    constructor(platform) {
+    notifications;
+    constructor(platform, notifications) {
         this.platform = platform;
+        this.notifications = notifications;
     }
     tenant(req, header) {
         if (['MASJID_OWNER', 'MASJID_ADMIN', 'MASJID_EDITOR'].includes(req.principal?.role ?? '') &&
@@ -82,8 +85,11 @@ let PartnerStaffController = class PartnerStaffController {
     list(req, headerId) {
         return this.platform.listAdmins(this.tenant(req, headerId));
     }
-    create(dto, req, headerId) {
-        return this.platform.createAdmin(this.tenant(req, headerId), dto.email, dto.password, req.principal.actorId, dto.role ?? 'MASJID_ADMIN', req.principal.role);
+    async create(dto, req, headerId) {
+        const masjidId = this.tenant(req, headerId);
+        const created = await this.platform.createAdmin(masjidId, dto.email, dto.password, req.principal.actorId, dto.role ?? 'MASJID_ADMIN', req.principal.role);
+        await this.notifications.notifyMasjidTeam(masjidId, req.principal.actorId, String(created.email ?? dto.email));
+        return created;
     }
     update(adminId, dto, req, headerId) {
         return this.platform.updateAdmin(this.tenant(req, headerId), adminId, req.principal.actorId, dto, req.principal.role);
@@ -105,7 +111,7 @@ __decorate([
     __param(2, (0, common_1.Headers)('x-masjid-id')),
     __metadata("design:type", Function),
     __metadata("design:paramtypes", [CreateStaffDto, Object, String]),
-    __metadata("design:returntype", void 0)
+    __metadata("design:returntype", Promise)
 ], PartnerStaffController.prototype, "create", null);
 __decorate([
     (0, common_1.Patch)(':adminId'),
@@ -121,6 +127,6 @@ exports.PartnerStaffController = PartnerStaffController = __decorate([
     (0, common_1.Controller)('api/v1/partner/admin/staff'),
     (0, common_1.UseGuards)(admin_session_guard_1.AdminSessionGuard, permissions_guard_1.PermissionsGuard),
     (0, permissions_decorator_1.Permissions)('masjid:staff:manage'),
-    __metadata("design:paramtypes", [platform_service_1.PlatformService])
+    __metadata("design:paramtypes", [platform_service_1.PlatformService, notifications_service_1.NotificationsService])
 ], PartnerStaffController);
 //# sourceMappingURL=partner-staff.controller.js.map
