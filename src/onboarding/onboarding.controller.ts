@@ -25,6 +25,7 @@ import type { AuthenticatedRequest } from '../auth/auth.types';
 import { PrismaService } from '../prisma/prisma.service';
 import { Throttle } from '@nestjs/throttler';
 import { DEFAULT_RULE_SET } from '../iqama-rules/iqama-rules.seed';
+import { NotificationsService } from '../platform/notifications.service';
 
 class CreateMasjidOnboardingDto {
   @IsString() @MinLength(2) name!: string;
@@ -56,7 +57,10 @@ class CreateAccessRequestDto {
 @Controller('api/v1/onboarding')
 @UseGuards(AdminSessionGuard)
 export class OnboardingController {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly notifications: NotificationsService,
+  ) {}
 
   private assertPendingUser(principal: AuthenticatedRequest['principal']) {
     if (
@@ -128,7 +132,7 @@ export class OnboardingController {
       resolvedMasjidId = masjid.id;
     }
 
-    return this.prisma.$transaction(async (tx) => {
+    const result = await this.prisma.$transaction(async (tx) => {
       const existing = await tx.accessRequest.findUnique({
         where: { adminAccountId: principal.actorId },
       });
@@ -176,6 +180,20 @@ export class OnboardingController {
 
       return { request };
     });
+
+    const targetName =
+      result.request.requestedMasjid?.name ??
+      result.request.requestedMasjidName ??
+      'a masjid';
+    const requester = principal.email || `User #${principal.actorId}`;
+    await this.notifications.notifyPlatformAdmins(
+      'ACCESS_REQUEST_SUBMITTED',
+      'New masjid access request',
+      `${requester} requested access to ${targetName}.`,
+      '/admin/platform',
+    );
+
+    return result;
   }
 
   @Post('masjid')
@@ -200,7 +218,7 @@ export class OnboardingController {
         ? 'ACTIVE'
         : 'PENDING_APPROVAL';
     try {
-      return await this.prisma.$transaction(async (tx) => {
+      const result = await this.prisma.$transaction(async (tx) => {
         const masjid = await tx.masjid.create({
           data: {
             name: dto.name.trim(),
@@ -248,6 +266,18 @@ export class OnboardingController {
         });
         return { masjid, status, approvalRequired: status !== 'ACTIVE' };
       });
+
+      if (result.approvalRequired) {
+        const requester = principal.email || `User #${principal.actorId}`;
+        await this.notifications.notifyPlatformAdmins(
+          'MASJID_PENDING_APPROVAL',
+          'New masjid awaiting approval',
+          `${result.masjid.name} was registered by ${requester} and is awaiting approval.`,
+          '/admin/platform',
+        );
+      }
+
+      return result;
     } catch (error) {
       if ((error as { code?: string })?.code === 'P2002') {
         throw new BadRequestException(

@@ -15,7 +15,11 @@ import { MasjidLogoService } from '../storage/masjid-logo.service';
 import { PartnerCredentialsController } from './partner-credentials.controller';
 import { PartnerStaffController } from './partner-staff.controller';
 import { PlatformAccessRequestsController } from './platform-access-requests.controller';
-import { NotificationsController, MasjidOnboardingRequestsController, PlatformMasjidOnboardingRequestsController } from './notifications.controller';
+import {
+  NotificationsController,
+  MasjidOnboardingRequestsController,
+  PlatformMasjidOnboardingRequestsController,
+} from './notifications.controller';
 import { NotificationsService } from './notifications.service';
 @Module({
   imports: [
@@ -40,6 +44,6 @@ import { NotificationsService } from './notifications.service';
     PlatformMasjidOnboardingRequestsController,
   ],
   providers: [PlatformService, MasjidLogoService, NotificationsService],
-  exports: [PlatformService],
+  exports: [PlatformService, NotificationsService],
 })
 export class PlatformModule {}
