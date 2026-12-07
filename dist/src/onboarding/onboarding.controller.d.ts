@@ -1,5 +1,6 @@
 import type { AuthenticatedRequest } from '../auth/auth.types';
 import { PrismaService } from '../prisma/prisma.service';
+import { NotificationsService } from '../platform/notifications.service';
 declare class CreateMasjidOnboardingDto {
     name: string;
     slug: string;
@@ -16,7 +17,8 @@ declare class CreateAccessRequestDto {
 }
 export declare class OnboardingController {
     private readonly prisma;
-    constructor(prisma: PrismaService);
+    private readonly notifications;
+    constructor(prisma: PrismaService, notifications: NotificationsService);
     private assertPendingUser;
     listAvailableMasjids(req: AuthenticatedRequest): Promise<{
         address: string | null;

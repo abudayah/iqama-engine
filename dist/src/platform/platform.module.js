@@ -53,7 +53,7 @@ exports.PlatformModule = PlatformModule = __decorate([
             notifications_controller_1.PlatformMasjidOnboardingRequestsController,
         ],
         providers: [platform_service_1.PlatformService, masjid_logo_service_1.MasjidLogoService, notifications_service_1.NotificationsService],
-        exports: [platform_service_1.PlatformService],
+        exports: [platform_service_1.PlatformService, notifications_service_1.NotificationsService],
     })
 ], PlatformModule);
 //# sourceMappingURL=platform.module.js.map

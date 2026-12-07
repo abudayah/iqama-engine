@@ -10,13 +10,14 @@ exports.OnboardingModule = void 0;
 const common_1 = require("@nestjs/common");
 const prisma_module_1 = require("../prisma/prisma.module");
 const auth_module_1 = require("../auth/auth.module");
+const platform_module_1 = require("../platform/platform.module");
 const onboarding_controller_1 = require("./onboarding.controller");
 let OnboardingModule = class OnboardingModule {
 };
 exports.OnboardingModule = OnboardingModule;
 exports.OnboardingModule = OnboardingModule = __decorate([
     (0, common_1.Module)({
-        imports: [prisma_module_1.PrismaModule, auth_module_1.AuthModule],
+        imports: [prisma_module_1.PrismaModule, auth_module_1.AuthModule, platform_module_1.PlatformModule],
         controllers: [onboarding_controller_1.OnboardingController],
     })
 ], OnboardingModule);

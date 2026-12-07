@@ -19,6 +19,7 @@ const admin_session_guard_1 = require("../auth/admin-session.guard");
 const prisma_service_1 = require("../prisma/prisma.service");
 const throttler_1 = require("@nestjs/throttler");
 const iqama_rules_seed_1 = require("../iqama-rules/iqama-rules.seed");
+const notifications_service_1 = require("../platform/notifications.service");
 class CreateMasjidOnboardingDto {
     name;
     slug;
@@ -90,8 +91,10 @@ __decorate([
 ], CreateAccessRequestDto.prototype, "message", void 0);
 let OnboardingController = class OnboardingController {
     prisma;
-    constructor(prisma) {
+    notifications;
+    constructor(prisma, notifications) {
         this.prisma = prisma;
+        this.notifications = notifications;
     }
     assertPendingUser(principal) {
         if (!principal ||
@@ -141,7 +144,7 @@ let OnboardingController = class OnboardingController {
             }
             resolvedMasjidId = masjid.id;
         }
-        return this.prisma.$transaction(async (tx) => {
+        const result = await this.prisma.$transaction(async (tx) => {
             const existing = await tx.accessRequest.findUnique({
                 where: { adminAccountId: principal.actorId },
             });
@@ -186,6 +189,12 @@ let OnboardingController = class OnboardingController {
             });
             return { request };
         });
+        const targetName = result.request.requestedMasjid?.name ??
+            result.request.requestedMasjidName ??
+            'a masjid';
+        const requester = principal.email || `User #${principal.actorId}`;
+        await this.notifications.notifyPlatformAdmins('ACCESS_REQUEST_SUBMITTED', 'New masjid access request', `${requester} requested access to ${targetName}.`, '/admin/platform');
+        return result;
     }
     async createMasjid(dto, req) {
         const principal = req.principal;
@@ -202,7 +211,7 @@ let OnboardingController = class OnboardingController {
             ? 'ACTIVE'
             : 'PENDING_APPROVAL';
         try {
-            return await this.prisma.$transaction(async (tx) => {
+            const result = await this.prisma.$transaction(async (tx) => {
                 const masjid = await tx.masjid.create({
                     data: {
                         name: dto.name.trim(),
@@ -248,6 +257,11 @@ let OnboardingController = class OnboardingController {
                 });
                 return { masjid, status, approvalRequired: status !== 'ACTIVE' };
             });
+            if (result.approvalRequired) {
+                const requester = principal.email || `User #${principal.actorId}`;
+                await this.notifications.notifyPlatformAdmins('MASJID_PENDING_APPROVAL', 'New masjid awaiting approval', `${result.masjid.name} was registered by ${requester} and is awaiting approval.`, '/admin/platform');
+            }
+            return result;
         }
         catch (error) {
             if (error?.code === 'P2002') {
@@ -293,6 +307,6 @@ __decorate([
 exports.OnboardingController = OnboardingController = __decorate([
     (0, common_1.Controller)('api/v1/onboarding'),
     (0, common_1.UseGuards)(admin_session_guard_1.AdminSessionGuard),
-    __metadata("design:paramtypes", [prisma_service_1.PrismaService])
+    __metadata("design:paramtypes", [prisma_service_1.PrismaService, notifications_service_1.NotificationsService])
 ], OnboardingController);
 //# sourceMappingURL=onboarding.controller.js.map
