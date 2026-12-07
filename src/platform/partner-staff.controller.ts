@@ -25,6 +25,7 @@ import { PermissionsGuard } from '../auth/permissions.guard';
 import { Permissions } from '../auth/permissions.decorator';
 import type { AuthenticatedRequest } from '../auth/auth.types';
 import { PlatformService } from './platform.service';
+import { NotificationsService } from './notifications.service';
 
 class CreateStaffDto {
   @IsEmail()
@@ -60,7 +61,10 @@ class UpdateStaffDto {
 @UseGuards(AdminSessionGuard, PermissionsGuard)
 @Permissions('masjid:staff:manage')
 export class PartnerStaffController {
-  constructor(private readonly platform: PlatformService) {}
+  constructor(
+    private readonly platform: PlatformService,
+    private readonly notifications: NotificationsService,
+  ) {}
 
   private tenant(req: AuthenticatedRequest, header?: string): number {
     if (
@@ -93,19 +97,26 @@ export class PartnerStaffController {
   }
 
   @Post()
-  create(
+  async create(
     @Body() dto: CreateStaffDto,
     @Req() req: AuthenticatedRequest,
     @Headers('x-masjid-id') headerId?: string,
   ) {
-    return this.platform.createAdmin(
-      this.tenant(req, headerId),
+    const masjidId = this.tenant(req, headerId);
+    const created = await this.platform.createAdmin(
+      masjidId,
       dto.email,
       dto.password,
       req.principal!.actorId,
       dto.role ?? 'MASJID_ADMIN',
       req.principal!.role,
     );
+    await this.notifications.notifyMasjidTeam(
+      masjidId,
+      req.principal!.actorId,
+      String((created as { email?: string }).email ?? dto.email),
+    );
+    return created;
   }
 
   @Patch(':adminId')
