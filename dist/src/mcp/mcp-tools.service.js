@@ -37,6 +37,15 @@ const TIME_24H_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 const OFFSET_RE = /^[+-]?\d+$/;
 const THEME_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 const PRAYERS = ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'];
+const READ_ANNOTATIONS = {
+    readOnlyHint: true,
+    openWorldHint: false,
+};
+const WRITE_ANNOTATIONS = {
+    readOnlyHint: false,
+    destructiveHint: true,
+    openWorldHint: false,
+};
 function isValidYmd(value) {
     if (!YMD_RE.test(value))
         return false;
@@ -146,6 +155,59 @@ const ruleSetSchema = zod_1.z.object({
     maghrib: prayerRuleSchema,
     isha: prayerRuleSchema,
 });
+const saveIqamaRulesInputSchema = {
+    rules: ruleSetSchema.describe('Exact RuleSet passed to preview'),
+    previewId: zod_1.z
+        .string()
+        .min(1)
+        .describe('Single-use previewId from preview_iqama_rules'),
+    expectedRevision: zod_1.z
+        .number()
+        .int()
+        .min(0)
+        .describe('currentRevision from preview_iqama_rules'),
+    effectiveFrom: ymdSchema
+        .optional()
+        .describe('Effective date (YYYY-MM-DD), matching the preview'),
+    reason: zod_1.z
+        .string()
+        .max(500)
+        .optional()
+        .describe('Short reason for the rule change'),
+    acknowledgeConflicts: zod_1.z
+        .boolean()
+        .optional()
+        .describe('Required true when Fajr sunrise conflicts exist'),
+    allowFarFutureEffectiveFrom: zod_1.z
+        .boolean()
+        .optional()
+        .describe('Required true when effectiveFrom is more than 60 days in the future'),
+};
+const createOrUpdateOverrideInputSchema = {
+    id: zod_1.z
+        .number()
+        .int()
+        .min(1)
+        .optional()
+        .describe('Override ID to update; omit to create a new override'),
+    prayer: prayerNameSchema.optional(),
+    overrideType: zod_1.z.enum(['FIXED', 'OFFSET']).optional(),
+    value: zod_1.z
+        .string()
+        .optional()
+        .describe('HH:mm (24h) for FIXED, or signed/unsigned integer minutes for OFFSET'),
+    startDate: ymdSchema.optional(),
+    endDate: ymdSchema.optional(),
+};
+const setEidPrayersInputSchema = {
+    type: zod_1.z.enum(['EID_AL_FITR', 'EID_AL_ADHA']),
+    hijriYear: zod_1.z.number().int().min(1400).max(1600),
+    date: ymdSchema.describe('Eid date (YYYY-MM-DD)'),
+    firstPrayerTime: time24hSchema.describe('1st Eid Prayer time (HH:mm)'),
+    secondPrayerTime: time24hSchema
+        .optional()
+        .describe('Optional 2nd Eid Prayer time (HH:mm)'),
+};
 function formatErrorMessage(err) {
     if (err instanceof common_1.HttpException) {
         const res = err.getResponse();
@@ -313,16 +375,481 @@ let McpToolsService = class McpToolsService {
         }
         return server;
     }
+    async handleGetSchedule(targetMasjidId, args) {
+        try {
+            const { date, start_date, end_date } = args;
+            const masjid = await this.requireMasjid(targetMasjidId);
+            if (date && (start_date || end_date)) {
+                throw new Error("Cannot use 'date' together with 'start_date' or 'end_date'.");
+            }
+            if ((start_date && !end_date) || (!start_date && end_date)) {
+                throw new Error("'start_date' and 'end_date' must be provided together.");
+            }
+            if (!date && !start_date && !end_date) {
+                throw new Error("Provide either 'date' or both 'start_date' and 'end_date'.");
+            }
+            if (start_date && end_date) {
+                if (start_date > end_date) {
+                    throw new Error("'start_date' must not be after 'end_date'.");
+                }
+                const rangeDays = (0, dayjs_1.default)(end_date).diff((0, dayjs_1.default)(start_date), 'day') + 1;
+                if (rangeDays > MAX_RANGE_DAYS) {
+                    throw new Error(`Date range must not exceed ${MAX_RANGE_DAYS} days (requested ${rangeDays}).`);
+                }
+                const schedules = await this.scheduleService.getScheduleForRange(start_date, end_date, targetMasjidId);
+                return okResult({
+                    masjid: {
+                        id: masjid.id,
+                        name: masjid.name,
+                        timezone: masjid.timezone,
+                    },
+                    days: schedules.map(mcp_formatters_1.formatScheduleDay),
+                });
+            }
+            const schedule = await this.scheduleService.getScheduleForDate(date, targetMasjidId);
+            return okResult({
+                masjid: {
+                    id: masjid.id,
+                    name: masjid.name,
+                    timezone: masjid.timezone,
+                },
+                day: (0, mcp_formatters_1.formatScheduleDay)(schedule),
+            });
+        }
+        catch (err) {
+            return errorResult(err);
+        }
+    }
+    async handleGetIqamaRules(targetMasjidId, versionId) {
+        try {
+            await this.requireMasjid(targetMasjidId);
+            const config = await this.iqamaRulesService.getConfig(targetMasjidId);
+            let requestedVersion;
+            if (versionId !== undefined) {
+                const match = config.versions.find((v) => v.id === versionId);
+                if (!match) {
+                    throw new Error(`IqamaRuleVersion #${versionId} not found for masjid #${targetMasjidId}.`);
+                }
+                requestedVersion = {
+                    id: match.id,
+                    effectiveFrom: match.effectiveFrom,
+                    createdAt: match.createdAt,
+                    createdBy: match.createdBy,
+                    reason: match.reason,
+                    rules: JSON.parse(match.settings),
+                };
+            }
+            return okResult({
+                mode: config.mode,
+                currentRevision: config.currentRevision,
+                today: config.today,
+                timezone: config.timezone,
+                defaultEffectiveFrom: config.defaultEffectiveFrom,
+                effective: config.effective,
+                latest: config.latest,
+                upcoming: config.upcoming,
+                versions: config.versions.map((v) => ({
+                    id: v.id,
+                    effectiveFrom: v.effectiveFrom,
+                    createdAt: v.createdAt,
+                    createdBy: v.createdBy,
+                    reason: v.reason,
+                })),
+                ...(requestedVersion ? { requestedVersion } : {}),
+            });
+        }
+        catch (err) {
+            return errorResult(err);
+        }
+    }
+    handleGetIqamaRulesCatalog() {
+        try {
+            return okResult(this.iqamaRulesService.getCatalog());
+        }
+        catch (err) {
+            return errorResult(err);
+        }
+    }
+    async handlePreviewIqamaRules(targetMasjidId, rules, effectiveFrom) {
+        try {
+            await this.requireMasjid(targetMasjidId);
+            const preview = await this.iqamaRulesService.preview({
+                settings: JSON.stringify(rules),
+                effectiveFrom,
+            }, targetMasjidId);
+            return okResult({
+                previewId: preview.previewId,
+                currentRevision: preview.currentRevision,
+                effectiveFrom: preview.effectiveFrom,
+                warnings: preview.warnings,
+                conflicts: (0, mcp_formatters_1.formatPreviewConflicts)(preview.conflicts),
+                summary: preview.summary,
+                days: (0, mcp_formatters_1.formatPreviewDays)(preview.days),
+            });
+        }
+        catch (err) {
+            return errorResult(err);
+        }
+    }
+    async handleGetHijriStatus(targetMasjidId) {
+        try {
+            const masjid = await this.requireMasjid(targetMasjidId);
+            const status = await this.calendarOverrideService.getStatus(masjid.timezone);
+            return okResult({
+                masjid: {
+                    id: masjid.id,
+                    name: masjid.name,
+                    timezone: masjid.timezone,
+                },
+                gregorianDate: status.gregorianDate,
+                hijriYear: status.hijriYear,
+                hijriMonth: status.hijriMonth,
+                hijriDay: status.hijriDay,
+                hasOverride: status.hasOverride,
+                overrideLength: status.overrideLength,
+            });
+        }
+        catch (err) {
+            return errorResult(err);
+        }
+    }
+    async handleGetEidPrayers(targetMasjidId) {
+        try {
+            const masjid = await this.requireMasjid(targetMasjidId);
+            const today = (0, dayjs_1.default)().tz(masjid.timezone).format('YYYY-MM-DD');
+            const records = await this.calendarOverrideService.getEidPrayers(today, true, targetMasjidId, masjid.timezone);
+            return okResult({
+                masjid: {
+                    id: masjid.id,
+                    name: masjid.name,
+                    timezone: masjid.timezone,
+                },
+                today,
+                eidPrayers: records.map((r) => ({
+                    type: r.type,
+                    date: r.date,
+                    source: r.source,
+                    prayers: r.prayers.map((p) => ({
+                        label: p.label,
+                        time: p.time,
+                        time12h: (0, mcp_formatters_1.formatTime12h)(p.time),
+                    })),
+                })),
+            });
+        }
+        catch (err) {
+            return errorResult(err);
+        }
+    }
+    async handleGetQiyamConfig(targetMasjidId, hijriYear) {
+        try {
+            const masjid = await this.requireMasjid(targetMasjidId);
+            const targetYear = hijriYear ?? (0, hijri_utils_1.getHijriComponents)((0, dayjs_1.default)().tz(masjid.timezone)).year;
+            const config = await this.qiyamConfigService.getForYear(targetYear, targetMasjidId);
+            return okResult({
+                masjid: {
+                    id: masjid.id,
+                    name: masjid.name,
+                    timezone: masjid.timezone,
+                },
+                hijriYear: targetYear,
+                configured: config !== null,
+                qiyam: config
+                    ? {
+                        hijriYear: config.hijri_year,
+                        start_time: config.start_time,
+                        start_time_12h: (0, mcp_formatters_1.formatTime12h)(config.start_time),
+                    }
+                    : null,
+            });
+        }
+        catch (err) {
+            return errorResult(err);
+        }
+    }
+    async handleListOverrides(targetMasjidId) {
+        try {
+            const masjid = await this.requireMasjid(targetMasjidId);
+            const overrides = await this.overrideService.listOverrides(targetMasjidId);
+            return okResult({
+                masjid: {
+                    id: masjid.id,
+                    name: masjid.name,
+                    timezone: masjid.timezone,
+                },
+                overrides: overrides.map((o) => ({
+                    id: o.id,
+                    prayer: o.prayer,
+                    overrideType: o.overrideType,
+                    value: o.value,
+                    ...(o.overrideType === 'FIXED'
+                        ? { value12h: (0, mcp_formatters_1.formatTime12h)(o.value) }
+                        : {}),
+                    startDate: ymdOf(o.startDate),
+                    endDate: ymdOf(o.endDate),
+                    createdAt: o.createdAt,
+                    updatedAt: o.updatedAt,
+                })),
+            });
+        }
+        catch (err) {
+            return errorResult(err);
+        }
+    }
+    async handleSaveIqamaRulesVersion(targetMasjidId, principal, args) {
+        try {
+            const { rules, previewId, expectedRevision, effectiveFrom, reason, acknowledgeConflicts, allowFarFutureEffectiveFrom, } = args;
+            const masjid = await this.requireMasjid(targetMasjidId);
+            const today = (0, dayjs_1.default)().tz(masjid.timezone).format('YYYY-MM-DD');
+            if (effectiveFrom &&
+                (0, dayjs_1.default)(effectiveFrom).diff((0, dayjs_1.default)(today), 'day') >
+                    FAR_FUTURE_EFFECTIVE_FROM_DAYS &&
+                !allowFarFutureEffectiveFrom) {
+                throw new Error(`effectiveFrom (${effectiveFrom}) is more than ${FAR_FUTURE_EFFECTIVE_FROM_DAYS} days ahead. Future versions lock out earlier effective dates; pass allowFarFutureEffectiveFrom: true to proceed.`);
+            }
+            const createdBy = principal?.email
+                ? `mcp:${principal.email}`
+                : 'mcp-superadmin';
+            const version = await this.iqamaRulesService.createVersion({
+                settings: JSON.stringify(rules),
+                previewId,
+                expectedRevision,
+                effectiveFrom,
+                reason,
+                acknowledgeConflicts,
+            }, createdBy, targetMasjidId);
+            await this.writeAuditLog(principal, {
+                masjidId: targetMasjidId,
+                action: 'IQAMA_RULE_VERSION_CREATED',
+                resourceType: 'IqamaRuleVersion',
+                resourceId: String(version.id),
+                afterJson: {
+                    effectiveFrom: version.effectiveFrom,
+                    reason: version.reason,
+                    createdBy,
+                },
+            });
+            const liveSchedule = await this.fetchLiveScheduleSlice(version.effectiveFrom, addDaysYmd(version.effectiveFrom, 6), targetMasjidId);
+            return okResult({
+                saved: true,
+                masjidId: targetMasjidId,
+                version: {
+                    id: version.id,
+                    effectiveFrom: version.effectiveFrom,
+                    reason: version.reason,
+                    createdBy: version.createdBy,
+                },
+                liveSchedule,
+            });
+        }
+        catch (err) {
+            return errorResult(err);
+        }
+    }
+    async handleSetQiyamConfig(targetMasjidId, principal, args) {
+        try {
+            const { start_time, hijriYear } = args;
+            const masjid = await this.requireMasjid(targetMasjidId);
+            const targetYear = hijriYear ?? (0, hijri_utils_1.getHijriComponents)((0, dayjs_1.default)().tz(masjid.timezone)).year;
+            const before = await this.qiyamConfigService.getForYear(targetYear, targetMasjidId);
+            await this.qiyamConfigService.upsert(targetYear, start_time, targetMasjidId);
+            await this.scheduleBuilder.invalidateCache(undefined, undefined, targetMasjidId);
+            await this.writeAuditLog(principal, {
+                masjidId: targetMasjidId,
+                action: 'QIYAM_UPDATED',
+                resourceType: 'QiyamConfig',
+                resourceId: String(targetYear),
+                beforeJson: before ?? undefined,
+                afterJson: { hijriYear: targetYear, start_time },
+            });
+            const ramadan20 = (0, calendar_override_service_1.hijriToGregorian)(targetYear, 9, 20);
+            const ramadan29 = (0, calendar_override_service_1.hijriToGregorian)(targetYear, 9, 29);
+            const liveSchedule = await this.fetchLiveScheduleSlice(ramadan20, ramadan29, targetMasjidId);
+            return okResult({
+                saved: true,
+                masjidId: targetMasjidId,
+                hijriYear: targetYear,
+                start_time,
+                start_time_12h: (0, mcp_formatters_1.formatTime12h)(start_time),
+                liveSchedule,
+            });
+        }
+        catch (err) {
+            return errorResult(err);
+        }
+    }
+    async handleSetEidPrayers(targetMasjidId, principal, args) {
+        try {
+            const { type, hijriYear, date, firstPrayerTime, secondPrayerTime } = args;
+            await this.requireMasjid(targetMasjidId);
+            const existing = await this.prisma.specialPrayer?.findUnique?.({
+                where: {
+                    masjidId_hijri_year_type: {
+                        masjidId: targetMasjidId,
+                        hijri_year: hijriYear,
+                        type,
+                    },
+                },
+            });
+            const prayers = [
+                { label: '1st Eid Prayer', time: firstPrayerTime },
+                ...(secondPrayerTime
+                    ? [{ label: '2nd Eid Prayer', time: secondPrayerTime }]
+                    : []),
+            ];
+            await this.calendarOverrideService.upsertSpecialPrayer(type, hijriYear, date, prayers, targetMasjidId);
+            await this.scheduleBuilder.invalidateCache(undefined, undefined, targetMasjidId);
+            await this.writeAuditLog(principal, {
+                masjidId: targetMasjidId,
+                action: 'EID_PRAYERS_UPDATED',
+                resourceType: 'SpecialPrayer',
+                resourceId: `${hijriYear}:${type}`,
+                beforeJson: existing
+                    ? { date: existing.date, prayers: existing.prayers }
+                    : undefined,
+                afterJson: { date, prayers },
+            });
+            const eidDay = await this.scheduleService.getScheduleForDate(date, targetMasjidId);
+            return okResult({
+                saved: true,
+                masjidId: targetMasjidId,
+                type,
+                hijriYear,
+                date,
+                prayers: prayers.map((p) => ({
+                    label: p.label,
+                    time: p.time,
+                    time12h: (0, mcp_formatters_1.formatTime12h)(p.time),
+                })),
+                liveScheduleDay: (0, mcp_formatters_1.formatScheduleDay)(eidDay),
+            });
+        }
+        catch (err) {
+            return errorResult(err);
+        }
+    }
+    async handleCreateOrUpdateOverride(targetMasjidId, principal, args) {
+        try {
+            const { id, prayer, overrideType, value, startDate, endDate } = args;
+            await this.requireMasjid(targetMasjidId);
+            if (id === undefined) {
+                if (!prayer || !overrideType || !value || !startDate || !endDate) {
+                    throw new Error('Creating an override requires prayer, overrideType, value, startDate, and endDate.');
+                }
+                this.validateOverrideFields(overrideType, value, startDate, endDate);
+                const created = await this.overrideService.createOverride({ prayer, overrideType, value, startDate, endDate }, targetMasjidId);
+                await this.writeAuditLog(principal, {
+                    masjidId: targetMasjidId,
+                    action: 'OVERRIDE_CREATED',
+                    resourceType: 'Override',
+                    resourceId: String(created.id),
+                    afterJson: {
+                        prayer: created.prayer,
+                        overrideType: created.overrideType,
+                        value: created.value,
+                        startDate: ymdOf(created.startDate),
+                        endDate: ymdOf(created.endDate),
+                    },
+                });
+                const liveSchedule = await this.fetchLiveScheduleSlice(startDate, endDate, targetMasjidId);
+                return okResult({
+                    action: 'created',
+                    override: {
+                        id: created.id,
+                        prayer: created.prayer,
+                        overrideType: created.overrideType,
+                        value: created.value,
+                        ...(created.overrideType === 'FIXED'
+                            ? { value12h: (0, mcp_formatters_1.formatTime12h)(created.value) }
+                            : {}),
+                        startDate: ymdOf(created.startDate),
+                        endDate: ymdOf(created.endDate),
+                    },
+                    liveSchedule,
+                });
+            }
+            if (prayer === undefined &&
+                overrideType === undefined &&
+                value === undefined &&
+                startDate === undefined &&
+                endDate === undefined) {
+                throw new Error('Provide at least one field to update (prayer, overrideType, value, startDate, or endDate).');
+            }
+            const existing = await this.overrideService.getOverride(id, targetMasjidId);
+            const mergedType = overrideType ?? existing.overrideType;
+            const mergedValue = value ?? existing.value;
+            const mergedStart = startDate ?? ymdOf(existing.startDate);
+            const mergedEnd = endDate ?? ymdOf(existing.endDate);
+            this.validateOverrideFields(mergedType, mergedValue, mergedStart, mergedEnd);
+            const updated = await this.overrideService.updateOverride(id, {
+                ...(prayer ? { prayer } : {}),
+                ...(overrideType ? { overrideType } : {}),
+                ...(value ? { value } : {}),
+                ...(startDate ? { startDate } : {}),
+                ...(endDate ? { endDate } : {}),
+            }, targetMasjidId);
+            await this.writeAuditLog(principal, {
+                masjidId: targetMasjidId,
+                action: 'OVERRIDE_UPDATED',
+                resourceType: 'Override',
+                resourceId: String(id),
+                beforeJson: existing,
+                afterJson: updated,
+            });
+            const liveSchedule = await this.fetchLiveScheduleSlice(mergedStart, mergedEnd, targetMasjidId);
+            return okResult({
+                action: 'updated',
+                override: {
+                    id: updated.id,
+                    prayer: updated.prayer,
+                    overrideType: updated.overrideType,
+                    value: updated.value,
+                    ...(updated.overrideType === 'FIXED'
+                        ? { value12h: (0, mcp_formatters_1.formatTime12h)(updated.value) }
+                        : {}),
+                    startDate: ymdOf(updated.startDate),
+                    endDate: ymdOf(updated.endDate),
+                },
+                liveSchedule,
+            });
+        }
+        catch (err) {
+            return errorResult(err);
+        }
+    }
+    async handleSoftDeleteOverride(targetMasjidId, principal, id) {
+        try {
+            await this.requireMasjid(targetMasjidId);
+            const deleted = await this.overrideService.softDeleteOverride(id, targetMasjidId);
+            await this.writeAuditLog(principal, {
+                masjidId: targetMasjidId,
+                action: 'OVERRIDE_DELETED',
+                resourceType: 'Override',
+                resourceId: String(id),
+                beforeJson: deleted,
+            });
+            const startDate = ymdOf(deleted.startDate);
+            const endDate = ymdOf(deleted.endDate);
+            const liveSchedule = await this.fetchLiveScheduleSlice(startDate, endDate, targetMasjidId);
+            return okResult({
+                deleted: true,
+                overrideId: id,
+                prayer: deleted.prayer,
+                startDate,
+                endDate,
+                liveSchedule,
+            });
+        }
+        catch (err) {
+            return errorResult(err);
+        }
+    }
     registerReadTools(server) {
-        const readAnnotations = {
-            readOnlyHint: true,
-            openWorldHint: false,
-        };
         server.registerTool('list_masjids', {
             title: 'List Masjids',
             description: 'List configured masjids (id, slug, name, timezone, status, isActive).',
             inputSchema: {},
-            annotations: readAnnotations,
+            annotations: READ_ANNOTATIONS,
         }, async () => {
             try {
                 const masjids = await this.platformService.list();
@@ -356,52 +883,12 @@ let McpToolsService = class McpToolsService {
                     .optional()
                     .describe('Range end date (YYYY-MM-DD, inclusive)'),
             },
-            annotations: readAnnotations,
-        }, async ({ masjidId, date, start_date, end_date }) => {
-            try {
-                const targetMasjidId = masjidId ?? PRIMARY_MASJID_ID;
-                const masjid = await this.requireMasjid(targetMasjidId);
-                if (date && (start_date || end_date)) {
-                    throw new Error("Cannot use 'date' together with 'start_date' or 'end_date'.");
-                }
-                if ((start_date && !end_date) || (!start_date && end_date)) {
-                    throw new Error("'start_date' and 'end_date' must be provided together.");
-                }
-                if (!date && !start_date && !end_date) {
-                    throw new Error("Provide either 'date' or both 'start_date' and 'end_date'.");
-                }
-                if (start_date && end_date) {
-                    if (start_date > end_date) {
-                        throw new Error("'start_date' must not be after 'end_date'.");
-                    }
-                    const rangeDays = (0, dayjs_1.default)(end_date).diff((0, dayjs_1.default)(start_date), 'day') + 1;
-                    if (rangeDays > MAX_RANGE_DAYS) {
-                        throw new Error(`Date range must not exceed ${MAX_RANGE_DAYS} days (requested ${rangeDays}).`);
-                    }
-                    const schedules = await this.scheduleService.getScheduleForRange(start_date, end_date, targetMasjidId);
-                    return okResult({
-                        masjid: {
-                            id: masjid.id,
-                            name: masjid.name,
-                            timezone: masjid.timezone,
-                        },
-                        days: schedules.map(mcp_formatters_1.formatScheduleDay),
-                    });
-                }
-                const schedule = await this.scheduleService.getScheduleForDate(date, targetMasjidId);
-                return okResult({
-                    masjid: {
-                        id: masjid.id,
-                        name: masjid.name,
-                        timezone: masjid.timezone,
-                    },
-                    day: (0, mcp_formatters_1.formatScheduleDay)(schedule),
-                });
-            }
-            catch (err) {
-                return errorResult(err);
-            }
-        });
+            annotations: READ_ANNOTATIONS,
+        }, ({ masjidId, date, start_date, end_date }) => this.handleGetSchedule(masjidId ?? PRIMARY_MASJID_ID, {
+            date,
+            start_date,
+            end_date,
+        }));
         server.registerTool('get_iqama_rules', {
             title: 'Get Iqama Rules',
             description: 'View active, latest, and upcoming Iqama rule versions and history summary.',
@@ -414,63 +901,14 @@ let McpToolsService = class McpToolsService {
                     .optional()
                     .describe('Optional specific historical version ID to inspect its full rules'),
             },
-            annotations: readAnnotations,
-        }, async ({ masjidId, versionId }) => {
-            try {
-                const targetMasjidId = masjidId ?? PRIMARY_MASJID_ID;
-                await this.requireMasjid(targetMasjidId);
-                const config = await this.iqamaRulesService.getConfig(targetMasjidId);
-                let requestedVersion;
-                if (versionId !== undefined) {
-                    const match = config.versions.find((v) => v.id === versionId);
-                    if (!match) {
-                        throw new Error(`IqamaRuleVersion #${versionId} not found for masjid #${targetMasjidId}.`);
-                    }
-                    requestedVersion = {
-                        id: match.id,
-                        effectiveFrom: match.effectiveFrom,
-                        createdAt: match.createdAt,
-                        createdBy: match.createdBy,
-                        reason: match.reason,
-                        rules: JSON.parse(match.settings),
-                    };
-                }
-                return okResult({
-                    mode: config.mode,
-                    currentRevision: config.currentRevision,
-                    today: config.today,
-                    timezone: config.timezone,
-                    defaultEffectiveFrom: config.defaultEffectiveFrom,
-                    effective: config.effective,
-                    latest: config.latest,
-                    upcoming: config.upcoming,
-                    versions: config.versions.map((v) => ({
-                        id: v.id,
-                        effectiveFrom: v.effectiveFrom,
-                        createdAt: v.createdAt,
-                        createdBy: v.createdBy,
-                        reason: v.reason,
-                    })),
-                    ...(requestedVersion ? { requestedVersion } : {}),
-                });
-            }
-            catch (err) {
-                return errorResult(err);
-            }
-        });
+            annotations: READ_ANNOTATIONS,
+        }, ({ masjidId, versionId }) => this.handleGetIqamaRules(masjidId ?? PRIMARY_MASJID_ID, versionId));
         server.registerTool('get_iqama_rules_catalog', {
             title: 'Get Iqama Rules Catalog',
             description: 'Discover valid Iqama rule types, fields, allowed numeric ranges, and fixed guardrails.',
             inputSchema: {},
-            annotations: readAnnotations,
-        }, async () => {
-            try {
-                return okResult(this.iqamaRulesService.getCatalog());
-            }
-            catch (err) {
-                return errorResult(err);
-            }
-        });
+            annotations: READ_ANNOTATIONS,
+        }, () => this.handleGetIqamaRulesCatalog());
         server.registerTool('preview_iqama_rules', {
             title: 'Preview Iqama Rules',
             description: 'Dry-run a proposed RuleSet against the live schedule and obtain a single-use preview token and 14-day comparison.',
@@ -481,95 +919,24 @@ let McpToolsService = class McpToolsService {
                     .optional()
                     .describe('Optional effective start date (YYYY-MM-DD)'),
             },
-            annotations: readAnnotations,
-        }, async ({ masjidId, rules, effectiveFrom }) => {
-            try {
-                const targetMasjidId = masjidId ?? PRIMARY_MASJID_ID;
-                await this.requireMasjid(targetMasjidId);
-                const preview = await this.iqamaRulesService.preview({
-                    settings: JSON.stringify(rules),
-                    effectiveFrom,
-                }, targetMasjidId);
-                return okResult({
-                    previewId: preview.previewId,
-                    currentRevision: preview.currentRevision,
-                    effectiveFrom: preview.effectiveFrom,
-                    warnings: preview.warnings,
-                    conflicts: (0, mcp_formatters_1.formatPreviewConflicts)(preview.conflicts),
-                    summary: preview.summary,
-                    days: (0, mcp_formatters_1.formatPreviewDays)(preview.days),
-                });
-            }
-            catch (err) {
-                return errorResult(err);
-            }
-        });
+            annotations: READ_ANNOTATIONS,
+        }, ({ masjidId, rules, effectiveFrom }) => this.handlePreviewIqamaRules(masjidId ?? PRIMARY_MASJID_ID, rules, effectiveFrom));
         server.registerTool('get_hijri_status', {
             title: 'Get Hijri Calendar Status',
             description: 'Get current Gregorian and Hijri date in the masjid timezone and any active moon-sighting override.',
             inputSchema: {
                 masjidId: masjidIdOptionalSchema,
             },
-            annotations: readAnnotations,
-        }, async ({ masjidId }) => {
-            try {
-                const targetMasjidId = masjidId ?? PRIMARY_MASJID_ID;
-                const masjid = await this.requireMasjid(targetMasjidId);
-                const status = await this.calendarOverrideService.getStatus(masjid.timezone);
-                return okResult({
-                    masjid: {
-                        id: masjid.id,
-                        name: masjid.name,
-                        timezone: masjid.timezone,
-                    },
-                    gregorianDate: status.gregorianDate,
-                    hijriYear: status.hijriYear,
-                    hijriMonth: status.hijriMonth,
-                    hijriDay: status.hijriDay,
-                    hasOverride: status.hasOverride,
-                    overrideLength: status.overrideLength,
-                });
-            }
-            catch (err) {
-                return errorResult(err);
-            }
-        });
+            annotations: READ_ANNOTATIONS,
+        }, ({ masjidId }) => this.handleGetHijriStatus(masjidId ?? PRIMARY_MASJID_ID));
         server.registerTool('get_eid_prayers', {
             title: 'Get Eid Prayers',
             description: 'Get configured Eid al-Fitr and Eid al-Adha dates and times (regardless of approach window).',
             inputSchema: {
                 masjidId: masjidIdOptionalSchema,
             },
-            annotations: readAnnotations,
-        }, async ({ masjidId }) => {
-            try {
-                const targetMasjidId = masjidId ?? PRIMARY_MASJID_ID;
-                const masjid = await this.requireMasjid(targetMasjidId);
-                const today = (0, dayjs_1.default)().tz(masjid.timezone).format('YYYY-MM-DD');
-                const records = await this.calendarOverrideService.getEidPrayers(today, true, targetMasjidId, masjid.timezone);
-                return okResult({
-                    masjid: {
-                        id: masjid.id,
-                        name: masjid.name,
-                        timezone: masjid.timezone,
-                    },
-                    today,
-                    eidPrayers: records.map((r) => ({
-                        type: r.type,
-                        date: r.date,
-                        source: r.source,
-                        prayers: r.prayers.map((p) => ({
-                            label: p.label,
-                            time: p.time,
-                            time12h: (0, mcp_formatters_1.formatTime12h)(p.time),
-                        })),
-                    })),
-                });
-            }
-            catch (err) {
-                return errorResult(err);
-            }
-        });
+            annotations: READ_ANNOTATIONS,
+        }, ({ masjidId }) => this.handleGetEidPrayers(masjidId ?? PRIMARY_MASJID_ID));
         server.registerTool('get_qiyam_config', {
             title: 'Get Ramadan Qiyam Config',
             description: 'View Ramadan Qiyam start time for an optional Hijri year (defaults to current Hijri year in masjid timezone).',
@@ -583,159 +950,24 @@ let McpToolsService = class McpToolsService {
                     .optional()
                     .describe('Hijri year (defaults to current Hijri year)'),
             },
-            annotations: readAnnotations,
-        }, async ({ masjidId, hijriYear }) => {
-            try {
-                const targetMasjidId = masjidId ?? PRIMARY_MASJID_ID;
-                const masjid = await this.requireMasjid(targetMasjidId);
-                const targetYear = hijriYear ?? (0, hijri_utils_1.getHijriComponents)((0, dayjs_1.default)().tz(masjid.timezone)).year;
-                const config = await this.qiyamConfigService.getForYear(targetYear, targetMasjidId);
-                return okResult({
-                    masjid: {
-                        id: masjid.id,
-                        name: masjid.name,
-                        timezone: masjid.timezone,
-                    },
-                    hijriYear: targetYear,
-                    configured: config !== null,
-                    qiyam: config
-                        ? {
-                            hijriYear: config.hijri_year,
-                            start_time: config.start_time,
-                            start_time_12h: (0, mcp_formatters_1.formatTime12h)(config.start_time),
-                        }
-                        : null,
-                });
-            }
-            catch (err) {
-                return errorResult(err);
-            }
-        });
+            annotations: READ_ANNOTATIONS,
+        }, ({ masjidId, hijriYear }) => this.handleGetQiyamConfig(masjidId ?? PRIMARY_MASJID_ID, hijriYear));
         server.registerTool('list_overrides', {
             title: 'List Active Prayer Overrides',
             description: 'List all active (non-deleted) single-day or date-range prayer overrides.',
             inputSchema: {
                 masjidId: masjidIdOptionalSchema,
             },
-            annotations: readAnnotations,
-        }, async ({ masjidId }) => {
-            try {
-                const targetMasjidId = masjidId ?? PRIMARY_MASJID_ID;
-                const masjid = await this.requireMasjid(targetMasjidId);
-                const overrides = await this.overrideService.listOverrides(targetMasjidId);
-                return okResult({
-                    masjid: {
-                        id: masjid.id,
-                        name: masjid.name,
-                        timezone: masjid.timezone,
-                    },
-                    overrides: overrides.map((o) => ({
-                        id: o.id,
-                        prayer: o.prayer,
-                        overrideType: o.overrideType,
-                        value: o.value,
-                        ...(o.overrideType === 'FIXED'
-                            ? { value12h: (0, mcp_formatters_1.formatTime12h)(o.value) }
-                            : {}),
-                        startDate: ymdOf(o.startDate),
-                        endDate: ymdOf(o.endDate),
-                        createdAt: o.createdAt,
-                        updatedAt: o.updatedAt,
-                    })),
-                });
-            }
-            catch (err) {
-                return errorResult(err);
-            }
-        });
+            annotations: READ_ANNOTATIONS,
+        }, ({ masjidId }) => this.handleListOverrides(masjidId ?? PRIMARY_MASJID_ID));
     }
     registerWriteTools(server, principal = null) {
-        const writeAnnotations = {
-            readOnlyHint: false,
-            destructiveHint: true,
-            openWorldHint: false,
-        };
         server.registerTool('save_iqama_rules_version', {
             title: 'Save Iqama Rules Version',
             description: 'Append a new effective-dated Iqama rule version for Masjid al-Hidayah (masjidId=1) using a previewId from preview_iqama_rules.',
-            inputSchema: {
-                rules: ruleSetSchema.describe('Exact RuleSet passed to preview'),
-                previewId: zod_1.z
-                    .string()
-                    .min(1)
-                    .describe('Single-use previewId from preview_iqama_rules'),
-                expectedRevision: zod_1.z
-                    .number()
-                    .int()
-                    .min(0)
-                    .describe('currentRevision from preview_iqama_rules'),
-                effectiveFrom: ymdSchema
-                    .optional()
-                    .describe('Effective date (YYYY-MM-DD), matching the preview'),
-                reason: zod_1.z
-                    .string()
-                    .max(500)
-                    .optional()
-                    .describe('Short reason for the rule change'),
-                acknowledgeConflicts: zod_1.z
-                    .boolean()
-                    .optional()
-                    .describe('Required true when Fajr sunrise conflicts exist'),
-                allowFarFutureEffectiveFrom: zod_1.z
-                    .boolean()
-                    .optional()
-                    .describe('Required true when effectiveFrom is more than 60 days in the future'),
-            },
-            annotations: writeAnnotations,
-        }, async ({ rules, previewId, expectedRevision, effectiveFrom, reason, acknowledgeConflicts, allowFarFutureEffectiveFrom, }) => {
-            try {
-                const masjid = await this.requireMasjid(PRIMARY_MASJID_ID);
-                const today = (0, dayjs_1.default)().tz(masjid.timezone).format('YYYY-MM-DD');
-                if (effectiveFrom &&
-                    (0, dayjs_1.default)(effectiveFrom).diff((0, dayjs_1.default)(today), 'day') >
-                        FAR_FUTURE_EFFECTIVE_FROM_DAYS &&
-                    !allowFarFutureEffectiveFrom) {
-                    throw new Error(`effectiveFrom (${effectiveFrom}) is more than ${FAR_FUTURE_EFFECTIVE_FROM_DAYS} days ahead. Future versions lock out earlier effective dates; pass allowFarFutureEffectiveFrom: true to proceed.`);
-                }
-                const createdBy = principal?.email
-                    ? `mcp:${principal.email}`
-                    : 'mcp-superadmin';
-                const version = await this.iqamaRulesService.createVersion({
-                    settings: JSON.stringify(rules),
-                    previewId,
-                    expectedRevision,
-                    effectiveFrom,
-                    reason,
-                    acknowledgeConflicts,
-                }, createdBy, PRIMARY_MASJID_ID);
-                await this.writeAuditLog(principal, {
-                    masjidId: PRIMARY_MASJID_ID,
-                    action: 'IQAMA_RULE_VERSION_CREATED',
-                    resourceType: 'IqamaRuleVersion',
-                    resourceId: String(version.id),
-                    afterJson: {
-                        effectiveFrom: version.effectiveFrom,
-                        reason: version.reason,
-                        createdBy,
-                    },
-                });
-                const liveSchedule = await this.fetchLiveScheduleSlice(version.effectiveFrom, addDaysYmd(version.effectiveFrom, 6), PRIMARY_MASJID_ID);
-                return okResult({
-                    saved: true,
-                    masjidId: PRIMARY_MASJID_ID,
-                    version: {
-                        id: version.id,
-                        effectiveFrom: version.effectiveFrom,
-                        reason: version.reason,
-                        createdBy: version.createdBy,
-                    },
-                    liveSchedule,
-                });
-            }
-            catch (err) {
-                return errorResult(err);
-            }
-        });
+            inputSchema: saveIqamaRulesInputSchema,
+            annotations: WRITE_ANNOTATIONS,
+        }, (args) => this.handleSaveIqamaRulesVersion(PRIMARY_MASJID_ID, principal, args));
         server.registerTool('submit_hijri_override', {
             title: 'Submit Hijri Moon-Sighting Override',
             description: 'Set a Hijri month length (29 or 30 days) platform-wide and optionally configure Eid prayer times for Masjid al-Hidayah.',
@@ -752,7 +984,7 @@ let McpToolsService = class McpToolsService {
                 })
                     .optional(),
             },
-            annotations: writeAnnotations,
+            annotations: WRITE_ANNOTATIONS,
         }, async ({ hijriYear, hijriMonth, length, eidConfig }) => {
             try {
                 await this.requireMasjid(PRIMARY_MASJID_ID);
@@ -838,242 +1070,28 @@ let McpToolsService = class McpToolsService {
                     .optional()
                     .describe('Hijri year (defaults to current Hijri year in Masjid al-Hidayah timezone)'),
             },
-            annotations: writeAnnotations,
-        }, async ({ start_time, hijriYear }) => {
-            try {
-                const masjid = await this.requireMasjid(PRIMARY_MASJID_ID);
-                const targetYear = hijriYear ?? (0, hijri_utils_1.getHijriComponents)((0, dayjs_1.default)().tz(masjid.timezone)).year;
-                const before = await this.qiyamConfigService.getForYear(targetYear, PRIMARY_MASJID_ID);
-                await this.qiyamConfigService.upsert(targetYear, start_time, PRIMARY_MASJID_ID);
-                await this.scheduleBuilder.invalidateCache(undefined, undefined, PRIMARY_MASJID_ID);
-                await this.writeAuditLog(principal, {
-                    masjidId: PRIMARY_MASJID_ID,
-                    action: 'QIYAM_UPDATED',
-                    resourceType: 'QiyamConfig',
-                    resourceId: String(targetYear),
-                    beforeJson: before ?? undefined,
-                    afterJson: { hijriYear: targetYear, start_time },
-                });
-                const ramadan20 = (0, calendar_override_service_1.hijriToGregorian)(targetYear, 9, 20);
-                const ramadan29 = (0, calendar_override_service_1.hijriToGregorian)(targetYear, 9, 29);
-                const liveSchedule = await this.fetchLiveScheduleSlice(ramadan20, ramadan29, PRIMARY_MASJID_ID);
-                return okResult({
-                    saved: true,
-                    masjidId: PRIMARY_MASJID_ID,
-                    hijriYear: targetYear,
-                    start_time,
-                    start_time_12h: (0, mcp_formatters_1.formatTime12h)(start_time),
-                    liveSchedule,
-                });
-            }
-            catch (err) {
-                return errorResult(err);
-            }
-        });
+            annotations: WRITE_ANNOTATIONS,
+        }, (args) => this.handleSetQiyamConfig(PRIMARY_MASJID_ID, principal, args));
         server.registerTool('set_eid_prayers', {
             title: 'Set Eid Prayer Times',
             description: 'Set Eid al-Fitr or Eid al-Adha date and canonical 1st/2nd Eid Prayer times for Masjid al-Hidayah (masjidId=1).',
-            inputSchema: {
-                type: zod_1.z.enum(['EID_AL_FITR', 'EID_AL_ADHA']),
-                hijriYear: zod_1.z.number().int().min(1400).max(1600),
-                date: ymdSchema.describe('Eid date (YYYY-MM-DD)'),
-                firstPrayerTime: time24hSchema.describe('1st Eid Prayer time (HH:mm)'),
-                secondPrayerTime: time24hSchema
-                    .optional()
-                    .describe('Optional 2nd Eid Prayer time (HH:mm)'),
-            },
-            annotations: writeAnnotations,
-        }, async ({ type, hijriYear, date, firstPrayerTime, secondPrayerTime }) => {
-            try {
-                await this.requireMasjid(PRIMARY_MASJID_ID);
-                const existing = await this.prisma.specialPrayer?.findUnique?.({
-                    where: {
-                        masjidId_hijri_year_type: {
-                            masjidId: PRIMARY_MASJID_ID,
-                            hijri_year: hijriYear,
-                            type,
-                        },
-                    },
-                });
-                const prayers = [
-                    { label: '1st Eid Prayer', time: firstPrayerTime },
-                    ...(secondPrayerTime
-                        ? [{ label: '2nd Eid Prayer', time: secondPrayerTime }]
-                        : []),
-                ];
-                await this.calendarOverrideService.upsertSpecialPrayer(type, hijriYear, date, prayers, PRIMARY_MASJID_ID);
-                await this.scheduleBuilder.invalidateCache(undefined, undefined, PRIMARY_MASJID_ID);
-                await this.writeAuditLog(principal, {
-                    masjidId: PRIMARY_MASJID_ID,
-                    action: 'EID_PRAYERS_UPDATED',
-                    resourceType: 'SpecialPrayer',
-                    resourceId: `${hijriYear}:${type}`,
-                    beforeJson: existing
-                        ? { date: existing.date, prayers: existing.prayers }
-                        : undefined,
-                    afterJson: { date, prayers },
-                });
-                const eidDay = await this.scheduleService.getScheduleForDate(date, PRIMARY_MASJID_ID);
-                return okResult({
-                    saved: true,
-                    masjidId: PRIMARY_MASJID_ID,
-                    type,
-                    hijriYear,
-                    date,
-                    prayers: prayers.map((p) => ({
-                        label: p.label,
-                        time: p.time,
-                        time12h: (0, mcp_formatters_1.formatTime12h)(p.time),
-                    })),
-                    liveScheduleDay: (0, mcp_formatters_1.formatScheduleDay)(eidDay),
-                });
-            }
-            catch (err) {
-                return errorResult(err);
-            }
-        });
+            inputSchema: setEidPrayersInputSchema,
+            annotations: WRITE_ANNOTATIONS,
+        }, (args) => this.handleSetEidPrayers(PRIMARY_MASJID_ID, principal, args));
         server.registerTool('create_or_update_override', {
             title: 'Create or Update Prayer Override',
             description: 'Create a new temporary prayer override (omit id) or update an existing override (provide id) for Masjid al-Hidayah (masjidId=1).',
-            inputSchema: {
-                id: zod_1.z
-                    .number()
-                    .int()
-                    .min(1)
-                    .optional()
-                    .describe('Override ID to update; omit to create a new override'),
-                prayer: prayerNameSchema.optional(),
-                overrideType: zod_1.z.enum(['FIXED', 'OFFSET']).optional(),
-                value: zod_1.z
-                    .string()
-                    .optional()
-                    .describe('HH:mm (24h) for FIXED, or signed/unsigned integer minutes for OFFSET'),
-                startDate: ymdSchema.optional(),
-                endDate: ymdSchema.optional(),
-            },
-            annotations: writeAnnotations,
-        }, async ({ id, prayer, overrideType, value, startDate, endDate }) => {
-            try {
-                await this.requireMasjid(PRIMARY_MASJID_ID);
-                if (id === undefined) {
-                    if (!prayer || !overrideType || !value || !startDate || !endDate) {
-                        throw new Error('Creating an override requires prayer, overrideType, value, startDate, and endDate.');
-                    }
-                    this.validateOverrideFields(overrideType, value, startDate, endDate);
-                    const created = await this.overrideService.createOverride({ prayer, overrideType, value, startDate, endDate }, PRIMARY_MASJID_ID);
-                    await this.writeAuditLog(principal, {
-                        masjidId: PRIMARY_MASJID_ID,
-                        action: 'OVERRIDE_CREATED',
-                        resourceType: 'Override',
-                        resourceId: String(created.id),
-                        afterJson: {
-                            prayer: created.prayer,
-                            overrideType: created.overrideType,
-                            value: created.value,
-                            startDate: ymdOf(created.startDate),
-                            endDate: ymdOf(created.endDate),
-                        },
-                    });
-                    const liveSchedule = await this.fetchLiveScheduleSlice(startDate, endDate, PRIMARY_MASJID_ID);
-                    return okResult({
-                        action: 'created',
-                        override: {
-                            id: created.id,
-                            prayer: created.prayer,
-                            overrideType: created.overrideType,
-                            value: created.value,
-                            ...(created.overrideType === 'FIXED'
-                                ? { value12h: (0, mcp_formatters_1.formatTime12h)(created.value) }
-                                : {}),
-                            startDate: ymdOf(created.startDate),
-                            endDate: ymdOf(created.endDate),
-                        },
-                        liveSchedule,
-                    });
-                }
-                if (prayer === undefined &&
-                    overrideType === undefined &&
-                    value === undefined &&
-                    startDate === undefined &&
-                    endDate === undefined) {
-                    throw new Error('Provide at least one field to update (prayer, overrideType, value, startDate, or endDate).');
-                }
-                const existing = await this.overrideService.getOverride(id, PRIMARY_MASJID_ID);
-                const mergedType = overrideType ?? existing.overrideType;
-                const mergedValue = value ?? existing.value;
-                const mergedStart = startDate ?? ymdOf(existing.startDate);
-                const mergedEnd = endDate ?? ymdOf(existing.endDate);
-                this.validateOverrideFields(mergedType, mergedValue, mergedStart, mergedEnd);
-                const updated = await this.overrideService.updateOverride(id, {
-                    ...(prayer ? { prayer } : {}),
-                    ...(overrideType ? { overrideType } : {}),
-                    ...(value ? { value } : {}),
-                    ...(startDate ? { startDate } : {}),
-                    ...(endDate ? { endDate } : {}),
-                }, PRIMARY_MASJID_ID);
-                await this.writeAuditLog(principal, {
-                    masjidId: PRIMARY_MASJID_ID,
-                    action: 'OVERRIDE_UPDATED',
-                    resourceType: 'Override',
-                    resourceId: String(id),
-                    beforeJson: existing,
-                    afterJson: updated,
-                });
-                const liveSchedule = await this.fetchLiveScheduleSlice(mergedStart, mergedEnd, PRIMARY_MASJID_ID);
-                return okResult({
-                    action: 'updated',
-                    override: {
-                        id: updated.id,
-                        prayer: updated.prayer,
-                        overrideType: updated.overrideType,
-                        value: updated.value,
-                        ...(updated.overrideType === 'FIXED'
-                            ? { value12h: (0, mcp_formatters_1.formatTime12h)(updated.value) }
-                            : {}),
-                        startDate: ymdOf(updated.startDate),
-                        endDate: ymdOf(updated.endDate),
-                    },
-                    liveSchedule,
-                });
-            }
-            catch (err) {
-                return errorResult(err);
-            }
-        });
+            inputSchema: createOrUpdateOverrideInputSchema,
+            annotations: WRITE_ANNOTATIONS,
+        }, (args) => this.handleCreateOrUpdateOverride(PRIMARY_MASJID_ID, principal, args));
         server.registerTool('soft_delete_override', {
             title: 'Soft Delete Prayer Override',
             description: 'Cancel (soft-delete) a single active prayer override by ID for Masjid al-Hidayah (masjidId=1) and restore rule-computed times.',
             inputSchema: {
                 id: zod_1.z.number().int().min(1).describe('Active override ID to cancel'),
             },
-            annotations: writeAnnotations,
-        }, async ({ id }) => {
-            try {
-                await this.requireMasjid(PRIMARY_MASJID_ID);
-                const deleted = await this.overrideService.softDeleteOverride(id, PRIMARY_MASJID_ID);
-                await this.writeAuditLog(principal, {
-                    masjidId: PRIMARY_MASJID_ID,
-                    action: 'OVERRIDE_DELETED',
-                    resourceType: 'Override',
-                    resourceId: String(id),
-                    beforeJson: deleted,
-                });
-                const startDate = ymdOf(deleted.startDate);
-                const endDate = ymdOf(deleted.endDate);
-                const liveSchedule = await this.fetchLiveScheduleSlice(startDate, endDate, PRIMARY_MASJID_ID);
-                return okResult({
-                    deleted: true,
-                    overrideId: id,
-                    prayer: deleted.prayer,
-                    startDate,
-                    endDate,
-                    liveSchedule,
-                });
-            }
-            catch (err) {
-                return errorResult(err);
-            }
-        });
+            annotations: WRITE_ANNOTATIONS,
+        }, ({ id }) => this.handleSoftDeleteOverride(PRIMARY_MASJID_ID, principal, id));
     }
     registerPrompts(server) {
         server.registerPrompt('this-weeks-schedule', {
@@ -1085,7 +1103,7 @@ let McpToolsService = class McpToolsService {
                     role: 'user',
                     content: {
                         type: 'text',
-                        text: 'Check today in Masjid al-Hidayah (get_hijri_status) and fetch this Friday\u2013Thursday schedule using get_schedule. Present the 7-day Azan and Iqama schedule in a clean Markdown table with 12-hour times.',
+                        text: 'Check today in Port Coquitlam (get_hijri_status) and fetch this Friday\u2013Thursday schedule for Masjid al-Hidayah using get_schedule. Present the 7-day Azan and Iqama schedule in a clean Markdown table with 12-hour times.',
                     },
                 },
             ],
@@ -1135,13 +1153,12 @@ let McpToolsService = class McpToolsService {
     }
     registerPartnerReadTools(server, principal) {
         const targetMasjidId = principal.masjidId;
-        const readAnnotations = { readOnlyHint: true, openWorldHint: false };
         const perms = principal.permissions;
         server.registerTool('get_masjid_profile', {
             title: 'Get Masjid Profile',
             description: 'View your masjid profile (name, address, coordinates, timezone, theme color, status).',
             inputSchema: {},
-            annotations: readAnnotations,
+            annotations: READ_ANNOTATIONS,
         }, async () => {
             try {
                 const masjid = await this.requireMasjidFull(targetMasjidId);
@@ -1174,51 +1191,8 @@ let McpToolsService = class McpToolsService {
                     .optional()
                     .describe('Range end date (YYYY-MM-DD, inclusive)'),
             },
-            annotations: readAnnotations,
-        }, async ({ date, start_date, end_date }) => {
-            try {
-                const masjid = await this.requireMasjid(targetMasjidId);
-                if (date && (start_date || end_date)) {
-                    throw new Error("Cannot use 'date' together with 'start_date' or 'end_date'.");
-                }
-                if ((start_date && !end_date) || (!start_date && end_date)) {
-                    throw new Error("'start_date' and 'end_date' must be provided together.");
-                }
-                if (!date && !start_date && !end_date) {
-                    throw new Error("Provide either 'date' or both 'start_date' and 'end_date'.");
-                }
-                if (start_date && end_date) {
-                    if (start_date > end_date) {
-                        throw new Error("'start_date' must not be after 'end_date'.");
-                    }
-                    const rangeDays = (0, dayjs_1.default)(end_date).diff((0, dayjs_1.default)(start_date), 'day') + 1;
-                    if (rangeDays > MAX_RANGE_DAYS) {
-                        throw new Error(`Date range must not exceed ${MAX_RANGE_DAYS} days (requested ${rangeDays}).`);
-                    }
-                    const schedules = await this.scheduleService.getScheduleForRange(start_date, end_date, targetMasjidId);
-                    return okResult({
-                        masjid: {
-                            id: masjid.id,
-                            name: masjid.name,
-                            timezone: masjid.timezone,
-                        },
-                        days: schedules.map(mcp_formatters_1.formatScheduleDay),
-                    });
-                }
-                const schedule = await this.scheduleService.getScheduleForDate(date, targetMasjidId);
-                return okResult({
-                    masjid: {
-                        id: masjid.id,
-                        name: masjid.name,
-                        timezone: masjid.timezone,
-                    },
-                    day: (0, mcp_formatters_1.formatScheduleDay)(schedule),
-                });
-            }
-            catch (err) {
-                return errorResult(err);
-            }
-        });
+            annotations: READ_ANNOTATIONS,
+        }, (args) => this.handleGetSchedule(targetMasjidId, args));
         server.registerTool('get_iqama_rules', {
             title: 'Get Iqama Rules',
             description: 'View active, latest, and upcoming Iqama rule versions and history summary.',
@@ -1230,61 +1204,14 @@ let McpToolsService = class McpToolsService {
                     .optional()
                     .describe('Optional specific historical version ID to inspect its full rules'),
             },
-            annotations: readAnnotations,
-        }, async ({ versionId }) => {
-            try {
-                const config = await this.iqamaRulesService.getConfig(targetMasjidId);
-                let requestedVersion;
-                if (versionId !== undefined) {
-                    const match = config.versions.find((v) => v.id === versionId);
-                    if (!match) {
-                        throw new Error(`IqamaRuleVersion #${versionId} not found for masjid #${targetMasjidId}.`);
-                    }
-                    requestedVersion = {
-                        id: match.id,
-                        effectiveFrom: match.effectiveFrom,
-                        createdAt: match.createdAt,
-                        createdBy: match.createdBy,
-                        reason: match.reason,
-                        rules: JSON.parse(match.settings),
-                    };
-                }
-                return okResult({
-                    mode: config.mode,
-                    currentRevision: config.currentRevision,
-                    today: config.today,
-                    timezone: config.timezone,
-                    defaultEffectiveFrom: config.defaultEffectiveFrom,
-                    effective: config.effective,
-                    latest: config.latest,
-                    upcoming: config.upcoming,
-                    versions: config.versions.map((v) => ({
-                        id: v.id,
-                        effectiveFrom: v.effectiveFrom,
-                        createdAt: v.createdAt,
-                        createdBy: v.createdBy,
-                        reason: v.reason,
-                    })),
-                    ...(requestedVersion ? { requestedVersion } : {}),
-                });
-            }
-            catch (err) {
-                return errorResult(err);
-            }
-        });
+            annotations: READ_ANNOTATIONS,
+        }, ({ versionId }) => this.handleGetIqamaRules(targetMasjidId, versionId));
         server.registerTool('get_iqama_rules_catalog', {
             title: 'Get Iqama Rules Catalog',
             description: 'Discover valid Iqama rule types, fields, allowed numeric ranges, and fixed guardrails.',
             inputSchema: {},
-            annotations: readAnnotations,
-        }, async () => {
-            try {
-                return okResult(this.iqamaRulesService.getCatalog());
-            }
-            catch (err) {
-                return errorResult(err);
-            }
-        });
+            annotations: READ_ANNOTATIONS,
+        }, () => this.handleGetIqamaRulesCatalog());
         if (perms.includes('masjid:iqama:write')) {
             server.registerTool('preview_iqama_rules', {
                 title: 'Preview Iqama Rules',
@@ -1295,88 +1222,21 @@ let McpToolsService = class McpToolsService {
                         .optional()
                         .describe('Optional effective start date (YYYY-MM-DD)'),
                 },
-                annotations: readAnnotations,
-            }, async ({ rules, effectiveFrom }) => {
-                try {
-                    const preview = await this.iqamaRulesService.preview({
-                        settings: JSON.stringify(rules),
-                        effectiveFrom,
-                    }, targetMasjidId);
-                    return okResult({
-                        previewId: preview.previewId,
-                        currentRevision: preview.currentRevision,
-                        effectiveFrom: preview.effectiveFrom,
-                        warnings: preview.warnings,
-                        conflicts: (0, mcp_formatters_1.formatPreviewConflicts)(preview.conflicts),
-                        summary: preview.summary,
-                        days: (0, mcp_formatters_1.formatPreviewDays)(preview.days),
-                    });
-                }
-                catch (err) {
-                    return errorResult(err);
-                }
-            });
+                annotations: READ_ANNOTATIONS,
+            }, ({ rules, effectiveFrom }) => this.handlePreviewIqamaRules(targetMasjidId, rules, effectiveFrom));
         }
         server.registerTool('get_hijri_status', {
             title: 'Get Hijri Calendar Status',
             description: 'Get current Gregorian and Hijri date in the masjid timezone and any active moon-sighting override (read-only; moon-sighting is platform-managed).',
             inputSchema: {},
-            annotations: readAnnotations,
-        }, async () => {
-            try {
-                const masjid = await this.requireMasjid(targetMasjidId);
-                const status = await this.calendarOverrideService.getStatus(masjid.timezone);
-                return okResult({
-                    masjid: {
-                        id: masjid.id,
-                        name: masjid.name,
-                        timezone: masjid.timezone,
-                    },
-                    gregorianDate: status.gregorianDate,
-                    hijriYear: status.hijriYear,
-                    hijriMonth: status.hijriMonth,
-                    hijriDay: status.hijriDay,
-                    hasOverride: status.hasOverride,
-                    overrideLength: status.overrideLength,
-                });
-            }
-            catch (err) {
-                return errorResult(err);
-            }
-        });
+            annotations: READ_ANNOTATIONS,
+        }, () => this.handleGetHijriStatus(targetMasjidId));
         server.registerTool('get_eid_prayers', {
             title: 'Get Eid Prayers',
             description: 'Get configured Eid al-Fitr and Eid al-Adha dates and times.',
             inputSchema: {},
-            annotations: readAnnotations,
-        }, async () => {
-            try {
-                const masjid = await this.requireMasjid(targetMasjidId);
-                const today = (0, dayjs_1.default)().tz(masjid.timezone).format('YYYY-MM-DD');
-                const records = await this.calendarOverrideService.getEidPrayers(today, true, targetMasjidId, masjid.timezone);
-                return okResult({
-                    masjid: {
-                        id: masjid.id,
-                        name: masjid.name,
-                        timezone: masjid.timezone,
-                    },
-                    today,
-                    eidPrayers: records.map((r) => ({
-                        type: r.type,
-                        date: r.date,
-                        source: r.source,
-                        prayers: r.prayers.map((p) => ({
-                            label: p.label,
-                            time: p.time,
-                            time12h: (0, mcp_formatters_1.formatTime12h)(p.time),
-                        })),
-                    })),
-                });
-            }
-            catch (err) {
-                return errorResult(err);
-            }
-        });
+            annotations: READ_ANNOTATIONS,
+        }, () => this.handleGetEidPrayers(targetMasjidId));
         server.registerTool('get_qiyam_config', {
             title: 'Get Ramadan Qiyam Config',
             description: 'View Ramadan Qiyam start time (defaults to current Hijri year).',
@@ -1389,75 +1249,17 @@ let McpToolsService = class McpToolsService {
                     .optional()
                     .describe('Hijri year (defaults to current Hijri year)'),
             },
-            annotations: readAnnotations,
-        }, async ({ hijriYear }) => {
-            try {
-                const masjid = await this.requireMasjid(targetMasjidId);
-                const targetYear = hijriYear ?? (0, hijri_utils_1.getHijriComponents)((0, dayjs_1.default)().tz(masjid.timezone)).year;
-                const config = await this.qiyamConfigService.getForYear(targetYear, targetMasjidId);
-                return okResult({
-                    masjid: {
-                        id: masjid.id,
-                        name: masjid.name,
-                        timezone: masjid.timezone,
-                    },
-                    hijriYear: targetYear,
-                    configured: config !== null,
-                    qiyam: config
-                        ? {
-                            hijriYear: config.hijri_year,
-                            start_time: config.start_time,
-                            start_time_12h: (0, mcp_formatters_1.formatTime12h)(config.start_time),
-                        }
-                        : null,
-                });
-            }
-            catch (err) {
-                return errorResult(err);
-            }
-        });
+            annotations: READ_ANNOTATIONS,
+        }, ({ hijriYear }) => this.handleGetQiyamConfig(targetMasjidId, hijriYear));
         server.registerTool('list_overrides', {
             title: 'List Active Prayer Overrides',
             description: 'List all active prayer overrides for your masjid.',
             inputSchema: {},
-            annotations: readAnnotations,
-        }, async () => {
-            try {
-                const masjid = await this.requireMasjid(targetMasjidId);
-                const overrides = await this.overrideService.listOverrides(targetMasjidId);
-                return okResult({
-                    masjid: {
-                        id: masjid.id,
-                        name: masjid.name,
-                        timezone: masjid.timezone,
-                    },
-                    overrides: overrides.map((o) => ({
-                        id: o.id,
-                        prayer: o.prayer,
-                        overrideType: o.overrideType,
-                        value: o.value,
-                        ...(o.overrideType === 'FIXED'
-                            ? { value12h: (0, mcp_formatters_1.formatTime12h)(o.value) }
-                            : {}),
-                        startDate: ymdOf(o.startDate),
-                        endDate: ymdOf(o.endDate),
-                        createdAt: o.createdAt,
-                        updatedAt: o.updatedAt,
-                    })),
-                });
-            }
-            catch (err) {
-                return errorResult(err);
-            }
-        });
+            annotations: READ_ANNOTATIONS,
+        }, () => this.handleListOverrides(targetMasjidId));
     }
     registerPartnerWriteTools(server, principal) {
         const targetMasjidId = principal.masjidId;
-        const writeAnnotations = {
-            readOnlyHint: false,
-            destructiveHint: true,
-            openWorldHint: false,
-        };
         const perms = principal.permissions;
         if (perms.includes('masjid:profile:write')) {
             server.registerTool('update_masjid_profile', {
@@ -1498,7 +1300,7 @@ let McpToolsService = class McpToolsService {
                         .optional()
                         .describe('Brand hex color (#RRGGBB)'),
                 },
-                annotations: writeAnnotations,
+                annotations: WRITE_ANNOTATIONS,
             }, async ({ name, address, latitude, longitude, timezone, themeColor, }) => {
                 try {
                     if (name === undefined &&
@@ -1588,195 +1390,17 @@ let McpToolsService = class McpToolsService {
             server.registerTool('save_iqama_rules_version', {
                 title: 'Save Iqama Rules Version',
                 description: 'Append a new effective-dated Iqama rule version using a previewId from preview_iqama_rules.',
-                inputSchema: {
-                    rules: ruleSetSchema.describe('Exact RuleSet passed to preview'),
-                    previewId: zod_1.z
-                        .string()
-                        .min(1)
-                        .describe('Single-use previewId from preview_iqama_rules'),
-                    expectedRevision: zod_1.z
-                        .number()
-                        .int()
-                        .min(0)
-                        .describe('currentRevision from preview_iqama_rules'),
-                    effectiveFrom: ymdSchema
-                        .optional()
-                        .describe('Effective date (YYYY-MM-DD), matching the preview'),
-                    reason: zod_1.z
-                        .string()
-                        .max(500)
-                        .optional()
-                        .describe('Short reason for the rule change'),
-                    acknowledgeConflicts: zod_1.z
-                        .boolean()
-                        .optional()
-                        .describe('Required true when Fajr sunrise conflicts exist'),
-                    allowFarFutureEffectiveFrom: zod_1.z
-                        .boolean()
-                        .optional()
-                        .describe('Required true when effectiveFrom is more than 60 days in the future'),
-                },
-                annotations: writeAnnotations,
-            }, async ({ rules, previewId, expectedRevision, effectiveFrom, reason, acknowledgeConflicts, allowFarFutureEffectiveFrom, }) => {
-                try {
-                    const masjid = await this.requireMasjid(targetMasjidId);
-                    const today = (0, dayjs_1.default)().tz(masjid.timezone).format('YYYY-MM-DD');
-                    if (effectiveFrom &&
-                        (0, dayjs_1.default)(effectiveFrom).diff((0, dayjs_1.default)(today), 'day') >
-                            FAR_FUTURE_EFFECTIVE_FROM_DAYS &&
-                        !allowFarFutureEffectiveFrom) {
-                        throw new Error(`effectiveFrom (${effectiveFrom}) is more than ${FAR_FUTURE_EFFECTIVE_FROM_DAYS} days ahead. Pass allowFarFutureEffectiveFrom: true to proceed.`);
-                    }
-                    const createdBy = `mcp:${principal.email}`;
-                    const version = await this.iqamaRulesService.createVersion({
-                        settings: JSON.stringify(rules),
-                        previewId,
-                        expectedRevision,
-                        effectiveFrom,
-                        reason,
-                        acknowledgeConflicts,
-                    }, createdBy, targetMasjidId);
-                    await this.writeAuditLog(principal, {
-                        masjidId: targetMasjidId,
-                        action: 'IQAMA_RULE_VERSION_CREATED',
-                        resourceType: 'IqamaRuleVersion',
-                        resourceId: String(version.id),
-                        afterJson: {
-                            effectiveFrom: version.effectiveFrom,
-                            reason: version.reason,
-                            createdBy,
-                        },
-                    });
-                    const liveSchedule = await this.fetchLiveScheduleSlice(version.effectiveFrom, addDaysYmd(version.effectiveFrom, 6), targetMasjidId);
-                    return okResult({
-                        saved: true,
-                        masjidId: targetMasjidId,
-                        version: {
-                            id: version.id,
-                            effectiveFrom: version.effectiveFrom,
-                            reason: version.reason,
-                            createdBy: version.createdBy,
-                        },
-                        liveSchedule,
-                    });
-                }
-                catch (err) {
-                    return errorResult(err);
-                }
-            });
+                inputSchema: saveIqamaRulesInputSchema,
+                annotations: WRITE_ANNOTATIONS,
+            }, (args) => this.handleSaveIqamaRulesVersion(targetMasjidId, principal, args));
         }
         if (perms.includes('masjid:overrides:write')) {
             server.registerTool('create_or_update_override', {
                 title: 'Create or Update Prayer Override',
                 description: 'Create a new temporary prayer override (omit id) or update an existing one (provide id).',
-                inputSchema: {
-                    id: zod_1.z
-                        .number()
-                        .int()
-                        .min(1)
-                        .optional()
-                        .describe('Override ID to update; omit to create a new override'),
-                    prayer: prayerNameSchema.optional(),
-                    overrideType: zod_1.z.enum(['FIXED', 'OFFSET']).optional(),
-                    value: zod_1.z
-                        .string()
-                        .optional()
-                        .describe('HH:mm (24h) for FIXED, or signed/unsigned integer minutes for OFFSET'),
-                    startDate: ymdSchema.optional(),
-                    endDate: ymdSchema.optional(),
-                },
-                annotations: writeAnnotations,
-            }, async ({ id, prayer, overrideType, value, startDate, endDate }) => {
-                try {
-                    if (id === undefined) {
-                        if (!prayer ||
-                            !overrideType ||
-                            !value ||
-                            !startDate ||
-                            !endDate) {
-                            throw new Error('Creating an override requires prayer, overrideType, value, startDate, and endDate.');
-                        }
-                        this.validateOverrideFields(overrideType, value, startDate, endDate);
-                        const created = await this.overrideService.createOverride({ prayer, overrideType, value, startDate, endDate }, targetMasjidId);
-                        await this.writeAuditLog(principal, {
-                            masjidId: targetMasjidId,
-                            action: 'OVERRIDE_CREATED',
-                            resourceType: 'Override',
-                            resourceId: String(created.id),
-                            afterJson: {
-                                prayer: created.prayer,
-                                overrideType: created.overrideType,
-                                value: created.value,
-                                startDate: ymdOf(created.startDate),
-                                endDate: ymdOf(created.endDate),
-                            },
-                        });
-                        const liveSchedule = await this.fetchLiveScheduleSlice(startDate, endDate, targetMasjidId);
-                        return okResult({
-                            action: 'created',
-                            override: {
-                                id: created.id,
-                                prayer: created.prayer,
-                                overrideType: created.overrideType,
-                                value: created.value,
-                                ...(created.overrideType === 'FIXED'
-                                    ? { value12h: (0, mcp_formatters_1.formatTime12h)(created.value) }
-                                    : {}),
-                                startDate: ymdOf(created.startDate),
-                                endDate: ymdOf(created.endDate),
-                            },
-                            liveSchedule,
-                        });
-                    }
-                    if (prayer === undefined &&
-                        overrideType === undefined &&
-                        value === undefined &&
-                        startDate === undefined &&
-                        endDate === undefined) {
-                        throw new Error('Provide at least one field to update (prayer, overrideType, value, startDate, or endDate).');
-                    }
-                    const existing = await this.overrideService.getOverride(id, targetMasjidId);
-                    const mergedType = overrideType ?? existing.overrideType;
-                    const mergedValue = value ?? existing.value;
-                    const mergedStart = startDate ?? ymdOf(existing.startDate);
-                    const mergedEnd = endDate ?? ymdOf(existing.endDate);
-                    this.validateOverrideFields(mergedType, mergedValue, mergedStart, mergedEnd);
-                    const updated = await this.overrideService.updateOverride(id, {
-                        ...(prayer ? { prayer } : {}),
-                        ...(overrideType ? { overrideType } : {}),
-                        ...(value ? { value } : {}),
-                        ...(startDate ? { startDate } : {}),
-                        ...(endDate ? { endDate } : {}),
-                    }, targetMasjidId);
-                    await this.writeAuditLog(principal, {
-                        masjidId: targetMasjidId,
-                        action: 'OVERRIDE_UPDATED',
-                        resourceType: 'Override',
-                        resourceId: String(id),
-                        beforeJson: existing,
-                        afterJson: updated,
-                    });
-                    const liveSchedule = await this.fetchLiveScheduleSlice(mergedStart, mergedEnd, targetMasjidId);
-                    return okResult({
-                        action: 'updated',
-                        override: {
-                            id: updated.id,
-                            prayer: updated.prayer,
-                            overrideType: updated.overrideType,
-                            value: updated.value,
-                            ...(updated.overrideType === 'FIXED'
-                                ? { value12h: (0, mcp_formatters_1.formatTime12h)(updated.value) }
-                                : {}),
-                            startDate: ymdOf(updated.startDate),
-                            endDate: ymdOf(updated.endDate),
-                        },
-                        liveSchedule,
-                    });
-                }
-                catch (err) {
-                    return errorResult(err);
-                }
-            });
+                inputSchema: createOrUpdateOverrideInputSchema,
+                annotations: WRITE_ANNOTATIONS,
+            }, (args) => this.handleCreateOrUpdateOverride(targetMasjidId, principal, args));
             server.registerTool('soft_delete_override', {
                 title: 'Soft Delete Prayer Override',
                 description: 'Cancel (soft-delete) a single active prayer override by ID and restore rule-computed times.',
@@ -1787,33 +1411,8 @@ let McpToolsService = class McpToolsService {
                         .min(1)
                         .describe('Active override ID to cancel'),
                 },
-                annotations: writeAnnotations,
-            }, async ({ id }) => {
-                try {
-                    const deleted = await this.overrideService.softDeleteOverride(id, targetMasjidId);
-                    await this.writeAuditLog(principal, {
-                        masjidId: targetMasjidId,
-                        action: 'OVERRIDE_DELETED',
-                        resourceType: 'Override',
-                        resourceId: String(id),
-                        beforeJson: deleted,
-                    });
-                    const startDate = ymdOf(deleted.startDate);
-                    const endDate = ymdOf(deleted.endDate);
-                    const liveSchedule = await this.fetchLiveScheduleSlice(startDate, endDate, targetMasjidId);
-                    return okResult({
-                        deleted: true,
-                        overrideId: id,
-                        prayer: deleted.prayer,
-                        startDate,
-                        endDate,
-                        liveSchedule,
-                    });
-                }
-                catch (err) {
-                    return errorResult(err);
-                }
-            });
+                annotations: WRITE_ANNOTATIONS,
+            }, ({ id }) => this.handleSoftDeleteOverride(targetMasjidId, principal, id));
             server.registerTool('set_qiyam_config', {
                 title: 'Set Ramadan Qiyam Time',
                 description: 'Set Ramadan last-10-nights Qiyam start time for your masjid.',
@@ -1827,99 +1426,14 @@ let McpToolsService = class McpToolsService {
                         .optional()
                         .describe('Hijri year (defaults to current Hijri year)'),
                 },
-                annotations: writeAnnotations,
-            }, async ({ start_time, hijriYear }) => {
-                try {
-                    const masjid = await this.requireMasjid(targetMasjidId);
-                    const targetYear = hijriYear ?? (0, hijri_utils_1.getHijriComponents)((0, dayjs_1.default)().tz(masjid.timezone)).year;
-                    const before = await this.qiyamConfigService.getForYear(targetYear, targetMasjidId);
-                    await this.qiyamConfigService.upsert(targetYear, start_time, targetMasjidId);
-                    await this.scheduleBuilder.invalidateCache(undefined, undefined, targetMasjidId);
-                    await this.writeAuditLog(principal, {
-                        masjidId: targetMasjidId,
-                        action: 'QIYAM_UPDATED',
-                        resourceType: 'QiyamConfig',
-                        resourceId: String(targetYear),
-                        beforeJson: before ?? undefined,
-                        afterJson: { hijriYear: targetYear, start_time },
-                    });
-                    const ramadan20 = (0, calendar_override_service_1.hijriToGregorian)(targetYear, 9, 20);
-                    const ramadan29 = (0, calendar_override_service_1.hijriToGregorian)(targetYear, 9, 29);
-                    const liveSchedule = await this.fetchLiveScheduleSlice(ramadan20, ramadan29, targetMasjidId);
-                    return okResult({
-                        saved: true,
-                        masjidId: targetMasjidId,
-                        hijriYear: targetYear,
-                        start_time,
-                        start_time_12h: (0, mcp_formatters_1.formatTime12h)(start_time),
-                        liveSchedule,
-                    });
-                }
-                catch (err) {
-                    return errorResult(err);
-                }
-            });
+                annotations: WRITE_ANNOTATIONS,
+            }, (args) => this.handleSetQiyamConfig(targetMasjidId, principal, args));
             server.registerTool('set_eid_prayers', {
                 title: 'Set Eid Prayer Times',
                 description: 'Set Eid al-Fitr or Eid al-Adha date and canonical 1st/2nd Eid Prayer times for your masjid.',
-                inputSchema: {
-                    type: zod_1.z.enum(['EID_AL_FITR', 'EID_AL_ADHA']),
-                    hijriYear: zod_1.z.number().int().min(1400).max(1600),
-                    date: ymdSchema.describe('Eid date (YYYY-MM-DD)'),
-                    firstPrayerTime: time24hSchema.describe('1st Eid Prayer time (HH:mm)'),
-                    secondPrayerTime: time24hSchema
-                        .optional()
-                        .describe('Optional 2nd Eid Prayer time (HH:mm)'),
-                },
-                annotations: writeAnnotations,
-            }, async ({ type, hijriYear, date, firstPrayerTime, secondPrayerTime, }) => {
-                try {
-                    const existing = await this.prisma.specialPrayer?.findUnique?.({
-                        where: {
-                            masjidId_hijri_year_type: {
-                                masjidId: targetMasjidId,
-                                hijri_year: hijriYear,
-                                type,
-                            },
-                        },
-                    });
-                    const prayers = [
-                        { label: '1st Eid Prayer', time: firstPrayerTime },
-                        ...(secondPrayerTime
-                            ? [{ label: '2nd Eid Prayer', time: secondPrayerTime }]
-                            : []),
-                    ];
-                    await this.calendarOverrideService.upsertSpecialPrayer(type, hijriYear, date, prayers, targetMasjidId);
-                    await this.scheduleBuilder.invalidateCache(undefined, undefined, targetMasjidId);
-                    await this.writeAuditLog(principal, {
-                        masjidId: targetMasjidId,
-                        action: 'EID_PRAYERS_UPDATED',
-                        resourceType: 'SpecialPrayer',
-                        resourceId: `${hijriYear}:${type}`,
-                        beforeJson: existing
-                            ? { date: existing.date, prayers: existing.prayers }
-                            : undefined,
-                        afterJson: { date, prayers },
-                    });
-                    const eidDay = await this.scheduleService.getScheduleForDate(date, targetMasjidId);
-                    return okResult({
-                        saved: true,
-                        masjidId: targetMasjidId,
-                        type,
-                        hijriYear,
-                        date,
-                        prayers: prayers.map((p) => ({
-                            label: p.label,
-                            time: p.time,
-                            time12h: (0, mcp_formatters_1.formatTime12h)(p.time),
-                        })),
-                        liveScheduleDay: (0, mcp_formatters_1.formatScheduleDay)(eidDay),
-                    });
-                }
-                catch (err) {
-                    return errorResult(err);
-                }
-            });
+                inputSchema: setEidPrayersInputSchema,
+                annotations: WRITE_ANNOTATIONS,
+            }, (args) => this.handleSetEidPrayers(targetMasjidId, principal, args));
         }
     }
     registerPartnerPrompts(server, principal) {
