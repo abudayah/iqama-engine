@@ -28,6 +28,7 @@ import {
   MCP_SERVER_INSTRUCTIONS,
 } from './mcp-instructions';
 import type { McpPrincipal } from './mcp.types';
+import type { Permission } from '../auth/permissions';
 
 const PRIMARY_MASJID_ID = 1;
 const MAX_RANGE_DAYS = 366;
@@ -325,6 +326,37 @@ export class McpToolsService {
     return masjid;
   }
 
+  private async requireWritableMasjid(
+    targetMasjidId: number,
+    principal: McpPrincipal | null,
+    requiredPermission?: Permission,
+  ) {
+    if (principal && principal.kind === 'partner') {
+      if (principal.masjidId !== targetMasjidId) {
+        throw new Error(
+          `Access denied: your account is scoped to masjid #${principal.masjidId} and cannot modify masjid #${targetMasjidId}.`,
+        );
+      }
+      if (
+        requiredPermission &&
+        !(principal.permissions as readonly string[]).includes(
+          requiredPermission,
+        )
+      ) {
+        throw new Error(
+          `Access denied: missing required permission "${requiredPermission}".`,
+        );
+      }
+    }
+    const masjid = await this.requireMasjid(targetMasjidId);
+    if (masjid.status === 'SUSPENDED') {
+      throw new Error(
+        `Masjid #${targetMasjidId} (${masjid.name}) is suspended and cannot be modified.`,
+      );
+    }
+    return masjid;
+  }
+
   /**
    * Write audit log. When principal is null, uses legacy superadmin defaults.
    */
@@ -593,6 +625,7 @@ export class McpToolsService {
         targetMasjidId,
       );
       return okResult({
+        masjidId: targetMasjidId,
         previewId: preview.previewId,
         currentRevision: preview.currentRevision,
         effectiveFrom: preview.effectiveFrom,
@@ -759,7 +792,11 @@ export class McpToolsService {
         acknowledgeConflicts,
         allowFarFutureEffectiveFrom,
       } = args;
-      const masjid = await this.requireMasjid(targetMasjidId);
+      const masjid = await this.requireWritableMasjid(
+        targetMasjidId,
+        principal,
+        'masjid:iqama:write',
+      );
       const today = dayjs().tz(masjid.timezone).format('YYYY-MM-DD');
 
       if (
@@ -831,7 +868,11 @@ export class McpToolsService {
   ): Promise<CallToolResult> {
     try {
       const { start_time, hijriYear } = args;
-      const masjid = await this.requireMasjid(targetMasjidId);
+      const masjid = await this.requireWritableMasjid(
+        targetMasjidId,
+        principal,
+        'masjid:overrides:write',
+      );
       const targetYear =
         hijriYear ?? getHijriComponents(dayjs().tz(masjid.timezone)).year;
       const before = await this.qiyamConfigService.getForYear(
@@ -893,7 +934,11 @@ export class McpToolsService {
   ): Promise<CallToolResult> {
     try {
       const { type, hijriYear, date, firstPrayerTime, secondPrayerTime } = args;
-      await this.requireMasjid(targetMasjidId);
+      await this.requireWritableMasjid(
+        targetMasjidId,
+        principal,
+        'masjid:overrides:write',
+      );
       const existing = await this.prisma.specialPrayer?.findUnique?.({
         where: {
           masjidId_hijri_year_type: {
@@ -973,7 +1018,11 @@ export class McpToolsService {
   ): Promise<CallToolResult> {
     try {
       const { id, prayer, overrideType, value, startDate, endDate } = args;
-      await this.requireMasjid(targetMasjidId);
+      await this.requireWritableMasjid(
+        targetMasjidId,
+        principal,
+        'masjid:overrides:write',
+      );
 
       if (id === undefined) {
         if (!prayer || !overrideType || !value || !startDate || !endDate) {
@@ -1105,7 +1154,11 @@ export class McpToolsService {
     id: number,
   ): Promise<CallToolResult> {
     try {
-      await this.requireMasjid(targetMasjidId);
+      await this.requireWritableMasjid(
+        targetMasjidId,
+        principal,
+        'masjid:overrides:write',
+      );
       const deleted = await this.overrideService.softDeleteOverride(
         id,
         targetMasjidId,
@@ -1334,12 +1387,19 @@ export class McpToolsService {
       {
         title: 'Save Iqama Rules Version',
         description:
-          'Append a new effective-dated Iqama rule version for Masjid al-Hidayah (masjidId=1) using a previewId from preview_iqama_rules.',
-        inputSchema: saveIqamaRulesInputSchema,
+          'Append a new effective-dated Iqama rule version for a masjid (defaults to masjidId=1, Masjid al-Hidayah) using a previewId from preview_iqama_rules for the same masjid.',
+        inputSchema: {
+          masjidId: masjidIdOptionalSchema,
+          ...saveIqamaRulesInputSchema,
+        },
         annotations: WRITE_ANNOTATIONS,
       },
-      (args) =>
-        this.handleSaveIqamaRulesVersion(PRIMARY_MASJID_ID, principal, args),
+      ({ masjidId, ...args }) =>
+        this.handleSaveIqamaRulesVersion(
+          masjidId ?? PRIMARY_MASJID_ID,
+          principal,
+          args,
+        ),
     );
 
     server.registerTool(
@@ -1347,8 +1407,11 @@ export class McpToolsService {
       {
         title: 'Submit Hijri Moon-Sighting Override',
         description:
-          'Set a Hijri month length (29 or 30 days) platform-wide and optionally configure Eid prayer times for Masjid al-Hidayah.',
+          'Set a Hijri month length (29 or 30 days) platform-wide and optionally configure Eid prayer times for a masjid (defaults to masjidId=1).',
         inputSchema: {
+          masjidId: masjidIdOptionalSchema.describe(
+            'Masjid ID for optional eidConfig and post-write verification (defaults to 1, Masjid al-Hidayah). CalendarOverride itself is platform-wide.',
+          ),
           hijriYear: z.number().int().min(1400).max(1600),
           hijriMonth: z.number().int().min(1).max(12),
           length: z.union([z.literal(29), z.literal(30)]),
@@ -1363,9 +1426,10 @@ export class McpToolsService {
         },
         annotations: WRITE_ANNOTATIONS,
       },
-      async ({ hijriYear, hijriMonth, length, eidConfig }) => {
+      async ({ masjidId, hijriYear, hijriMonth, length, eidConfig }) => {
         try {
-          await this.requireMasjid(PRIMARY_MASJID_ID);
+          const targetMasjidId = masjidId ?? PRIMARY_MASJID_ID;
+          await this.requireWritableMasjid(targetMasjidId, principal);
           const existingOverride =
             await this.prisma.calendarOverride?.findUnique?.({
               where: {
@@ -1404,7 +1468,7 @@ export class McpToolsService {
               length,
               ...(constructedEid ? { eidConfig: constructedEid } : {}),
             },
-            PRIMARY_MASJID_ID,
+            targetMasjidId,
           );
 
           // CalendarOverride is platform-wide: clear global epoch 0.
@@ -1422,7 +1486,9 @@ export class McpToolsService {
               hijriYear,
               hijriMonth,
               length,
-              ...(constructedEid ? { eidConfig: constructedEid } : {}),
+              ...(constructedEid
+                ? { eidConfig: constructedEid, eidMasjidId: targetMasjidId }
+                : {}),
             },
           });
 
@@ -1431,13 +1497,13 @@ export class McpToolsService {
           const liveSchedule = await this.fetchLiveScheduleSlice(
             checkStart,
             checkEnd,
-            PRIMARY_MASJID_ID,
+            targetMasjidId,
           );
           const eidVerification = constructedEid
             ? formatScheduleDay(
                 await this.scheduleService.getScheduleForDate(
                   constructedEid.date,
-                  PRIMARY_MASJID_ID,
+                  targetMasjidId,
                 ),
               )
             : undefined;
@@ -1461,8 +1527,9 @@ export class McpToolsService {
       {
         title: 'Set Ramadan Qiyam Time',
         description:
-          'Set Ramadan last-10-nights Qiyam start time for Masjid al-Hidayah (masjidId=1).',
+          'Set Ramadan last-10-nights Qiyam start time for a masjid (defaults to masjidId=1, Masjid al-Hidayah).',
         inputSchema: {
+          masjidId: masjidIdOptionalSchema,
           start_time: time24hSchema.describe(
             'Qiyam start time in 24-hour HH:mm format',
           ),
@@ -1473,12 +1540,17 @@ export class McpToolsService {
             .max(1600)
             .optional()
             .describe(
-              'Hijri year (defaults to current Hijri year in Masjid al-Hidayah timezone)',
+              'Hijri year (defaults to current Hijri year in the masjid timezone)',
             ),
         },
         annotations: WRITE_ANNOTATIONS,
       },
-      (args) => this.handleSetQiyamConfig(PRIMARY_MASJID_ID, principal, args),
+      ({ masjidId, ...args }) =>
+        this.handleSetQiyamConfig(
+          masjidId ?? PRIMARY_MASJID_ID,
+          principal,
+          args,
+        ),
     );
 
     server.registerTool(
@@ -1486,11 +1558,19 @@ export class McpToolsService {
       {
         title: 'Set Eid Prayer Times',
         description:
-          'Set Eid al-Fitr or Eid al-Adha date and canonical 1st/2nd Eid Prayer times for Masjid al-Hidayah (masjidId=1).',
-        inputSchema: setEidPrayersInputSchema,
+          'Set Eid al-Fitr or Eid al-Adha date and canonical 1st/2nd Eid Prayer times for a masjid (defaults to masjidId=1, Masjid al-Hidayah).',
+        inputSchema: {
+          masjidId: masjidIdOptionalSchema,
+          ...setEidPrayersInputSchema,
+        },
         annotations: WRITE_ANNOTATIONS,
       },
-      (args) => this.handleSetEidPrayers(PRIMARY_MASJID_ID, principal, args),
+      ({ masjidId, ...args }) =>
+        this.handleSetEidPrayers(
+          masjidId ?? PRIMARY_MASJID_ID,
+          principal,
+          args,
+        ),
     );
 
     server.registerTool(
@@ -1498,12 +1578,19 @@ export class McpToolsService {
       {
         title: 'Create or Update Prayer Override',
         description:
-          'Create a new temporary prayer override (omit id) or update an existing override (provide id) for Masjid al-Hidayah (masjidId=1).',
-        inputSchema: createOrUpdateOverrideInputSchema,
+          'Create a new temporary prayer override (omit id) or update an existing override (provide id) for a masjid (defaults to masjidId=1, Masjid al-Hidayah).',
+        inputSchema: {
+          masjidId: masjidIdOptionalSchema,
+          ...createOrUpdateOverrideInputSchema,
+        },
         annotations: WRITE_ANNOTATIONS,
       },
-      (args) =>
-        this.handleCreateOrUpdateOverride(PRIMARY_MASJID_ID, principal, args),
+      ({ masjidId, ...args }) =>
+        this.handleCreateOrUpdateOverride(
+          masjidId ?? PRIMARY_MASJID_ID,
+          principal,
+          args,
+        ),
     );
 
     server.registerTool(
@@ -1511,14 +1598,19 @@ export class McpToolsService {
       {
         title: 'Soft Delete Prayer Override',
         description:
-          'Cancel (soft-delete) a single active prayer override by ID for Masjid al-Hidayah (masjidId=1) and restore rule-computed times.',
+          'Cancel (soft-delete) a single active prayer override by ID for a masjid (defaults to masjidId=1, Masjid al-Hidayah) and restore rule-computed times.',
         inputSchema: {
+          masjidId: masjidIdOptionalSchema,
           id: z.number().int().min(1).describe('Active override ID to cancel'),
         },
         annotations: WRITE_ANNOTATIONS,
       },
-      ({ id }) =>
-        this.handleSoftDeleteOverride(PRIMARY_MASJID_ID, principal, id),
+      ({ masjidId, id }) =>
+        this.handleSoftDeleteOverride(
+          masjidId ?? PRIMARY_MASJID_ID,
+          principal,
+          id,
+        ),
     );
   }
 
@@ -1855,6 +1947,11 @@ export class McpToolsService {
             }
 
             const before = await this.requireMasjidFull(targetMasjidId);
+            if (before.status === 'SUSPENDED') {
+              throw new Error(
+                `Masjid #${targetMasjidId} (${before.name}) is suspended and cannot be modified.`,
+              );
+            }
             const updateData: Record<string, unknown> = {};
             if (name !== undefined) updateData.name = name;
             if (address !== undefined) updateData.address = address;

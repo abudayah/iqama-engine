@@ -407,3 +407,113 @@ describe('catalog field metadata', () => {
     );
   });
 });
+
+describe('multi-masjid preview binding', () => {
+  beforeEach(() => freezeDate(NOW));
+  afterEach(() => vi.useRealTimers());
+
+  it('preview + save succeeds for a non-default masjid (masjidId=2) without touching masjid 1', async () => {
+    const rows = [
+      { ...versionRow(1, '2026-11-13'), masjidId: 1 },
+      { ...versionRow(2, '2026-11-13'), masjidId: 2 },
+    ];
+    const { service, builder } = await makeStack({ rows });
+    const invalidateSpy = vi
+      .spyOn(builder, 'invalidateCache')
+      .mockResolvedValue(undefined);
+    const settings = json(withMaghrib(10));
+
+    const preview = await service.preview({ settings }, 2);
+    expect(preview.currentRevision).toBe(2);
+
+    const saved = await service.createVersion(
+      { settings, previewId: preview.previewId, expectedRevision: 2 },
+      'admin',
+      2,
+    );
+    expect(saved).toMatchObject({ masjidId: 2, effectiveFrom: '2026-11-13' });
+    expect(invalidateSpy).toHaveBeenCalledWith(
+      '2026-11-13',
+      expect.stringMatching(/^\d{4}-12-31$/),
+      2,
+    );
+    expect(rows.filter((r) => (r.masjidId ?? 1) === 1)).toHaveLength(1);
+    expect(rows.filter((r) => (r.masjidId ?? 1) === 2)).toHaveLength(2);
+  }, 120_000);
+
+  it('rejects cross-masjid preview with 422 IQAMA_PREVIEW_MISMATCH even when revisions differ, without consuming token', async () => {
+    const rows = [
+      { ...versionRow(1, '2026-11-13'), masjidId: 1 },
+      { ...versionRow(2, '2026-11-13'), masjidId: 2 },
+    ];
+    const { service, builder } = await makeStack({ rows });
+    vi.spyOn(builder, 'invalidateCache').mockResolvedValue(undefined);
+    const settings = json(withMaghrib(10));
+
+    const preview = await service.preview({ settings }, 2);
+    expect(preview.currentRevision).toBe(2);
+
+    const err = await service
+      .createVersion(
+        { settings, previewId: preview.previewId, expectedRevision: 2 },
+        'admin',
+        1,
+      )
+      .catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(UnprocessableEntityException);
+    expect(code(err).code).toBe('IQAMA_PREVIEW_MISMATCH');
+
+    // Token was not consumed by the rejected masjid-1 attempt; masjid-2 save still succeeds.
+    const saved = await service.createVersion(
+      { settings, previewId: preview.previewId, expectedRevision: 2 },
+      'admin',
+      2,
+    );
+    expect(saved).toMatchObject({ masjidId: 2 });
+    expect(rows.filter((r) => (r.masjidId ?? 1) === 1)).toHaveLength(1);
+  }, 120_000);
+
+  it('rejects cross-masjid preview with 422 IQAMA_PREVIEW_MISMATCH when both masjids have equal revisions (1 and 1)', async () => {
+    const rows = [
+      { ...versionRow(1, '2026-11-13'), masjidId: 1 },
+      { ...versionRow(1, '2026-11-13'), masjidId: 2 },
+    ];
+    const { service } = await makeStack({ rows });
+    const settings = json(withMaghrib(10));
+
+    const preview = await service.preview({ settings }, 2);
+    expect(preview.currentRevision).toBe(1);
+
+    const err = await service
+      .createVersion(
+        { settings, previewId: preview.previewId, expectedRevision: 1 },
+        'admin',
+        1,
+      )
+      .catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(UnprocessableEntityException);
+    expect(code(err).code).toBe('IQAMA_PREVIEW_MISMATCH');
+    expect(rows.filter((r) => (r.masjidId ?? 1) === 1)).toHaveLength(1);
+  }, 120_000);
+
+  it('rejects cross-masjid preview with 422 IQAMA_PREVIEW_MISMATCH when caller passes target masjid revision (1 and 1)', async () => {
+    const rows = [
+      { ...versionRow(1, '2026-11-13'), masjidId: 1 },
+      { ...versionRow(2, '2026-11-13'), masjidId: 2 },
+    ];
+    const { service } = await makeStack({ rows });
+    const settings = json(withMaghrib(10));
+
+    const preview = await service.preview({ settings }, 2);
+    const err = await service
+      .createVersion(
+        { settings, previewId: preview.previewId, expectedRevision: 1 },
+        'admin',
+        1,
+      )
+      .catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(UnprocessableEntityException);
+    expect(code(err).code).toBe('IQAMA_PREVIEW_MISMATCH');
+    expect(rows.filter((r) => (r.masjidId ?? 1) === 1)).toHaveLength(1);
+  }, 120_000);
+});

@@ -47,11 +47,19 @@ function createHarness() {
     name: 'East Masjid',
     timezone: 'America/Toronto',
   };
+  const masjid3 = {
+    ...masjid1,
+    id: 3,
+    slug: 'demo-tutorial-masjid',
+    name: 'Demo Tutorial Masjid',
+    status: 'SUSPENDED',
+    isActive: true,
+  };
 
   const prisma: any = {
     masjid: {
       findUnique: vi.fn(async ({ where: { id } }) =>
-        id === 1 ? masjid1 : id === 2 ? masjid2 : null,
+        id === 1 ? masjid1 : id === 2 ? masjid2 : id === 3 ? masjid3 : null,
       ),
     },
     calendarOverride: {
@@ -386,7 +394,7 @@ describe('McpToolsService', () => {
     );
   });
 
-  it('pins save_iqama_rules_version to masjidId=1, guards far-future dates, logs AuditLog, and returns live schedule', async () => {
+  it('defaults save_iqama_rules_version to masjidId=1, supports non-default masjidId, guards far-future dates, logs AuditLog, and returns live schedule', async () => {
     const farFuture = await client.callTool({
       name: 'save_iqama_rules_version',
       arguments: {
@@ -425,6 +433,53 @@ describe('McpToolsService', () => {
     });
     const payload = JSON.parse((ok.content[0] as { text: string }).text);
     expect(payload.liveSchedule.days.length).toBeGreaterThan(0);
+
+    const okMasjid2 = await client.callTool({
+      name: 'save_iqama_rules_version',
+      arguments: {
+        masjidId: 2,
+        rules: DEFAULT_RULE_SET,
+        previewId: 'ipv_masjid2',
+        expectedRevision: 2,
+        effectiveFrom: '2026-12-11',
+        reason: 'East Masjid update',
+      },
+    });
+    expect(okMasjid2.isError).toBeFalsy();
+    expect(h.iqamaRulesService.createVersion).toHaveBeenCalledWith(
+      expect.objectContaining({
+        previewId: 'ipv_masjid2',
+        expectedRevision: 2,
+      }),
+      'mcp-superadmin',
+      2,
+    );
+    expect(h.prisma.auditLog.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        masjidId: 2,
+        action: 'IQAMA_RULE_VERSION_CREATED',
+      }),
+    });
+    const payload2 = JSON.parse(
+      (okMasjid2.content[0] as { text: string }).text,
+    );
+    expect(payload2.masjidId).toBe(2);
+  });
+
+  it('rejects writes to a SUSPENDED masjid', async () => {
+    const res = await client.callTool({
+      name: 'save_iqama_rules_version',
+      arguments: {
+        masjidId: 3,
+        rules: DEFAULT_RULE_SET,
+        previewId: 'ipv_123456',
+        expectedRevision: 1,
+        effectiveFrom: '2026-12-11',
+      },
+    });
+    expect(res.isError).toBe(true);
+    expect((res.content[0] as { text: string }).text).toMatch(/suspended/i);
+    expect(h.iqamaRulesService.createVersion).not.toHaveBeenCalled();
   });
 
   it('invalidates global epoch 0 on submit_hijri_override and uses canonical Eid labels', async () => {
@@ -473,22 +528,22 @@ describe('McpToolsService', () => {
     });
   });
 
-  it('pins set_qiyam_config and set_eid_prayers to masjidId=1, invalidates cache, and logs AuditLog', async () => {
+  it('defaults set_qiyam_config and set_eid_prayers to masjidId=1 and supports non-default masjidId', async () => {
     const qiyamRes = await client.callTool({
       name: 'set_qiyam_config',
-      arguments: { start_time: '02:30' },
+      arguments: { masjidId: 2, start_time: '02:30' },
     });
     expect(qiyamRes.isError).toBeFalsy();
-    expect(h.qiyamConfigService.upsert).toHaveBeenCalledWith(1448, '02:30', 1);
+    expect(h.qiyamConfigService.upsert).toHaveBeenCalledWith(1448, '02:30', 2);
     expect(h.scheduleBuilder.invalidateCache).toHaveBeenCalledWith(
       undefined,
       undefined,
-      1,
+      2,
     );
     expect(h.prisma.auditLog.create).toHaveBeenCalledWith({
       data: expect.objectContaining({
         actorRole: 'MCP_SUPERADMIN',
-        masjidId: 1,
+        masjidId: 2,
         action: 'QIYAM_UPDATED',
       }),
     });
@@ -496,6 +551,7 @@ describe('McpToolsService', () => {
     const eidRes = await client.callTool({
       name: 'set_eid_prayers',
       arguments: {
+        masjidId: 2,
         type: 'EID_AL_ADHA',
         hijriYear: 1448,
         date: '2027-05-17',
@@ -512,18 +568,18 @@ describe('McpToolsService', () => {
         { label: '1st Eid Prayer', time: '07:15' },
         { label: '2nd Eid Prayer', time: '08:45' },
       ],
-      1,
+      2,
     );
     expect(h.prisma.auditLog.create).toHaveBeenCalledWith({
       data: expect.objectContaining({
         actorRole: 'MCP_SUPERADMIN',
-        masjidId: 1,
+        masjidId: 2,
         action: 'EID_PRAYERS_UPDATED',
       }),
     });
   });
 
-  it('handles create_or_update_override and soft_delete_override with masjidId=1 pinning and AuditLog', async () => {
+  it('handles create_or_update_override and soft_delete_override with default masjidId=1 and non-default masjidId', async () => {
     const badOffset = await client.callTool({
       name: 'create_or_update_override',
       arguments: {

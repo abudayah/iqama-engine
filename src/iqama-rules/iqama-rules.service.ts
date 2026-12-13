@@ -162,7 +162,7 @@ export class IqamaRulesService {
     if (token.masjidId !== masjidId) {
       throw fail(
         'IQAMA_PREVIEW_MISMATCH',
-        'Preview token belongs to another masjid.',
+        `Preview token belongs to masjid #${token.masjidId}, not masjid #${masjidId}. Please run the preview for masjid #${masjidId} and try again.`,
       );
     }
     if (token.requestHash !== requestHash) {
@@ -472,6 +472,17 @@ export class IqamaRulesService {
     actor: string,
     masjidId = 1,
   ) {
+    const previewToken = this.previewTokens.get(dto.previewId);
+    if (
+      previewToken &&
+      previewToken.expiresAt >= Date.now() &&
+      previewToken.masjidId !== masjidId
+    ) {
+      throw new UnprocessableEntityException({
+        code: 'IQAMA_PREVIEW_MISMATCH',
+        message: `Preview token belongs to masjid #${previewToken.masjidId}, not masjid #${masjidId}. Please run the preview for masjid #${masjidId} and try again.`,
+      });
+    }
     const currentRevision = await this.latestVersionId(masjidId);
     if (dto.expectedRevision !== currentRevision) {
       throw new ConflictException(
