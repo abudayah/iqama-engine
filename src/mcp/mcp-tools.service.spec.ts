@@ -394,10 +394,109 @@ describe('McpToolsService', () => {
     );
   });
 
-  it('defaults save_iqama_rules_version to masjidId=1, supports non-default masjidId, guards far-future dates, logs AuditLog, and returns live schedule', async () => {
+  it('requires masjidId on every superadmin write tool and writes nothing when omitted', async () => {
+    const saveRes = await client.callTool({
+      name: 'save_iqama_rules_version',
+      arguments: {
+        rules: DEFAULT_RULE_SET,
+        previewId: 'ipv_123456',
+        expectedRevision: 2,
+        effectiveFrom: '2026-12-11',
+      },
+    });
+    expect(saveRes.isError).toBe(true);
+    expect(h.iqamaRulesService.createVersion).not.toHaveBeenCalled();
+
+    const overrideRes = await client.callTool({
+      name: 'create_or_update_override',
+      arguments: {
+        prayer: 'fajr',
+        overrideType: 'FIXED',
+        value: '05:45',
+        startDate: '2026-12-10',
+        endDate: '2026-12-12',
+      },
+    });
+    expect(overrideRes.isError).toBe(true);
+    expect(h.overrideService.createOverride).not.toHaveBeenCalled();
+    expect(h.overrideService.updateOverride).not.toHaveBeenCalled();
+
+    const deleteRes = await client.callTool({
+      name: 'soft_delete_override',
+      arguments: { id: 42 },
+    });
+    expect(deleteRes.isError).toBe(true);
+    expect(h.overrideService.softDeleteOverride).not.toHaveBeenCalled();
+
+    const qiyamRes = await client.callTool({
+      name: 'set_qiyam_config',
+      arguments: { start_time: '02:30' },
+    });
+    expect(qiyamRes.isError).toBe(true);
+    expect(h.qiyamConfigService.upsert).not.toHaveBeenCalled();
+
+    const eidRes = await client.callTool({
+      name: 'set_eid_prayers',
+      arguments: {
+        type: 'EID_AL_ADHA',
+        hijriYear: 1448,
+        date: '2027-05-17',
+        firstPrayerTime: '07:15',
+      },
+    });
+    expect(eidRes.isError).toBe(true);
+    expect(
+      h.calendarOverrideService.upsertSpecialPrayer,
+    ).not.toHaveBeenCalled();
+
+    const hijriWithEidRes = await client.callTool({
+      name: 'submit_hijri_override',
+      arguments: {
+        hijriYear: 1448,
+        hijriMonth: 9,
+        length: 29,
+        eidConfig: {
+          type: 'EID_AL_FITR',
+          date: '2027-03-10',
+          firstPrayerTime: '07:30',
+        },
+      },
+    });
+    expect(hijriWithEidRes.isError).toBe(true);
+    expect(h.calendarOverrideService.submitOverride).not.toHaveBeenCalled();
+  });
+
+  it('save_iqama_rules_version supports masjidId=1 and non-default masjidId=2, guards far-future dates, logs AuditLog, and returns masjid + live schedule', async () => {
+    const rulesRead = await client.callTool({
+      name: 'get_iqama_rules',
+      arguments: { masjidId: 2 },
+    });
+    expect(rulesRead.isError).toBeFalsy();
+    expect(
+      JSON.parse((rulesRead.content[0] as { text: string }).text).masjid,
+    ).toEqual({
+      id: 2,
+      name: 'East Masjid',
+      timezone: 'America/Toronto',
+    });
+
+    const previewRes = await client.callTool({
+      name: 'preview_iqama_rules',
+      arguments: { masjidId: 2, rules: DEFAULT_RULE_SET },
+    });
+    expect(previewRes.isError).toBeFalsy();
+    expect(
+      JSON.parse((previewRes.content[0] as { text: string }).text).masjid,
+    ).toEqual({
+      id: 2,
+      name: 'East Masjid',
+      timezone: 'America/Toronto',
+    });
+
     const farFuture = await client.callTool({
       name: 'save_iqama_rules_version',
       arguments: {
+        masjidId: 1,
         rules: DEFAULT_RULE_SET,
         previewId: 'ipv_123456',
         expectedRevision: 2,
@@ -410,6 +509,7 @@ describe('McpToolsService', () => {
     const ok = await client.callTool({
       name: 'save_iqama_rules_version',
       arguments: {
+        masjidId: 1,
         rules: DEFAULT_RULE_SET,
         previewId: 'ipv_123456',
         expectedRevision: 2,
@@ -486,6 +586,7 @@ describe('McpToolsService', () => {
     const res = await client.callTool({
       name: 'submit_hijri_override',
       arguments: {
+        masjidId: 1,
         hijriYear: 1448,
         hijriMonth: 9,
         length: 29,
@@ -579,10 +680,11 @@ describe('McpToolsService', () => {
     });
   });
 
-  it('handles create_or_update_override and soft_delete_override with default masjidId=1 and non-default masjidId', async () => {
+  it('handles create_or_update_override and soft_delete_override with explicit masjidId and AuditLog', async () => {
     const badOffset = await client.callTool({
       name: 'create_or_update_override',
       arguments: {
+        masjidId: 1,
         prayer: 'fajr',
         overrideType: 'OFFSET',
         value: '05:30',
@@ -595,6 +697,7 @@ describe('McpToolsService', () => {
     const created = await client.callTool({
       name: 'create_or_update_override',
       arguments: {
+        masjidId: 1,
         prayer: 'fajr',
         overrideType: 'FIXED',
         value: '05:45',
@@ -603,6 +706,13 @@ describe('McpToolsService', () => {
       },
     });
     expect(created.isError).toBeFalsy();
+    expect(
+      JSON.parse((created.content[0] as { text: string }).text).masjid,
+    ).toEqual({
+      id: 1,
+      name: 'Masjid al-Hidayah',
+      timezone: 'America/Vancouver',
+    });
     expect(h.overrideService.createOverride).toHaveBeenCalledWith(
       {
         prayer: 'fajr',
@@ -616,7 +726,7 @@ describe('McpToolsService', () => {
 
     const updated = await client.callTool({
       name: 'create_or_update_override',
-      arguments: { id: 42, value: '06:00' },
+      arguments: { masjidId: 1, id: 42, value: '06:00' },
     });
     expect(updated.isError).toBeFalsy();
     expect(h.overrideService.updateOverride).toHaveBeenCalledWith(
@@ -627,7 +737,7 @@ describe('McpToolsService', () => {
 
     const deleted = await client.callTool({
       name: 'soft_delete_override',
-      arguments: { id: 42 },
+      arguments: { masjidId: 1, id: 42 },
     });
     expect(deleted.isError).toBeFalsy();
     expect(h.overrideService.softDeleteOverride).toHaveBeenCalledWith(42, 1);

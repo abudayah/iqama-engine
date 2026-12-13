@@ -162,7 +162,7 @@ export class IqamaRulesService {
     if (token.masjidId !== masjidId) {
       throw fail(
         'IQAMA_PREVIEW_MISMATCH',
-        `Preview token belongs to masjid #${token.masjidId}, not masjid #${masjidId}. Please run the preview for masjid #${masjidId} and try again.`,
+        `This preview is for masjid #${token.masjidId}. Retry the save with masjidId=${token.masjidId}.`,
       );
     }
     if (token.requestHash !== requestHash) {
@@ -467,6 +467,26 @@ export class IqamaRulesService {
 
   // ── PUT /base ──────────────────────────────────────────────────────────────
 
+  private async previewMasjidMismatchMessage(
+    previewMasjidId: number,
+  ): Promise<string> {
+    const prismaWithMasjid = this.prisma as unknown as {
+      masjid?: {
+        findUnique?: (args: {
+          where: { id: number };
+          select?: { name: true };
+        }) => Promise<{ name: string } | null>;
+      };
+    };
+    const masjid = await prismaWithMasjid.masjid?.findUnique?.({
+      where: { id: previewMasjidId },
+      select: { name: true },
+    });
+    return masjid?.name
+      ? `This preview is for masjid #${previewMasjidId} (${masjid.name}). Retry the save with masjidId=${previewMasjidId}.`
+      : `This preview is for masjid #${previewMasjidId}. Retry the save with masjidId=${previewMasjidId}.`;
+  }
+
   async createVersion(
     dto: CreateIqamaRulesVersionDto,
     actor: string,
@@ -480,7 +500,7 @@ export class IqamaRulesService {
     ) {
       throw new UnprocessableEntityException({
         code: 'IQAMA_PREVIEW_MISMATCH',
-        message: `Preview token belongs to masjid #${previewToken.masjidId}, not masjid #${masjidId}. Please run the preview for masjid #${masjidId} and try again.`,
+        message: await this.previewMasjidMismatchMessage(previewToken.masjidId),
       });
     }
     const currentRevision = await this.latestVersionId(masjidId);

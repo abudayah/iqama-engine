@@ -446,7 +446,13 @@ describe('multi-masjid preview binding', () => {
       { ...versionRow(1, '2026-11-13'), masjidId: 1 },
       { ...versionRow(2, '2026-11-13'), masjidId: 2 },
     ];
-    const { service, builder } = await makeStack({ rows });
+    const { service, builder } = await makeStack({
+      rows,
+      masjids: {
+        1: { name: 'Masjid al-Hidayah' },
+        2: { name: 'Masjid al-Sahaba' },
+      },
+    });
     vi.spyOn(builder, 'invalidateCache').mockResolvedValue(undefined);
     const settings = json(withMaghrib(10));
 
@@ -461,7 +467,11 @@ describe('multi-masjid preview binding', () => {
       )
       .catch((e: unknown) => e);
     expect(err).toBeInstanceOf(UnprocessableEntityException);
-    expect(code(err).code).toBe('IQAMA_PREVIEW_MISMATCH');
+    expect(code(err)).toMatchObject({
+      code: 'IQAMA_PREVIEW_MISMATCH',
+      message:
+        'This preview is for masjid #2 (Masjid al-Sahaba). Retry the save with masjidId=2.',
+    });
 
     // Token was not consumed by the rejected masjid-1 attempt; masjid-2 save still succeeds.
     const saved = await service.createVersion(
@@ -478,7 +488,13 @@ describe('multi-masjid preview binding', () => {
       { ...versionRow(1, '2026-11-13'), masjidId: 1 },
       { ...versionRow(1, '2026-11-13'), masjidId: 2 },
     ];
-    const { service } = await makeStack({ rows });
+    const { service } = await makeStack({
+      rows,
+      masjids: {
+        1: { name: 'Masjid al-Hidayah' },
+        2: { name: 'Masjid al-Sahaba' },
+      },
+    });
     const settings = json(withMaghrib(10));
 
     const preview = await service.preview({ settings }, 2);
@@ -492,7 +508,11 @@ describe('multi-masjid preview binding', () => {
       )
       .catch((e: unknown) => e);
     expect(err).toBeInstanceOf(UnprocessableEntityException);
-    expect(code(err).code).toBe('IQAMA_PREVIEW_MISMATCH');
+    expect(code(err)).toMatchObject({
+      code: 'IQAMA_PREVIEW_MISMATCH',
+      message:
+        'This preview is for masjid #2 (Masjid al-Sahaba). Retry the save with masjidId=2.',
+    });
     expect(rows.filter((r) => (r.masjidId ?? 1) === 1)).toHaveLength(1);
   }, 120_000);
 
