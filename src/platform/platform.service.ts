@@ -754,6 +754,21 @@ export class PlatformService {
     }
 
     await this.prisma.$transaction(async (tx) => {
+      await tx.override.deleteMany({ where: { masjidId: id } });
+      await tx.specialPrayer.deleteMany({ where: { masjidId: id } });
+      await tx.qiyamConfig.deleteMany({ where: { masjidId: id } });
+      await tx.iqamaRuleVersion.deleteMany({ where: { masjidId: id } });
+      await tx.apiCredential.deleteMany({ where: { masjidId: id } });
+      await tx.masjidInvite.deleteMany({ where: { masjidId: id } });
+      await tx.accessRequest.updateMany({
+        where: { requestedMasjidId: id },
+        data: { requestedMasjidId: null },
+      });
+      await tx.adminSession.deleteMany({ where: { admin: { masjidId: id } } });
+      await tx.adminAccount.updateMany({
+        where: { masjidId: id },
+        data: { masjidId: null, isActive: false },
+      });
       await tx.auditLog.deleteMany({ where: { masjidId: id } });
       await tx.masjid.delete({ where: { id } });
       await tx.auditLog.create({
@@ -773,8 +788,9 @@ export class PlatformService {
       });
     });
 
-    if (masjid.logoUrl) {
-      await this.logos?.delete(masjid.logoUrl);
+    const logoRef = masjid.logoKey ?? masjid.logoUrl;
+    if (logoRef) {
+      await this.logos?.delete(logoRef);
     }
 
     return {
