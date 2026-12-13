@@ -435,7 +435,7 @@ describe('POST /api/v1/mcp (e2e)', () => {
         clientInfo: { name: 'e2e-client', version: '1.0.0' },
       },
     }).expect(200);
-    expect(initRes.body.result.instructions).toContain('Masjid al-Hidayah');
+    expect(initRes.body.result.instructions).toContain('Platform Superadmin');
     expect(initRes.body.result.instructions).toContain('Markdown');
 
     const toolsRes = await postMcp({
