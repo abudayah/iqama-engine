@@ -94,7 +94,7 @@ export class MailService {
       return { sent: false, skipped: true };
     }
 
-    const from = process.env.MAIL_FROM?.trim() || 'admin@theisbc.ca';
+    const from = process.env.MAIL_FROM?.trim() || 'noreply@theisbc.ca';
     const baseUrl = (
       process.env.PUBLIC_APP_URL?.trim() || 'https://iqama.theisbc.ca'
     ).replace(/\/+$/, '');
@@ -171,7 +171,7 @@ export class MailService {
       return { sent: false, skipped: true };
     }
 
-    const from = process.env.MAIL_FROM?.trim() || 'admin@theisbc.ca';
+    const from = process.env.MAIL_FROM?.trim() || 'noreply@theisbc.ca';
     const baseUrl = (
       process.env.PUBLIC_APP_URL?.trim() || 'https://iqama.theisbc.ca'
     ).replace(/\/+$/, '');
