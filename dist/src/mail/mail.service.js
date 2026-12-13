@@ -69,7 +69,7 @@ let MailService = MailService_1 = class MailService {
             }
             return { sent: false, skipped: true };
         }
-        const from = process.env.MAIL_FROM?.trim() || 'admin@theisbc.ca';
+        const from = process.env.MAIL_FROM?.trim() || 'noreply@theisbc.ca';
         const baseUrl = (process.env.PUBLIC_APP_URL?.trim() || 'https://iqama.theisbc.ca').replace(/\/+$/, '');
         const adminUrl = `${baseUrl}/admin`;
         const subject = 'Your Iqama access request has been approved';
@@ -131,7 +131,7 @@ let MailService = MailService_1 = class MailService {
             }
             return { sent: false, skipped: true };
         }
-        const from = process.env.MAIL_FROM?.trim() || 'admin@theisbc.ca';
+        const from = process.env.MAIL_FROM?.trim() || 'noreply@theisbc.ca';
         const baseUrl = (process.env.PUBLIC_APP_URL?.trim() || 'https://iqama.theisbc.ca').replace(/\/+$/, '');
         const verifyUrl = `${baseUrl}/signup?verify=${encodeURIComponent(input.code)}&email=${encodeURIComponent(input.to)}`;
         const subject = 'Verify your email address — Iqama';
