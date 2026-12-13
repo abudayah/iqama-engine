@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { MailService } from './mail.service';
 
 describe('MailService', () => {
-  it('sends approval email from admin@theisbc.ca with /admin CTA link', async () => {
+  it('sends approval email from noreply@theisbc.ca with /admin CTA link', async () => {
     const sendMail = vi.fn().mockResolvedValue({ messageId: 'msg-1' });
     const service = new MailService({ sendMail });
 
@@ -15,7 +15,7 @@ describe('MailService', () => {
     expect(result).toEqual({ sent: true });
     expect(sendMail).toHaveBeenCalledTimes(1);
     const call = sendMail.mock.calls[0][0];
-    expect(call.from).toBe('admin@theisbc.ca');
+    expect(call.from).toBe('noreply@theisbc.ca');
     expect(call.to).toBe('imam@masjid.ca');
     expect(call.subject).toBe('Your Iqama access request has been approved');
     expect(call.text).toContain('Masjid al-Sahaba');
@@ -65,7 +65,7 @@ describe('MailService', () => {
 
     expect(result).toEqual({ sent: true });
     const call = sendMail.mock.calls[0][0];
-    expect(call.from).toBe('admin@theisbc.ca');
+    expect(call.from).toBe('noreply@theisbc.ca');
     expect(call.to).toBe('imam@masjid.ca');
     expect(call.text).toContain('123456');
     expect(call.text).toContain(
