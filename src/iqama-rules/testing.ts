@@ -108,6 +108,11 @@ export async function makeStack(opts: {
   tz?: string;
   /** Rows returned by the override query. */
   overrides?: unknown[];
+  /** Optional masjid metadata map for prisma.masjid.findUnique. */
+  masjids?: Record<
+    number,
+    { name: string; timezone?: string; isActive?: boolean }
+  >;
 }) {
   const adhan = opts.adhanConfig
     ? defaultAdhanConfig(opts.unified2027)
@@ -161,6 +166,23 @@ export async function makeStack(opts: {
       },
     ),
   };
+  const masjid = opts.masjids
+    ? {
+        findUnique: vi.fn(({ where: { id } }: { where: { id: number } }) => {
+          const entry = opts.masjids?.[id];
+          return Promise.resolve(
+            entry
+              ? {
+                  id,
+                  name: entry.name,
+                  timezone: entry.timezone ?? opts.tz ?? TEST_TZ,
+                  isActive: entry.isActive ?? true,
+                }
+              : null,
+          );
+        }),
+      }
+    : undefined;
   const prisma = {
     $queryRaw: vi.fn().mockResolvedValue(opts.overrides ?? []),
     specialPrayer: { findMany: vi.fn().mockResolvedValue([]) },
@@ -169,6 +191,7 @@ export async function makeStack(opts: {
     },
     adhanConfigPeriod: { findMany: vi.fn().mockResolvedValue(adhan.periods) },
     iqamaRuleVersion,
+    ...(masjid ? { masjid } : {}),
   };
   const module = await Test.createTestingModule({
     providers: [
