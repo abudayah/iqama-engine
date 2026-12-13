@@ -122,6 +122,21 @@ async function makeStack(opts) {
             return Promise.resolve(row);
         }),
     };
+    const masjid = opts.masjids
+        ? {
+            findUnique: vi.fn(({ where: { id } }) => {
+                const entry = opts.masjids?.[id];
+                return Promise.resolve(entry
+                    ? {
+                        id,
+                        name: entry.name,
+                        timezone: entry.timezone ?? opts.tz ?? exports.TEST_TZ,
+                        isActive: entry.isActive ?? true,
+                    }
+                    : null);
+            }),
+        }
+        : undefined;
     const prisma = {
         $queryRaw: vi.fn().mockResolvedValue(opts.overrides ?? []),
         specialPrayer: { findMany: vi.fn().mockResolvedValue([]) },
@@ -130,6 +145,7 @@ async function makeStack(opts) {
         },
         adhanConfigPeriod: { findMany: vi.fn().mockResolvedValue(adhan.periods) },
         iqamaRuleVersion,
+        ...(masjid ? { masjid } : {}),
     };
     const module = await testing_1.Test.createTestingModule({
         providers: [

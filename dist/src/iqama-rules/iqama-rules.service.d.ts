@@ -310,6 +310,7 @@ export declare class IqamaRulesService {
             };
         };
     }>;
+    private previewMasjidMismatchMessage;
     createVersion(dto: CreateIqamaRulesVersionDto, actor: string, masjidId?: number): Promise<{
         id: number;
         masjidId: number;

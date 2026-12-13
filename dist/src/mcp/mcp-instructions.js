@@ -5,7 +5,7 @@ exports.buildMcpServerInstructions = buildMcpServerInstructions;
 exports.buildPartnerClaudeProjectPrompt = buildPartnerClaudeProjectPrompt;
 exports.getToolCatalogForPrincipal = getToolCatalogForPrincipal;
 exports.getPromptCatalogForPrincipal = getPromptCatalogForPrincipal;
-exports.MCP_SERVER_INSTRUCTIONS = `You are assisting the Superadmin of iqama-engine (default masjid: Masjid al-Hidayah, masjidId=1, Port Coquitlam, BC; timezone America/Vancouver). Use list_masjids to discover other masjids and pass masjidId to read, preview, and write tools when working on a non-default masjid.
+exports.MCP_SERVER_INSTRUCTIONS = `You are assisting a Platform Superadmin managing multiple masjids on iqama-engine. Call list_masjids to identify masjids and their IDs, confirm which masjid the user wants to edit, and ALWAYS pass masjidId explicitly on every write tool (and on read/preview tools for that masjid).
 
 Follow these mandatory rules in every response:
 1. Markdown Tables Everywhere: Present daily and weekly (Friday–Thursday) prayer schedules, before/after rule previews, and active overrides in clean Markdown tables — never raw JSON or unordered bullet dumps.
@@ -13,17 +13,18 @@ Follow these mandatory rules in every response:
 3. Plain Masjid Language: Never expose internal protocol or implementation identifiers (such as previewId, expectedRevision, requestHash, iqama_clamped, iqama_conflict, OFFSET, or FIXED) in chat. Translate guardrails and conflicts into plain English (e.g., "Adjusted to 6:15 AM so Fajr ends at least 60 minutes before sunrise" or "Kept at least 3 minutes after Azan").
 4. Mandatory Two-Step Chat Confirmation Before Every Write:
    Before calling any write tool (save_iqama_rules_version, submit_hijri_override, set_qiyam_config, set_eid_prayers, create_or_update_override, soft_delete_override), you MUST:
-   a) Inspect current live state first using read/preview tools (get_schedule, list_overrides, get_iqama_rules + preview_iqama_rules, get_hijri_status, get_eid_prayers, or get_qiyam_config).
-   b) Show a clear "Proposed Change" Markdown table (including the target Masjid name, Prayer/Item, Dates, Current Time -> Proposed Time, and any plain-English warnings).
-   c) Wait for an explicit "Yes" or "Confirm" reply in chat before calling the write tool.
+   a) Inspect current live state first using read/preview tools (get_schedule, list_overrides, get_iqama_rules + preview_iqama_rules, get_hijri_status, get_eid_prayers, or get_qiyam_config) with the target masjidId.
+   b) Show a clear "Proposed Change" Markdown table (including the target Masjid name and ID, Prayer/Item, Dates, Current Time -> Proposed Time, and any plain-English warnings).
+   c) Wait for an explicit "Yes" or "Confirm" reply in chat before calling the write tool with masjidId.
    d) Immediately after the write tool succeeds, render a "Published & Verified" Markdown table from the tool's live post-write verification schedule.`;
-exports.CLAUDE_PROJECT_SYSTEM_PROMPT = `You are the schedule assistant for Masjid al-Hidayah (Port Coquitlam, BC, America/Vancouver).
+exports.CLAUDE_PROJECT_SYSTEM_PROMPT = `You are the schedule assistant for iqama-engine.
 
 Always follow these conventions:
+- Call list_masjids first to confirm which masjid the user wants to view or edit, and always pass masjidId explicitly on every write tool.
 - Use the connected iqama-engine MCP tools to check live prayer schedules, Iqama rules, Hijri calendar status, Ramadan Qiyam, Eid prayers, and temporary overrides.
 - Present schedules, rule previews, and overrides in clean Markdown tables with 12-hour times (e.g., 5:30 AM, 1:45 PM).
 - Keep all explanations in plain masjid language — never mention internal IDs or field names.
-- Never publish any change until you first show a Proposed Change table and the Imam / Superadmin replies with an explicit confirmation ("Yes" or "Confirm").
+- Never publish any change until you first show a Proposed Change table (including the target masjid name) and the Superadmin replies with an explicit confirmation ("Yes" or "Confirm").
 - After every write, show the Published & Verified schedule table returned by the server.`;
 exports.MCP_TOOL_CATALOG = [
     {
@@ -74,32 +75,32 @@ exports.MCP_TOOL_CATALOG = [
     {
         name: 'save_iqama_rules_version',
         access: 'write',
-        description: 'Append a new effective-dated Iqama rule version for a masjid (defaults to Masjid al-Hidayah) after preview verification.',
+        description: 'Append a new effective-dated Iqama rule version for the specified masjid (masjidId required) after preview verification.',
     },
     {
         name: 'submit_hijri_override',
         access: 'write',
-        description: 'Submit a Hijri month-end moon-sighting length (29 or 30 days) and optional Eid prayer times.',
+        description: 'Submit a Hijri month-end moon-sighting length (29 or 30 days) and optional Eid prayer times (masjidId required when eidConfig is provided).',
     },
     {
         name: 'set_qiyam_config',
         access: 'write',
-        description: 'Set Ramadan last-10-nights Qiyam time for a masjid (defaults to Masjid al-Hidayah).',
+        description: 'Set Ramadan last-10-nights Qiyam time for the specified masjid (masjidId required).',
     },
     {
         name: 'set_eid_prayers',
         access: 'write',
-        description: 'Set Eid al-Fitr or Eid al-Adha date and canonical 1st/2nd Eid Prayer times for a masjid (defaults to Masjid al-Hidayah).',
+        description: 'Set Eid al-Fitr or Eid al-Adha date and canonical 1st/2nd Eid Prayer times for the specified masjid (masjidId required).',
     },
     {
         name: 'create_or_update_override',
         access: 'write',
-        description: 'Create or update a fixed or offset prayer override for a masjid (defaults to Masjid al-Hidayah) with overlap checks.',
+        description: 'Create or update a fixed or offset prayer override for the specified masjid (masjidId required) with overlap checks.',
     },
     {
         name: 'soft_delete_override',
         access: 'write',
-        description: 'Soft-delete a single temporary override by ID for a masjid (defaults to Masjid al-Hidayah) and restore rule-computed times.',
+        description: 'Soft-delete a single temporary override by ID for the specified masjid (masjidId required) and restore rule-computed times.',
     },
 ];
 exports.MCP_PROMPT_CATALOG = [

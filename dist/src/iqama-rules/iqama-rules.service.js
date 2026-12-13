@@ -103,7 +103,7 @@ let IqamaRulesService = class IqamaRulesService {
             throw fail('IQAMA_PREVIEW_INVALID', 'Preview token not found, expired or already used. Please run the preview again.');
         }
         if (token.masjidId !== masjidId) {
-            throw fail('IQAMA_PREVIEW_MISMATCH', `Preview token belongs to masjid #${token.masjidId}, not masjid #${masjidId}. Please run the preview for masjid #${masjidId} and try again.`);
+            throw fail('IQAMA_PREVIEW_MISMATCH', `This preview is for masjid #${token.masjidId}. Retry the save with masjidId=${token.masjidId}.`);
         }
         if (token.requestHash !== requestHash) {
             throw fail('IQAMA_PREVIEW_MISMATCH', 'The rules or effective date differ from the ones that were previewed. Please run the preview again.');
@@ -346,6 +346,16 @@ let IqamaRulesService = class IqamaRulesService {
             },
         };
     }
+    async previewMasjidMismatchMessage(previewMasjidId) {
+        const prismaWithMasjid = this.prisma;
+        const masjid = await prismaWithMasjid.masjid?.findUnique?.({
+            where: { id: previewMasjidId },
+            select: { name: true },
+        });
+        return masjid?.name
+            ? `This preview is for masjid #${previewMasjidId} (${masjid.name}). Retry the save with masjidId=${previewMasjidId}.`
+            : `This preview is for masjid #${previewMasjidId}. Retry the save with masjidId=${previewMasjidId}.`;
+    }
     async createVersion(dto, actor, masjidId = 1) {
         const previewToken = this.previewTokens.get(dto.previewId);
         if (previewToken &&
@@ -353,7 +363,7 @@ let IqamaRulesService = class IqamaRulesService {
             previewToken.masjidId !== masjidId) {
             throw new common_1.UnprocessableEntityException({
                 code: 'IQAMA_PREVIEW_MISMATCH',
-                message: `Preview token belongs to masjid #${previewToken.masjidId}, not masjid #${masjidId}. Please run the preview for masjid #${masjidId} and try again.`,
+                message: await this.previewMasjidMismatchMessage(previewToken.masjidId),
             });
         }
         const currentRevision = await this.latestVersionId(masjidId);

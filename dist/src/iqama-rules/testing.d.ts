@@ -30,6 +30,11 @@ export declare function makeStack(opts: {
     unified2027?: boolean;
     tz?: string;
     overrides?: unknown[];
+    masjids?: Record<number, {
+        name: string;
+        timezone?: string;
+        isActive?: boolean;
+    }>;
 }): Promise<{
     builder: ScheduleBuilderService;
     service: IqamaRulesService;
@@ -77,6 +82,18 @@ export declare function makeStack(opts: {
                 masjidId: number;
             }>>;
         };
+        masjid?: {
+            findUnique: import("vitest", { with: { "resolution-mode": "import" } }).Mock<({ where: { id } }: {
+                where: {
+                    id: number;
+                };
+            }) => Promise<{
+                id: number;
+                name: string;
+                timezone: string;
+                isActive: boolean;
+            } | null>>;
+        } | undefined;
     };
     rows: (IqamaRuleVersionRecord & {
         masjidId?: number;
