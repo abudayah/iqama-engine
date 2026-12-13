@@ -257,6 +257,27 @@ describe('PlatformService', () => {
 describe('PlatformService delete operations', () => {
   function makeDeletePrisma() {
     const tx = {
+      override: {
+        deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
+      },
+      specialPrayer: {
+        deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
+      },
+      qiyamConfig: {
+        deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
+      },
+      iqamaRuleVersion: {
+        deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
+      },
+      apiCredential: {
+        deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
+      },
+      accessRequest: {
+        updateMany: vi.fn().mockResolvedValue({ count: 0 }),
+      },
+      adminSession: {
+        deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
+      },
       auditLog: {
         deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
         updateMany: vi.fn().mockResolvedValue({ count: 0 }),
@@ -270,6 +291,7 @@ describe('PlatformService delete operations', () => {
       },
       adminAccount: {
         delete: vi.fn().mockResolvedValue({ id: 2 }),
+        updateMany: vi.fn().mockResolvedValue({ count: 0 }),
       },
     };
 
@@ -317,7 +339,63 @@ describe('PlatformService delete operations', () => {
       slug: 'test-masjid',
       name: 'Test Masjid',
     });
+    expect(prisma._tx.override.deleteMany).toHaveBeenCalledWith({
+      where: { masjidId: 2 },
+    });
+    expect(prisma._tx.specialPrayer.deleteMany).toHaveBeenCalledWith({
+      where: { masjidId: 2 },
+    });
+    expect(prisma._tx.qiyamConfig.deleteMany).toHaveBeenCalledWith({
+      where: { masjidId: 2 },
+    });
+    expect(prisma._tx.iqamaRuleVersion.deleteMany).toHaveBeenCalledWith({
+      where: { masjidId: 2 },
+    });
+    expect(prisma._tx.apiCredential.deleteMany).toHaveBeenCalledWith({
+      where: { masjidId: 2 },
+    });
+    expect(prisma._tx.masjidInvite.deleteMany).toHaveBeenCalledWith({
+      where: { masjidId: 2 },
+    });
+    expect(prisma._tx.accessRequest.updateMany).toHaveBeenCalledWith({
+      where: { requestedMasjidId: 2 },
+      data: { requestedMasjidId: null },
+    });
+    expect(prisma._tx.adminSession.deleteMany).toHaveBeenCalledWith({
+      where: { admin: { masjidId: 2 } },
+    });
+    expect(prisma._tx.adminAccount.updateMany).toHaveBeenCalledWith({
+      where: { masjidId: 2 },
+      data: { masjidId: null, isActive: false },
+    });
+    expect(prisma._tx.auditLog.deleteMany).toHaveBeenCalledWith({
+      where: { masjidId: 2 },
+    });
     expect(logos.delete).toHaveBeenCalledWith('logos/2.png');
+  });
+
+  it('prefers logoKey over logoUrl when cleaning up masjid logo', async () => {
+    const prisma = makeDeletePrisma();
+    prisma.masjid.findUnique.mockResolvedValue({
+      id: 2,
+      slug: 'test-masjid',
+      name: 'Test Masjid',
+      status: 'ACTIVE',
+      logoKey: 'masjid-2.png',
+      logoUrl: '/uploads/masjid-2.png',
+    });
+    prisma.masjid.count.mockResolvedValue(2);
+
+    const logos = { delete: vi.fn().mockResolvedValue(undefined) };
+    const service = new PlatformService(
+      prisma as never,
+      undefined,
+      undefined,
+      logos as never,
+    );
+
+    await service.deleteMasjid(2, 1);
+    expect(logos.delete).toHaveBeenCalledWith('masjid-2.png');
   });
 
   it('deletes a masjid without logo', async () => {
