@@ -9,6 +9,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { hashPasswordAsync, generateApiKey } from '../auth/auth.crypto';
 import { DEFAULT_RULE_SET } from '../iqama-rules/iqama-rules.seed';
 import { ScheduleBuilderService } from '../schedule-builder/schedule-builder.service';
+import { MailService } from '../mail/mail.service';
 
 function validateTimezone(timezone: string): void {
   try {
@@ -31,6 +32,7 @@ export class PlatformService {
   constructor(
     private readonly prisma: PrismaService,
     @Optional() private readonly scheduleBuilder?: ScheduleBuilderService,
+    @Optional() private readonly mail?: MailService,
   ) {}
 
   async provision(
@@ -193,6 +195,24 @@ export class PlatformService {
         afterJson: JSON.stringify(updated),
       },
     });
+    if (
+      before.status === 'PENDING_APPROVAL' &&
+      updated.status === 'ACTIVE' &&
+      this.mail
+    ) {
+      const admins =
+        (await this.prisma.adminAccount?.findMany?.({
+          where: { masjidId: id, isActive: true },
+          select: { email: true, displayName: true },
+        })) ?? [];
+      for (const admin of admins) {
+        await this.mail.sendApprovalEmail({
+          to: admin.email,
+          displayName: admin.displayName,
+          masjidName: updated.name,
+        });
+      }
+    }
     const { logoKey: _logoKey, ...safeUpdated } = updated;
     return safeUpdated;
   }
@@ -507,7 +527,7 @@ export class PlatformService {
     },
     actorId: number,
   ) {
-    return this.prisma.$transaction(async (tx) => {
+    const result = await this.prisma.$transaction(async (tx) => {
       const request = await tx.accessRequest.findUnique({
         where: { id: requestId },
         include: {
@@ -632,6 +652,17 @@ export class PlatformService {
         applicant: updatedRequest.adminAccount,
       };
     });
+
+    await this.mail?.sendApprovalEmail({
+      to: result.applicant.email,
+      displayName: result.applicant.displayName,
+      masjidName:
+        result.requestedMasjid?.name ??
+        result.requestedMasjidName ??
+        'Iqama Platform',
+    });
+
+    return result;
   }
 
   async rejectAccessRequest(

@@ -177,4 +177,31 @@ describe('AuthService', () => {
     });
     await expect(service.authenticateApiKey('pending-key')).resolves.toBeNull();
   });
+
+  it('registers a new PENDING_USER account and rejects duplicate emails with 409', async () => {
+    const { prisma, service } = setup();
+    prisma.adminAccount.findUnique.mockResolvedValueOnce(null);
+    prisma.adminAccount.create = vi.fn().mockResolvedValue({
+      id: 12,
+      email: 'imam@masjid.ca',
+      displayName: 'Bilal Ahmad',
+      avatarUrl: null,
+      role: 'PENDING_USER',
+      masjidId: null,
+      masjid: null,
+    });
+    const res = await service.register(
+      '  Bilal Ahmad  ',
+      'IMAM@Masjid.ca',
+      'strongpassword123',
+    );
+    expect(res.onboardingRequired).toBe(true);
+    expect(res.account.role).toBe('PENDING_USER');
+    expect(res.account.masjidId).toBeNull();
+
+    prisma.adminAccount.findUnique.mockResolvedValueOnce({ id: 12 });
+    await expect(
+      service.register('Bilal Ahmad', 'imam@masjid.ca', 'strongpassword123'),
+    ).rejects.toThrow('An account with this email already exists');
+  });
 });

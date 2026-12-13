@@ -7,6 +7,7 @@ import {
   HttpCode,
   HttpStatus,
   NotFoundException,
+  Optional,
   Param,
   Post,
   Req,
@@ -18,8 +19,10 @@ import {
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 const memoryStorage = require('multer').memoryStorage as () => any;
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
 import { AdminSessionGuard } from '../auth/admin-session.guard';
+import { AuthService } from '../auth/auth.service';
+import { parseCookie } from '../auth/auth.crypto';
 import { PermissionsGuard } from '../auth/permissions.guard';
 import { Permissions } from '../auth/permissions.decorator';
 import type { AuthenticatedRequest } from '../auth/auth.types';
@@ -31,6 +34,7 @@ export class MasjidLogoController {
   constructor(
     private readonly prisma: PrismaService,
     private readonly logos: MasjidLogoService,
+    @Optional() private readonly authService?: AuthService,
   ) {}
 
   private tenant(req: AuthenticatedRequest, header?: string): number {
@@ -165,20 +169,40 @@ export class MasjidLogoController {
   @Get('api/v1/masjids/:slug/logo')
   async publicLogo(
     @Param('slug') slug: string,
+    @Req() req: Request,
     @Res({ passthrough: true }) response: Response,
   ) {
     const masjid = await this.prisma.masjid.findUnique({ where: { slug } });
     if (
       !masjid ||
       !masjid.isActive ||
-      masjid.status !== 'ACTIVE' ||
+      masjid.status === 'SUSPENDED' ||
       !masjid.logoKey
     ) {
       throw new NotFoundException('Masjid logo not found');
     }
+    const isPendingPreview = masjid.status === 'PENDING_APPROVAL';
+    if (isPendingPreview) {
+      const token = parseCookie(req.headers?.cookie, 'iqama_session');
+      const session =
+        token && this.authService
+          ? await this.authService.authenticateSession(token)
+          : null;
+      const canPreview =
+        session &&
+        (session.role === 'PLATFORM_ADMIN' || session.masjidId === masjid.id);
+      if (!canPreview) {
+        throw new NotFoundException('Masjid logo not found');
+      }
+    } else if (masjid.status !== 'ACTIVE') {
+      throw new NotFoundException('Masjid logo not found');
+    }
     const bytes = await this.logos.read(masjid.logoKey);
     response.setHeader('Content-Type', 'image/webp');
-    response.setHeader('Cache-Control', 'public, max-age=86400');
+    response.setHeader(
+      'Cache-Control',
+      isPendingPreview ? 'private, no-store' : 'public, max-age=86400',
+    );
     response.setHeader('X-Content-Type-Options', 'nosniff');
     return new StreamableFile(bytes);
   }

@@ -3,12 +3,20 @@ import {
   Body,
   ConflictException,
   Controller,
+  ForbiddenException,
   Get,
+  HttpCode,
+  HttpStatus,
   NotFoundException,
+  Optional,
   Post,
   Req,
+  UploadedFile,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+const memoryStorage = require('multer').memoryStorage as () => any;
 import {
   IsInt,
   IsNumber,
@@ -26,6 +34,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { Throttle } from '@nestjs/throttler';
 import { DEFAULT_RULE_SET } from '../iqama-rules/iqama-rules.seed';
 import { NotificationsService } from '../platform/notifications.service';
+import { MasjidLogoService } from '../storage/masjid-logo.service';
 
 class CreateMasjidOnboardingDto {
   @IsString() @MinLength(2) name!: string;
@@ -60,6 +69,7 @@ export class OnboardingController {
   constructor(
     private readonly prisma: PrismaService,
     private readonly notifications: NotificationsService,
+    @Optional() private readonly logos?: MasjidLogoService,
   ) {}
 
   private assertPendingUser(principal: AuthenticatedRequest['principal']) {
@@ -70,6 +80,11 @@ export class OnboardingController {
     ) {
       throw new BadRequestException(
         'Only users without a masjid can complete onboarding',
+      );
+    }
+    if (principal.emailVerified === false) {
+      throw new ForbiddenException(
+        'Please verify your email address before continuing',
       );
     }
     return principal;
@@ -208,6 +223,11 @@ export class OnboardingController {
         'Only users without a masjid can complete onboarding',
       );
     }
+    if (principal.emailVerified === false) {
+      throw new ForbiddenException(
+        'Please verify your email address before continuing',
+      );
+    }
     try {
       new Intl.DateTimeFormat('en-US', { timeZone: dto.timezone }).format();
     } catch {
@@ -280,11 +300,94 @@ export class OnboardingController {
       return result;
     } catch (error) {
       if ((error as { code?: string })?.code === 'P2002') {
-        throw new BadRequestException(
-          'That masjid name or slug is already registered',
-        );
+        throw new ConflictException('That masjid slug is already registered');
       }
       throw error;
     }
+  }
+
+  @Post('masjid/logo')
+  @HttpCode(HttpStatus.OK)
+  @Throttle({ admin: { limit: 10, ttl: 60_000 } })
+  @UseInterceptors(
+    FileInterceptor('file', {
+      storage: memoryStorage(),
+      limits: { fileSize: 2 * 1024 * 1024, files: 1 },
+    }),
+  )
+  async uploadPendingMasjidLogo(
+    @UploadedFile() file: { buffer: Buffer } | undefined,
+    @Req() req: AuthenticatedRequest,
+  ) {
+    const principal = req.principal!;
+    if (
+      (principal.role !== 'MASJID_OWNER' &&
+        principal.role !== 'PENDING_USER') ||
+      !principal.masjidId
+    ) {
+      throw new ForbiddenException(
+        'Only users with a pending masjid can upload an onboarding logo',
+      );
+    }
+    const masjid = await this.prisma.masjid.findUnique({
+      where: { id: principal.masjidId },
+    });
+    if (!masjid) {
+      throw new NotFoundException('Masjid not found');
+    }
+    if (!masjid.isActive || masjid.status !== 'PENDING_APPROVAL') {
+      throw new ForbiddenException(
+        'Logo can only be uploaded here while the masjid is pending approval',
+      );
+    }
+    if (!file?.buffer?.length) {
+      throw new BadRequestException('An image file is required');
+    }
+    if (!this.logos) {
+      throw new BadRequestException('Logo storage service is unavailable');
+    }
+    let saved: { key: string; bytes: number; mimeType: 'image/webp' };
+    try {
+      saved = await this.logos.save(masjid.id, file.buffer);
+    } catch {
+      throw new BadRequestException(
+        'Upload must be a valid PNG, JPEG or WebP image',
+      );
+    }
+    const updatedAt = new Date();
+    const logoUrl = `/api/v1/masjids/${masjid.slug}/logo?v=${updatedAt.getTime()}`;
+    try {
+      await this.prisma.$transaction([
+        this.prisma.masjid.update({
+          where: { id: masjid.id },
+          data: {
+            logoKey: saved.key,
+            logoUrl,
+            logoMimeType: saved.mimeType,
+            logoUpdatedAt: updatedAt,
+          },
+        }),
+        this.prisma.auditLog.create({
+          data: {
+            actorId: principal.actorId,
+            actorRole: principal.role,
+            masjidId: masjid.id,
+            action: 'MASJID_LOGO_UPDATED',
+            resourceType: 'Masjid',
+            resourceId: String(masjid.id),
+            beforeJson: JSON.stringify({ logoKey: masjid.logoKey }),
+            afterJson: JSON.stringify({
+              logoKey: saved.key,
+              bytes: saved.bytes,
+            }),
+          },
+        }),
+      ]);
+    } catch (error) {
+      await this.logos.delete(saved.key);
+      throw error;
+    }
+    await this.logos.delete(masjid.logoKey);
+    return { logoUrl, logoUpdatedAt: updatedAt };
   }
 }

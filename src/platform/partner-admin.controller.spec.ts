@@ -341,4 +341,54 @@ describe('PartnerAdminController tenant isolation', () => {
     expect(adhan.updatePeriod).toHaveBeenCalledWith(4, {});
     expect(adhan.deletePeriod).toHaveBeenCalledWith(4, 'p1');
   });
+
+  it('publishes a pending masjid once at least one iqama rule version exists', async () => {
+    const { controller, prisma, schedule } = setup();
+    prisma.masjid.findUnique.mockResolvedValue({
+      id: 4,
+      name: 'Masjid al-Sahaba',
+      slug: 'masjid-al-sahaba',
+      address: '2626 Kingsway Ave',
+      latitude: 49.2652047,
+      longitude: -122.7789,
+      timezone: 'America/Vancouver',
+      themeColor: '#059669',
+      status: 'PENDING_APPROVAL',
+      isActive: true,
+      logoUrl: '/api/v1/masjids/masjid-al-sahaba/logo',
+      logoUpdatedAt: new Date('2026-12-12T18:00:00.000Z'),
+    });
+    prisma.iqamaRuleVersion = { count: vi.fn().mockResolvedValue(1) };
+    prisma.masjid.update.mockResolvedValue({
+      id: 4,
+      name: 'Masjid al-Sahaba',
+      slug: 'masjid-al-sahaba',
+      address: '2626 Kingsway Ave',
+      latitude: 49.2652047,
+      longitude: -122.7789,
+      timezone: 'America/Vancouver',
+      themeColor: '#059669',
+      status: 'ACTIVE',
+      isActive: true,
+      logoUrl: '/api/v1/masjids/masjid-al-sahaba/logo',
+      logoUpdatedAt: new Date('2026-12-12T18:00:00.000Z'),
+    });
+
+    const ownerReq: any = {
+      principal: { actorId: 7, role: 'MASJID_OWNER', masjidId: 4 },
+    };
+    const published = await controller.publishMasjid(ownerReq);
+    expect(published.status).toBe('ACTIVE');
+    expect(published.slug).toBe('masjid-al-sahaba');
+    expect(schedule.invalidateCache).toHaveBeenCalledWith(
+      undefined,
+      undefined,
+      4,
+    );
+
+    prisma.iqamaRuleVersion.count.mockResolvedValueOnce(0);
+    await expect(controller.publishMasjid(ownerReq)).rejects.toThrow(
+      BadRequestException,
+    );
+  });
 });

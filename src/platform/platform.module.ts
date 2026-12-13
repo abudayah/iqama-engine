@@ -21,10 +21,12 @@ import {
   PlatformMasjidOnboardingRequestsController,
 } from './notifications.controller';
 import { NotificationsService } from './notifications.service';
+import { MailModule } from '../mail/mail.module';
 @Module({
   imports: [
     PrismaModule,
     AuthModule,
+    MailModule,
     ScheduleBuilderModule,
     OverrideModule,
     IqamaRulesModule,
@@ -44,6 +46,6 @@ import { NotificationsService } from './notifications.service';
     PlatformMasjidOnboardingRequestsController,
   ],
   providers: [PlatformService, MasjidLogoService, NotificationsService],
-  exports: [PlatformService, NotificationsService],
+  exports: [PlatformService, MasjidLogoService, NotificationsService],
 })
 export class PlatformModule {}

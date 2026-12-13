@@ -3,6 +3,7 @@ import {
   Body,
   Controller,
   Delete,
+  ForbiddenException,
   Get,
   Headers,
   HttpCode,
@@ -200,6 +201,66 @@ export class PartnerAdminController {
     });
     const { logoKey: _logoKey, ...safeUpdated } = updated;
     return safeUpdated;
+  }
+
+  @Permissions('masjid:profile:write')
+  @Post('masjid/publish')
+  @HttpCode(HttpStatus.OK)
+  async publishMasjid(
+    @Req() req: AuthenticatedRequest,
+    @Headers('x-masjid-id') id?: string,
+  ) {
+    const masjidId = this.tenant(req, id);
+    const masjid = await this.requireMasjid(masjidId);
+    if (!masjid.isActive || masjid.status === 'SUSPENDED') {
+      throw new ForbiddenException(
+        'Suspended or inactive masjids cannot be published',
+      );
+    }
+    const ruleCount = await this.prisma.iqamaRuleVersion.count({
+      where: { masjidId },
+    });
+    if (ruleCount < 1) {
+      throw new BadRequestException(
+        'Configure and save at least one Iqama Rules version before publishing',
+      );
+    }
+    const updated = await this.prisma.masjid.update({
+      where: { id: masjidId },
+      data: { status: 'ACTIVE', isActive: true },
+    });
+    await this.scheduleBuilder.invalidateCache(undefined, undefined, masjidId);
+    await this.prisma.auditLog.create({
+      data: {
+        actorId: req.principal!.actorId,
+        actorRole: req.principal!.role,
+        masjidId,
+        action: 'MASJID_PUBLISHED',
+        resourceType: 'Masjid',
+        resourceId: String(masjidId),
+        beforeJson: JSON.stringify({
+          status: masjid.status,
+          isActive: masjid.isActive,
+        }),
+        afterJson: JSON.stringify({
+          status: updated.status,
+          isActive: updated.isActive,
+        }),
+      },
+    });
+    return {
+      id: updated.id,
+      name: updated.name,
+      slug: updated.slug,
+      address: updated.address,
+      latitude: updated.latitude,
+      longitude: updated.longitude,
+      timezone: updated.timezone,
+      themeColor: updated.themeColor,
+      status: updated.status,
+      logoUrl: updated.logoUrl,
+      logoUpdatedAt: updated.logoUpdatedAt,
+    };
   }
 
   @Get('overrides')

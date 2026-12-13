@@ -39,7 +39,16 @@ describe('ScheduleController', () => {
       controllers: [ScheduleController],
       providers: [
         { provide: ScheduleService, useValue: mockScheduleService },
-        { provide: PrismaService, useValue: { masjid: { findUnique: vi.fn().mockResolvedValue({ isActive: true, status: 'ACTIVE' }) } } },
+        {
+          provide: PrismaService,
+          useValue: {
+            masjid: {
+              findUnique: vi
+                .fn()
+                .mockResolvedValue({ isActive: true, status: 'ACTIVE' }),
+            },
+          },
+        },
       ],
     })
       .overrideGuard(PartnerApiKeyGuard)
@@ -163,6 +172,51 @@ describe('ScheduleController', () => {
       );
       await expect(controller.getSchedule(query)).rejects.toThrow(
         "'start_date' must not be after 'end_date'",
+      );
+    });
+  });
+
+  describe('pre-publish schedule preview', () => {
+    it('allows authenticated owning masjid admin to preview PENDING_APPROVAL schedule, but rejects unauthenticated', async () => {
+      const authService: any = {
+        authenticateSession: vi.fn().mockResolvedValue({
+          actorId: 7,
+          role: 'MASJID_OWNER',
+          masjidId: 4,
+        }),
+      };
+      const prisma: any = {
+        masjid: {
+          findUnique: vi.fn().mockResolvedValue({
+            id: 4,
+            slug: 'masjid-al-sahaba',
+            isActive: true,
+            status: 'PENDING_APPROVAL',
+          }),
+        },
+      };
+      const previewController = new ScheduleController(
+        scheduleService,
+        prisma,
+        authService,
+      );
+      scheduleService.getScheduleForDate.mockResolvedValue(mockSchedule);
+
+      await expect(
+        previewController.getSchedule(
+          { date: '2026-06-15', masjid: 'masjid-al-sahaba' },
+          { headers: {} } as any,
+        ),
+      ).rejects.toThrow('Schedule not found');
+
+      const result = await previewController.getSchedule(
+        { date: '2026-06-15', masjid: 'masjid-al-sahaba' },
+        { headers: { cookie: 'iqama_session=valid-token' } } as any,
+      );
+      expect(result).toEqual(mockSchedule);
+      expect(scheduleService.getScheduleForDate).toHaveBeenCalledWith(
+        '2026-06-15',
+        4,
       );
     });
   });

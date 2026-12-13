@@ -7,10 +7,28 @@ import { RolesGuard } from './roles.guard';
 import { PartnerApiKeyGuard } from './partner-api-key.guard';
 import { PermissionsGuard } from './permissions.guard';
 import { GoogleAuthService } from './google-auth.service';
+import { TurnstileService } from './turnstile.service';
+import { MailModule } from '../mail/mail.module';
 @Module({
-  imports: [PrismaModule],
+  imports: [PrismaModule, MailModule],
   controllers: [AuthController],
-  providers: [AuthService, AdminSessionGuard, RolesGuard, PartnerApiKeyGuard, PermissionsGuard, GoogleAuthService],
-  exports: [AuthService, AdminSessionGuard, RolesGuard, PartnerApiKeyGuard, PermissionsGuard, GoogleAuthService],
+  providers: [
+    AuthService,
+    AdminSessionGuard,
+    RolesGuard,
+    PartnerApiKeyGuard,
+    PermissionsGuard,
+    GoogleAuthService,
+    TurnstileService,
+  ],
+  exports: [
+    AuthService,
+    AdminSessionGuard,
+    RolesGuard,
+    PartnerApiKeyGuard,
+    PermissionsGuard,
+    GoogleAuthService,
+    TurnstileService,
+  ],
 })
 export class AuthModule {}

@@ -6,8 +6,12 @@ import {
   NotFoundException,
   UseGuards,
   Req,
+  Optional,
 } from '@nestjs/common';
+import type { Request } from 'express';
 import { PartnerApiKeyGuard } from '../auth/partner-api-key.guard';
+import { AuthService } from '../auth/auth.service';
+import { parseCookie } from '../auth/auth.crypto';
 import type { AuthenticatedRequest } from '../auth/auth.types';
 import { PartnerScopes } from '../auth/partner-scopes.decorator';
 import { ScheduleService } from './schedule.service';
@@ -24,15 +28,32 @@ export class ScheduleController {
   constructor(
     private readonly scheduleService: ScheduleService,
     private readonly prisma: PrismaService,
+    @Optional() private readonly authService?: AuthService,
   ) {}
 
   private async resolvePublicMasjidId(
     slug?: string,
+    req?: Request,
   ): Promise<number | undefined> {
     const masjid = slug
       ? await this.prisma.masjid.findUnique({ where: { slug } })
       : await this.prisma.masjid.findUnique({ where: { id: 1 } });
-    if (!masjid || !masjid.isActive || masjid.status !== 'ACTIVE') {
+    if (!masjid || !masjid.isActive || masjid.status === 'SUSPENDED') {
+      throw new NotFoundException('Schedule not found');
+    }
+    if (masjid.status === 'PENDING_APPROVAL') {
+      const token = parseCookie(req?.headers?.cookie, 'iqama_session');
+      const session =
+        token && this.authService
+          ? await this.authService.authenticateSession(token)
+          : null;
+      const canPreview =
+        session &&
+        (session.role === 'PLATFORM_ADMIN' || session.masjidId === masjid.id);
+      if (!canPreview) {
+        throw new NotFoundException('Schedule not found');
+      }
+    } else if (masjid.status !== 'ACTIVE') {
       throw new NotFoundException('Schedule not found');
     }
     return slug ? masjid.id : undefined;
@@ -41,8 +62,9 @@ export class ScheduleController {
   @Get()
   async getSchedule(
     @Query() query: ScheduleQueryDto,
+    @Req() req?: Request,
   ): Promise<DailySchedule | DailySchedule[]> {
-    const masjidId = await this.resolvePublicMasjidId(query.masjid);
+    const masjidId = await this.resolvePublicMasjidId(query.masjid, req);
     const { date, start_date, end_date } = query;
 
     // Mutual exclusion: date + (start_date or end_date)

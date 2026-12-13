@@ -39,6 +39,7 @@ export class AdminSessionGuard implements CanActivate {
       role: session.role,
       masjidId: session.masjidId,
       masjidStatus: session.masjidStatus,
+      emailVerified: session.emailVerified,
       authType: session.authType,
       scopes: session.scopes,
       permissions: session.permissions,

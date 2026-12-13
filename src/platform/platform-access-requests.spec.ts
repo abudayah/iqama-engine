@@ -266,4 +266,26 @@ describe('PlatformService access requests', () => {
       }),
     );
   });
+
+  it('sends an approval email when an access request is approved', async () => {
+    const tx = makeTx();
+    const prisma: any = {
+      $transaction: vi.fn((fn: (client: typeof tx) => unknown) => fn(tx)),
+    };
+    const mail: any = {
+      sendApprovalEmail: vi.fn().mockResolvedValue({ sent: true }),
+    };
+    const service = new PlatformService(prisma, undefined, mail);
+    const result = await service.approveAccessRequest(
+      5,
+      { masjidId: 2, role: 'MASJID_OWNER', reviewNote: 'Verified' },
+      1,
+    );
+    expect(result.status).toBe('APPROVED');
+    expect(mail.sendApprovalEmail).toHaveBeenCalledWith({
+      to: 'volunteer@example.com',
+      displayName: 'Bilal',
+      masjidName: 'Masjid B',
+    });
+  });
 });

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
 import { OnboardingController } from './onboarding.controller';
@@ -227,5 +228,129 @@ describe('OnboardingController access requests', () => {
       'Masjid Al-Sahaba was registered by volunteer@masjid.org and is awaiting approval.',
       '/admin/platform',
     );
+  });
+
+  it('throws 409 Conflict when onboarding masjid slug is already taken', async () => {
+    const { prisma, tx } = makePrisma();
+    (tx as any).masjid = {
+      create: vi.fn().mockRejectedValue({ code: 'P2002' }),
+    };
+    const controller = new OnboardingController(
+      prisma as any,
+      makeNotifications() as any,
+    );
+
+    await expect(
+      controller.createMasjid(
+        {
+          name: 'Masjid Al-Sahaba',
+          slug: 'masjid-al-sahaba',
+          latitude: 49.2,
+          longitude: -122.9,
+          timezone: 'America/Vancouver',
+          themeColor: '#059669',
+        },
+        pendingReq,
+      ),
+    ).rejects.toThrow(ConflictException);
+  });
+
+  it('uploads logo for a pending masjid and rejects invalid files or non-pending masjids', async () => {
+    const { prisma, tx } = makePrisma();
+    prisma.masjid.findUnique = vi.fn().mockResolvedValue({
+      id: 22,
+      slug: 'masjid-al-sahaba',
+      status: 'PENDING_APPROVAL',
+      isActive: true,
+      logoKey: null,
+    });
+    prisma.masjid.update = vi.fn().mockResolvedValue({ id: 22 });
+    prisma.auditLog = { create: vi.fn().mockResolvedValue({ id: 1 }) };
+    prisma.$transaction = vi.fn((arg: any) =>
+      Array.isArray(arg) ? Promise.all(arg) : arg(tx),
+    );
+    const logos: any = {
+      save: vi.fn().mockResolvedValue({
+        key: 'logos/22/test.webp',
+        bytes: 1024,
+        mimeType: 'image/webp',
+      }),
+      delete: vi.fn().mockResolvedValue(undefined),
+    };
+    const controller = new OnboardingController(
+      prisma as any,
+      makeNotifications() as any,
+      logos,
+    );
+    const ownerReq: any = {
+      principal: {
+        actorId: 7,
+        email: 'imam@masjid.ca',
+        role: 'MASJID_OWNER',
+        masjidId: 22,
+      },
+    };
+
+    const res = await controller.uploadPendingMasjidLogo(
+      { buffer: Buffer.from('fake-png') },
+      ownerReq,
+    );
+    expect(res.logoUrl).toMatch(
+      /^\/api\/v1\/masjids\/masjid-al-sahaba\/logo\?v=\d+$/,
+    );
+    expect(logos.save).toHaveBeenCalledWith(22, Buffer.from('fake-png'));
+
+    logos.save.mockRejectedValueOnce(new Error('bad image'));
+    await expect(
+      controller.uploadPendingMasjidLogo(
+        { buffer: Buffer.from('not-an-image') },
+        ownerReq,
+      ),
+    ).rejects.toThrow(BadRequestException);
+
+    prisma.masjid.findUnique.mockResolvedValueOnce({
+      id: 22,
+      slug: 'masjid-al-sahaba',
+      status: 'ACTIVE',
+      isActive: true,
+    });
+    await expect(
+      controller.uploadPendingMasjidLogo(
+        { buffer: Buffer.from('fake-png') },
+        ownerReq,
+      ),
+    ).rejects.toThrow(ForbiddenException);
+  });
+
+  it('rejects onboarding actions when emailVerified is false', async () => {
+    const { prisma } = makePrisma();
+    const controller = new OnboardingController(
+      prisma as any,
+      makeNotifications() as any,
+    );
+    const unverifiedReq: any = {
+      principal: {
+        actorId: 7,
+        email: 'imam@masjid.ca',
+        role: 'PENDING_USER',
+        masjidId: null,
+        emailVerified: false,
+      },
+    };
+    await expect(
+      controller.listAvailableMasjids(unverifiedReq),
+    ).rejects.toThrow(ForbiddenException);
+    await expect(
+      controller.createMasjid(
+        {
+          name: 'Masjid Al-Sahaba',
+          slug: 'masjid-al-sahaba',
+          latitude: 49.2,
+          longitude: -122.9,
+          timezone: 'America/Vancouver',
+        },
+        unverifiedReq,
+      ),
+    ).rejects.toThrow(ForbiddenException);
   });
 });

@@ -1,13 +1,22 @@
-import { Injectable, UnauthorizedException } from '@nestjs/common';
-import { randomBytes } from 'crypto';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  Optional,
+  UnauthorizedException,
+} from '@nestjs/common';
+import { randomBytes, randomInt } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   DUMMY_PASSWORD_HASH,
+  hashPasswordAsync,
+  safeEqualHex,
   sha256,
   verifyPasswordAsync,
 } from './auth.crypto';
 import type { AdminRole, MasjidStatus } from './auth.types';
 import { ROLE_PERMISSIONS } from './permissions';
+import { MailService } from '../mail/mail.service';
 
 const SESSION_DAYS = 7;
 const MASJID_ROLES = new Set<string>([
@@ -27,7 +36,10 @@ function isMasjidBlockedForAccount(
 
 @Injectable()
 export class AuthService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly mail?: MailService,
+  ) {}
 
   private async issueSession(account: any) {
     const token = randomBytes(32).toString('base64url');
@@ -58,6 +70,7 @@ export class AuthService {
         avatarUrl: account.avatarUrl ?? null,
         role: account.role,
         masjidId: account.masjidId,
+        emailVerified: account.emailVerified ?? true,
         permissions: [...(ROLE_PERMISSIONS[account.role as AdminRole] ?? [])],
         masjid: account.masjid
           ? {
@@ -70,6 +83,7 @@ export class AuthService {
       },
       onboardingRequired:
         account.masjidId === null && account.role === 'PENDING_USER',
+      emailVerificationRequired: !(account.emailVerified ?? true),
     };
   }
 
@@ -86,6 +100,65 @@ export class AuthService {
       throw new UnauthorizedException('Account is inactive');
     }
     return this.issueSession(account);
+  }
+
+  async register(displayName: string, email: string, password: string) {
+    const trimmedName = displayName.trim();
+    if (trimmedName.length < 2 || trimmedName.length > 120) {
+      throw new BadRequestException(
+        'displayName must be between 2 and 120 characters',
+      );
+    }
+    const normalized = email.trim().toLowerCase();
+    if (password.length < 8 || password.length > 128) {
+      throw new BadRequestException(
+        'password must be between 8 and 128 characters',
+      );
+    }
+    const existing = await this.prisma.adminAccount.findUnique({
+      where: { email: normalized },
+      select: { id: true },
+    });
+    if (existing) {
+      throw new ConflictException('An account with this email already exists');
+    }
+    const passwordHash = await hashPasswordAsync(password);
+    const code = String(randomInt(100000, 1000000));
+    const codeHash = sha256(code);
+    const expiresAt = new Date(Date.now() + 20 * 60 * 1000);
+    try {
+      const account = await this.prisma.adminAccount.create({
+        data: {
+          email: normalized,
+          displayName: trimmedName,
+          passwordHash,
+          role: 'PENDING_USER',
+          masjidId: null,
+          isActive: true,
+          emailVerified: false,
+          emailVerificationCodeHash: codeHash,
+          emailVerificationExpiresAt: expiresAt,
+        },
+        include: { masjid: true },
+      });
+      await this.mail?.sendVerificationEmail({
+        to: account.email,
+        displayName: account.displayName,
+        code,
+      });
+      return this.issueSession(account);
+    } catch (error) {
+      const code = (error as { code?: string } | null)?.code;
+      if (
+        code === 'P2002' ||
+        String(error).toLowerCase().includes('unique constraint')
+      ) {
+        throw new ConflictException(
+          'An account with this email already exists',
+        );
+      }
+      throw error;
+    }
   }
 
   async login(email: string, password: string) {
@@ -138,6 +211,7 @@ export class AuthService {
       masjidId: session.admin.masjidId,
       masjidStatus:
         (session.admin.masjid?.status as MasjidStatus | undefined) ?? null,
+      emailVerified: session.admin.emailVerified ?? true,
       authType: 'session' as const,
       scopes: ['admin:read', 'admin:write'],
       permissions: [...(ROLE_PERMISSIONS[role] ?? [])],
@@ -172,5 +246,105 @@ export class AuthService {
       authType: 'api-key' as const,
       scopes: JSON.parse(credential.scopes) as string[],
     };
+  }
+
+  private formatAccount(account: any) {
+    return {
+      id: account.id,
+      email: account.email,
+      displayName: account.displayName ?? null,
+      avatarUrl: account.avatarUrl ?? null,
+      role: account.role,
+      masjidId: account.masjidId,
+      emailVerified: account.emailVerified ?? true,
+      permissions: [...(ROLE_PERMISSIONS[account.role as AdminRole] ?? [])],
+      masjid: account.masjid
+        ? {
+            id: account.masjid.id,
+            slug: account.masjid.slug,
+            name: account.masjid.name,
+            status: account.masjid.status,
+          }
+        : null,
+    };
+  }
+
+  async verifyEmail(code: string, opts: { actorId?: number; email?: string }) {
+    const normalizedEmail = opts.email?.trim().toLowerCase();
+    const account = opts.actorId
+      ? await this.prisma.adminAccount.findUnique({
+          where: { id: opts.actorId },
+          include: { masjid: true },
+        })
+      : normalizedEmail
+        ? await this.prisma.adminAccount.findUnique({
+            where: { email: normalizedEmail },
+            include: { masjid: true },
+          })
+        : null;
+
+    if (!account || !account.isActive) {
+      throw new BadRequestException('Invalid or expired verification code');
+    }
+    if (account.emailVerified) {
+      return { verified: true, account: this.formatAccount(account) };
+    }
+    if (
+      !account.emailVerificationCodeHash ||
+      !account.emailVerificationExpiresAt ||
+      account.emailVerificationExpiresAt <= new Date() ||
+      !safeEqualHex(account.emailVerificationCodeHash, sha256(code.trim()))
+    ) {
+      throw new BadRequestException('Invalid or expired verification code');
+    }
+
+    const updated = await this.prisma.adminAccount.update({
+      where: { id: account.id },
+      data: {
+        emailVerified: true,
+        emailVerificationCodeHash: null,
+        emailVerificationExpiresAt: null,
+      },
+      include: { masjid: true },
+    });
+
+    return { verified: true, account: this.formatAccount(updated) };
+  }
+
+  async resendVerification(opts: { actorId?: number; email?: string }) {
+    const normalizedEmail = opts.email?.trim().toLowerCase();
+    const account = opts.actorId
+      ? await this.prisma.adminAccount.findUnique({
+          where: { id: opts.actorId },
+        })
+      : normalizedEmail
+        ? await this.prisma.adminAccount.findUnique({
+            where: { email: normalizedEmail },
+          })
+        : null;
+
+    if (!account || !account.isActive || account.emailVerified) {
+      return { sent: true };
+    }
+
+    const code = String(randomInt(100000, 1000000));
+    const codeHash = sha256(code);
+    const expiresAt = new Date(Date.now() + 20 * 60 * 1000);
+
+    await this.prisma.adminAccount.update({
+      where: { id: account.id },
+      data: {
+        emailVerificationCodeHash: codeHash,
+        emailVerificationExpiresAt: expiresAt,
+      },
+    });
+
+    await this.mail?.sendVerificationEmail({
+      to: account.email,
+      displayName: account.displayName,
+      code,
+    });
+
+    return { sent: true };
   }
 }
