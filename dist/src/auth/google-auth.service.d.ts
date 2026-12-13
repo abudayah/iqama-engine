@@ -19,6 +19,7 @@ export declare class GoogleAuthService implements OnModuleInit {
             avatarUrl: any;
             role: any;
             masjidId: any;
+            emailVerified: any;
             permissions: import("./permissions").Permission[];
             masjid: {
                 id: any;
@@ -28,5 +29,6 @@ export declare class GoogleAuthService implements OnModuleInit {
             } | null;
         };
         onboardingRequired: boolean;
+        emailVerificationRequired: boolean;
     }>;
 }

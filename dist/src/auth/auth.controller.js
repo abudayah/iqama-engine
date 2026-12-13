@@ -14,10 +14,12 @@ var __param = (this && this.__param) || function (paramIndex, decorator) {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.AuthController = void 0;
 const common_1 = require("@nestjs/common");
+const class_transformer_1 = require("class-transformer");
 const class_validator_1 = require("class-validator");
 const throttler_1 = require("@nestjs/throttler");
 const auth_service_1 = require("./auth.service");
 const google_auth_service_1 = require("./google-auth.service");
+const turnstile_service_1 = require("./turnstile.service");
 const admin_session_guard_1 = require("./admin-session.guard");
 const auth_crypto_1 = require("./auth.crypto");
 class LoginDto {
@@ -34,6 +36,60 @@ __decorate([
     (0, class_validator_1.MaxLength)(128),
     __metadata("design:type", String)
 ], LoginDto.prototype, "password", void 0);
+class RegisterDto {
+    displayName;
+    email;
+    password;
+    turnstileToken;
+}
+__decorate([
+    (0, class_transformer_1.Transform)(({ value }) => (typeof value === 'string' ? value.trim() : value)),
+    (0, class_validator_1.IsString)(),
+    (0, class_validator_1.MinLength)(2),
+    (0, class_validator_1.MaxLength)(120),
+    __metadata("design:type", String)
+], RegisterDto.prototype, "displayName", void 0);
+__decorate([
+    (0, class_transformer_1.Transform)(({ value }) => typeof value === 'string' ? value.trim().toLowerCase() : value),
+    (0, class_validator_1.IsEmail)(),
+    (0, class_validator_1.MaxLength)(254),
+    __metadata("design:type", String)
+], RegisterDto.prototype, "email", void 0);
+__decorate([
+    (0, class_validator_1.IsString)(),
+    (0, class_validator_1.MinLength)(8),
+    (0, class_validator_1.MaxLength)(128),
+    __metadata("design:type", String)
+], RegisterDto.prototype, "password", void 0);
+__decorate([
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsString)(),
+    __metadata("design:type", String)
+], RegisterDto.prototype, "turnstileToken", void 0);
+class VerifyEmailDto {
+    code;
+    email;
+}
+__decorate([
+    (0, class_validator_1.IsString)(),
+    (0, class_validator_1.Matches)(/^\d{6}$/, { message: 'code must be a 6-digit number' }),
+    __metadata("design:type", String)
+], VerifyEmailDto.prototype, "code", void 0);
+__decorate([
+    (0, class_validator_1.IsOptional)(),
+    (0, class_transformer_1.Transform)(({ value }) => typeof value === 'string' ? value.trim().toLowerCase() : value),
+    (0, class_validator_1.IsEmail)(),
+    __metadata("design:type", String)
+], VerifyEmailDto.prototype, "email", void 0);
+class ResendVerificationDto {
+    email;
+}
+__decorate([
+    (0, class_validator_1.IsOptional)(),
+    (0, class_transformer_1.Transform)(({ value }) => typeof value === 'string' ? value.trim().toLowerCase() : value),
+    (0, class_validator_1.IsEmail)(),
+    __metadata("design:type", String)
+], ResendVerificationDto.prototype, "email", void 0);
 class GoogleLoginDto {
     idToken;
 }
@@ -45,9 +101,42 @@ __decorate([
 let AuthController = class AuthController {
     auth;
     googleAuth;
-    constructor(auth, googleAuth) {
+    turnstile;
+    constructor(auth, googleAuth, turnstile) {
         this.auth = auth;
         this.googleAuth = googleAuth;
+        this.turnstile = turnstile;
+    }
+    async register(dto, req, res) {
+        await this.turnstile?.verify(dto.turnstileToken, req.ip);
+        const result = await this.auth.register(dto.displayName, dto.email, dto.password);
+        const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
+        res.setHeader('Set-Cookie', [
+            `iqama_session=${encodeURIComponent(result.token)}; Path=/api/v1; HttpOnly; SameSite=Strict; Max-Age=604800${secure}`,
+            `iqama_csrf=${encodeURIComponent(result.csrf)}; Path=/; SameSite=Strict; Max-Age=604800${secure}`,
+        ]);
+        return {
+            account: result.account,
+            expiresAt: result.expiresAt,
+            onboardingRequired: result.onboardingRequired,
+            emailVerificationRequired: result.emailVerificationRequired,
+        };
+    }
+    async verifyEmail(dto, req) {
+        const token = (0, auth_crypto_1.parseCookie)(req.headers.cookie, 'iqama_session');
+        const session = token ? await this.auth.authenticateSession(token) : null;
+        return this.auth.verifyEmail(dto.code, {
+            actorId: session?.actorId,
+            email: dto.email,
+        });
+    }
+    async resendVerification(dto, req) {
+        const token = (0, auth_crypto_1.parseCookie)(req.headers.cookie, 'iqama_session');
+        const session = token ? await this.auth.authenticateSession(token) : null;
+        return this.auth.resendVerification({
+            actorId: session?.actorId,
+            email: dto.email,
+        });
     }
     async login(dto, res) {
         const result = await this.auth.login(dto.email, dto.password);
@@ -90,6 +179,37 @@ let AuthController = class AuthController {
 };
 exports.AuthController = AuthController;
 __decorate([
+    (0, common_1.Post)('register'),
+    (0, throttler_1.Throttle)({ default: { limit: 5, ttl: 3_600_000 } }),
+    (0, common_1.HttpCode)(common_1.HttpStatus.CREATED),
+    __param(0, (0, common_1.Body)()),
+    __param(1, (0, common_1.Req)()),
+    __param(2, (0, common_1.Res)({ passthrough: true })),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [RegisterDto, Object, Object]),
+    __metadata("design:returntype", Promise)
+], AuthController.prototype, "register", null);
+__decorate([
+    (0, common_1.Post)('verify-email'),
+    (0, throttler_1.Throttle)({ default: { limit: 10, ttl: 900_000 } }),
+    (0, common_1.HttpCode)(common_1.HttpStatus.OK),
+    __param(0, (0, common_1.Body)()),
+    __param(1, (0, common_1.Req)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [VerifyEmailDto, Object]),
+    __metadata("design:returntype", Promise)
+], AuthController.prototype, "verifyEmail", null);
+__decorate([
+    (0, common_1.Post)('resend-verification'),
+    (0, throttler_1.Throttle)({ default: { limit: 3, ttl: 900_000 } }),
+    (0, common_1.HttpCode)(common_1.HttpStatus.OK),
+    __param(0, (0, common_1.Body)()),
+    __param(1, (0, common_1.Req)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [ResendVerificationDto, Object]),
+    __metadata("design:returntype", Promise)
+], AuthController.prototype, "resendVerification", null);
+__decorate([
     (0, common_1.Post)('login'),
     (0, throttler_1.Throttle)({ default: { limit: 5, ttl: 60_000 } }),
     (0, common_1.HttpCode)(common_1.HttpStatus.OK),
@@ -129,6 +249,7 @@ __decorate([
 ], AuthController.prototype, "me", null);
 exports.AuthController = AuthController = __decorate([
     (0, common_1.Controller)('api/v1/auth'),
-    __metadata("design:paramtypes", [auth_service_1.AuthService, google_auth_service_1.GoogleAuthService])
+    __param(2, (0, common_1.Optional)()),
+    __metadata("design:paramtypes", [auth_service_1.AuthService, google_auth_service_1.GoogleAuthService, turnstile_service_1.TurnstileService])
 ], AuthController);
 //# sourceMappingURL=auth.controller.js.map

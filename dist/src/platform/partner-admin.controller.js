@@ -213,6 +213,55 @@ let PartnerAdminController = class PartnerAdminController {
         const { logoKey: _logoKey, ...safeUpdated } = updated;
         return safeUpdated;
     }
+    async publishMasjid(req, id) {
+        const masjidId = this.tenant(req, id);
+        const masjid = await this.requireMasjid(masjidId);
+        if (!masjid.isActive || masjid.status === 'SUSPENDED') {
+            throw new common_1.ForbiddenException('Suspended or inactive masjids cannot be published');
+        }
+        const ruleCount = await this.prisma.iqamaRuleVersion.count({
+            where: { masjidId },
+        });
+        if (ruleCount < 1) {
+            throw new common_1.BadRequestException('Configure and save at least one Iqama Rules version before publishing');
+        }
+        const updated = await this.prisma.masjid.update({
+            where: { id: masjidId },
+            data: { status: 'ACTIVE', isActive: true },
+        });
+        await this.scheduleBuilder.invalidateCache(undefined, undefined, masjidId);
+        await this.prisma.auditLog.create({
+            data: {
+                actorId: req.principal.actorId,
+                actorRole: req.principal.role,
+                masjidId,
+                action: 'MASJID_PUBLISHED',
+                resourceType: 'Masjid',
+                resourceId: String(masjidId),
+                beforeJson: JSON.stringify({
+                    status: masjid.status,
+                    isActive: masjid.isActive,
+                }),
+                afterJson: JSON.stringify({
+                    status: updated.status,
+                    isActive: updated.isActive,
+                }),
+            },
+        });
+        return {
+            id: updated.id,
+            name: updated.name,
+            slug: updated.slug,
+            address: updated.address,
+            latitude: updated.latitude,
+            longitude: updated.longitude,
+            timezone: updated.timezone,
+            themeColor: updated.themeColor,
+            status: updated.status,
+            logoUrl: updated.logoUrl,
+            logoUpdatedAt: updated.logoUpdatedAt,
+        };
+    }
     async listOverrides(req, id) {
         const masjidId = this.tenant(req, id);
         await this.requireMasjid(masjidId);
@@ -465,6 +514,16 @@ __decorate([
     __metadata("design:paramtypes", [MasjidLocationDto, Object, String]),
     __metadata("design:returntype", Promise)
 ], PartnerAdminController.prototype, "updateMasjid", null);
+__decorate([
+    (0, permissions_decorator_1.Permissions)('masjid:profile:write'),
+    (0, common_1.Post)('masjid/publish'),
+    (0, common_1.HttpCode)(common_1.HttpStatus.OK),
+    __param(0, (0, common_1.Req)()),
+    __param(1, (0, common_1.Headers)('x-masjid-id')),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object, String]),
+    __metadata("design:returntype", Promise)
+], PartnerAdminController.prototype, "publishMasjid", null);
 __decorate([
     (0, common_1.Get)('overrides'),
     __param(0, (0, common_1.Req)()),

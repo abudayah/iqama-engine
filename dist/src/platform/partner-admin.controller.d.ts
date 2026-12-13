@@ -79,6 +79,19 @@ export declare class PartnerAdminController {
         createdAt: Date;
         updatedAt: Date;
     }>;
+    publishMasjid(req: AuthenticatedRequest, id?: string): Promise<{
+        id: number;
+        name: string;
+        slug: string;
+        address: string | null;
+        latitude: number;
+        longitude: number;
+        timezone: string;
+        themeColor: string | null;
+        status: string;
+        logoUrl: string | null;
+        logoUpdatedAt: Date | null;
+    }>;
     listOverrides(req: AuthenticatedRequest, id?: string): Promise<import("../override/override.service").Override[]>;
     createOverride(dto: CreateOverrideDto, req: AuthenticatedRequest, id?: string): Promise<import("../override/override.service").Override>;
     updateOverride(id: number, dto: UpdateOverrideDto, req: AuthenticatedRequest, target?: string): Promise<import("../override/override.service").Override>;

@@ -18,6 +18,8 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.ScheduleController = void 0;
 const common_1 = require("@nestjs/common");
 const partner_api_key_guard_1 = require("../auth/partner-api-key.guard");
+const auth_service_1 = require("../auth/auth.service");
+const auth_crypto_1 = require("../auth/auth.crypto");
 const partner_scopes_decorator_1 = require("../auth/partner-scopes.decorator");
 const schedule_service_1 = require("./schedule.service");
 const schedule_query_dto_1 = require("./dto/schedule-query.dto");
@@ -27,21 +29,37 @@ const MAX_RANGE_DAYS = 366;
 let ScheduleController = class ScheduleController {
     scheduleService;
     prisma;
-    constructor(scheduleService, prisma) {
+    authService;
+    constructor(scheduleService, prisma, authService) {
         this.scheduleService = scheduleService;
         this.prisma = prisma;
+        this.authService = authService;
     }
-    async resolvePublicMasjidId(slug) {
+    async resolvePublicMasjidId(slug, req) {
         const masjid = slug
             ? await this.prisma.masjid.findUnique({ where: { slug } })
             : await this.prisma.masjid.findUnique({ where: { id: 1 } });
-        if (!masjid || !masjid.isActive || masjid.status !== 'ACTIVE') {
+        if (!masjid || !masjid.isActive || masjid.status === 'SUSPENDED') {
+            throw new common_1.NotFoundException('Schedule not found');
+        }
+        if (masjid.status === 'PENDING_APPROVAL') {
+            const token = (0, auth_crypto_1.parseCookie)(req?.headers?.cookie, 'iqama_session');
+            const session = token && this.authService
+                ? await this.authService.authenticateSession(token)
+                : null;
+            const canPreview = session &&
+                (session.role === 'PLATFORM_ADMIN' || session.masjidId === masjid.id);
+            if (!canPreview) {
+                throw new common_1.NotFoundException('Schedule not found');
+            }
+        }
+        else if (masjid.status !== 'ACTIVE') {
             throw new common_1.NotFoundException('Schedule not found');
         }
         return slug ? masjid.id : undefined;
     }
-    async getSchedule(query) {
-        const masjidId = await this.resolvePublicMasjidId(query.masjid);
+    async getSchedule(query, req) {
+        const masjidId = await this.resolvePublicMasjidId(query.masjid, req);
         const { date, start_date, end_date } = query;
         if (date && (start_date || end_date)) {
             throw new common_1.BadRequestException("Cannot use 'date' together with 'start_date' or 'end_date'");
@@ -97,8 +115,9 @@ exports.ScheduleController = ScheduleController;
 __decorate([
     (0, common_1.Get)(),
     __param(0, (0, common_1.Query)()),
+    __param(1, (0, common_1.Req)()),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [schedule_query_dto_1.ScheduleQueryDto]),
+    __metadata("design:paramtypes", [schedule_query_dto_1.ScheduleQueryDto, Object]),
     __metadata("design:returntype", Promise)
 ], ScheduleController.prototype, "getSchedule", null);
 __decorate([
@@ -113,6 +132,7 @@ __decorate([
 ], ScheduleController.prototype, "getPartnerSchedule", null);
 exports.ScheduleController = ScheduleController = __decorate([
     (0, common_1.Controller)('api/v1/schedule'),
-    __metadata("design:paramtypes", [schedule_service_1.ScheduleService, prisma_service_1.PrismaService])
+    __param(2, (0, common_1.Optional)()),
+    __metadata("design:paramtypes", [schedule_service_1.ScheduleService, prisma_service_1.PrismaService, auth_service_1.AuthService])
 ], ScheduleController);
 //# sourceMappingURL=schedule.controller.js.map

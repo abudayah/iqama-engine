@@ -1,8 +1,10 @@
 import { PrismaService } from '../prisma/prisma.service';
 import type { AdminRole, MasjidStatus } from './auth.types';
+import { MailService } from '../mail/mail.service';
 export declare class AuthService {
     private readonly prisma;
-    constructor(prisma: PrismaService);
+    private readonly mail?;
+    constructor(prisma: PrismaService, mail?: MailService | undefined);
     private issueSession;
     createSessionForAccount(adminId: number): Promise<{
         token: string;
@@ -15,6 +17,7 @@ export declare class AuthService {
             avatarUrl: any;
             role: any;
             masjidId: any;
+            emailVerified: any;
             permissions: import("./permissions").Permission[];
             masjid: {
                 id: any;
@@ -24,6 +27,30 @@ export declare class AuthService {
             } | null;
         };
         onboardingRequired: boolean;
+        emailVerificationRequired: boolean;
+    }>;
+    register(displayName: string, email: string, password: string): Promise<{
+        token: string;
+        csrf: string;
+        expiresAt: Date;
+        account: {
+            id: any;
+            email: any;
+            displayName: any;
+            avatarUrl: any;
+            role: any;
+            masjidId: any;
+            emailVerified: any;
+            permissions: import("./permissions").Permission[];
+            masjid: {
+                id: any;
+                slug: any;
+                name: any;
+                status: any;
+            } | null;
+        };
+        onboardingRequired: boolean;
+        emailVerificationRequired: boolean;
     }>;
     login(email: string, password: string): Promise<{
         token: string;
@@ -36,6 +63,7 @@ export declare class AuthService {
             avatarUrl: any;
             role: any;
             masjidId: any;
+            emailVerified: any;
             permissions: import("./permissions").Permission[];
             masjid: {
                 id: any;
@@ -45,6 +73,7 @@ export declare class AuthService {
             } | null;
         };
         onboardingRequired: boolean;
+        emailVerificationRequired: boolean;
     }>;
     logout(token: string): Promise<void>;
     authenticateSession(token: string): Promise<{
@@ -55,6 +84,7 @@ export declare class AuthService {
         role: AdminRole;
         masjidId: number | null;
         masjidStatus: MasjidStatus | null;
+        emailVerified: boolean;
         authType: 'session';
         scopes: string[];
         permissions: import("./permissions").Permission[];
@@ -68,4 +98,33 @@ export declare class AuthService {
         authType: 'api-key';
         scopes: string[];
     } | null>;
+    private formatAccount;
+    verifyEmail(code: string, opts: {
+        actorId?: number;
+        email?: string;
+    }): Promise<{
+        verified: boolean;
+        account: {
+            id: any;
+            email: any;
+            displayName: any;
+            avatarUrl: any;
+            role: any;
+            masjidId: any;
+            emailVerified: any;
+            permissions: import("./permissions").Permission[];
+            masjid: {
+                id: any;
+                slug: any;
+                name: any;
+                status: any;
+            } | null;
+        };
+    }>;
+    resendVerification(opts: {
+        actorId?: number;
+        email?: string;
+    }): Promise<{
+        sent: boolean;
+    }>;
 }

@@ -43,6 +43,7 @@ let AdminSessionGuard = class AdminSessionGuard {
             role: session.role,
             masjidId: session.masjidId,
             masjidStatus: session.masjidStatus,
+            emailVerified: session.emailVerified,
             authType: session.authType,
             scopes: session.scopes,
             permissions: session.permissions,

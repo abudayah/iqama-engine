@@ -17,6 +17,8 @@ const common_1 = require("@nestjs/common");
 const platform_express_1 = require("@nestjs/platform-express");
 const memoryStorage = require('multer').memoryStorage;
 const admin_session_guard_1 = require("../auth/admin-session.guard");
+const auth_service_1 = require("../auth/auth.service");
+const auth_crypto_1 = require("../auth/auth.crypto");
 const permissions_guard_1 = require("../auth/permissions.guard");
 const permissions_decorator_1 = require("../auth/permissions.decorator");
 const prisma_service_1 = require("../prisma/prisma.service");
@@ -24,9 +26,11 @@ const masjid_logo_service_1 = require("../storage/masjid-logo.service");
 let MasjidLogoController = class MasjidLogoController {
     prisma;
     logos;
-    constructor(prisma, logos) {
+    authService;
+    constructor(prisma, logos, authService) {
         this.prisma = prisma;
         this.logos = logos;
+        this.authService = authService;
     }
     tenant(req, header) {
         if (['MASJID_OWNER', 'MASJID_ADMIN', 'MASJID_EDITOR'].includes(req.principal?.role ?? '') &&
@@ -127,17 +131,32 @@ let MasjidLogoController = class MasjidLogoController {
         ]);
         await this.logos.delete(before.logoKey);
     }
-    async publicLogo(slug, response) {
+    async publicLogo(slug, req, response) {
         const masjid = await this.prisma.masjid.findUnique({ where: { slug } });
         if (!masjid ||
             !masjid.isActive ||
-            masjid.status !== 'ACTIVE' ||
+            masjid.status === 'SUSPENDED' ||
             !masjid.logoKey) {
+            throw new common_1.NotFoundException('Masjid logo not found');
+        }
+        const isPendingPreview = masjid.status === 'PENDING_APPROVAL';
+        if (isPendingPreview) {
+            const token = (0, auth_crypto_1.parseCookie)(req.headers?.cookie, 'iqama_session');
+            const session = token && this.authService
+                ? await this.authService.authenticateSession(token)
+                : null;
+            const canPreview = session &&
+                (session.role === 'PLATFORM_ADMIN' || session.masjidId === masjid.id);
+            if (!canPreview) {
+                throw new common_1.NotFoundException('Masjid logo not found');
+            }
+        }
+        else if (masjid.status !== 'ACTIVE') {
             throw new common_1.NotFoundException('Masjid logo not found');
         }
         const bytes = await this.logos.read(masjid.logoKey);
         response.setHeader('Content-Type', 'image/webp');
-        response.setHeader('Cache-Control', 'public, max-age=86400');
+        response.setHeader('Cache-Control', isPendingPreview ? 'private, no-store' : 'public, max-age=86400');
         response.setHeader('X-Content-Type-Options', 'nosniff');
         return new common_1.StreamableFile(bytes);
     }
@@ -172,13 +191,15 @@ __decorate([
 __decorate([
     (0, common_1.Get)('api/v1/masjids/:slug/logo'),
     __param(0, (0, common_1.Param)('slug')),
-    __param(1, (0, common_1.Res)({ passthrough: true })),
+    __param(1, (0, common_1.Req)()),
+    __param(2, (0, common_1.Res)({ passthrough: true })),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [String, Object]),
+    __metadata("design:paramtypes", [String, Object, Object]),
     __metadata("design:returntype", Promise)
 ], MasjidLogoController.prototype, "publicLogo", null);
 exports.MasjidLogoController = MasjidLogoController = __decorate([
     (0, common_1.Controller)(),
-    __metadata("design:paramtypes", [prisma_service_1.PrismaService, masjid_logo_service_1.MasjidLogoService])
+    __param(2, (0, common_1.Optional)()),
+    __metadata("design:paramtypes", [prisma_service_1.PrismaService, masjid_logo_service_1.MasjidLogoService, auth_service_1.AuthService])
 ], MasjidLogoController);
 //# sourceMappingURL=masjid-logo.controller.js.map

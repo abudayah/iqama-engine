@@ -26,6 +26,7 @@ const partner_staff_controller_1 = require("./partner-staff.controller");
 const platform_access_requests_controller_1 = require("./platform-access-requests.controller");
 const notifications_controller_1 = require("./notifications.controller");
 const notifications_service_1 = require("./notifications.service");
+const mail_module_1 = require("../mail/mail.module");
 let PlatformModule = class PlatformModule {
 };
 exports.PlatformModule = PlatformModule;
@@ -34,6 +35,7 @@ exports.PlatformModule = PlatformModule = __decorate([
         imports: [
             prisma_module_1.PrismaModule,
             auth_module_1.AuthModule,
+            mail_module_1.MailModule,
             schedule_builder_module_1.ScheduleBuilderModule,
             override_module_1.OverrideModule,
             iqama_rules_module_1.IqamaRulesModule,
@@ -53,7 +55,7 @@ exports.PlatformModule = PlatformModule = __decorate([
             notifications_controller_1.PlatformMasjidOnboardingRequestsController,
         ],
         providers: [platform_service_1.PlatformService, masjid_logo_service_1.MasjidLogoService, notifications_service_1.NotificationsService],
-        exports: [platform_service_1.PlatformService, notifications_service_1.NotificationsService],
+        exports: [platform_service_1.PlatformService, masjid_logo_service_1.MasjidLogoService, notifications_service_1.NotificationsService],
     })
 ], PlatformModule);
 //# sourceMappingURL=platform.module.js.map

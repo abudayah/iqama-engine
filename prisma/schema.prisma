@@ -136,8 +136,11 @@ model AdminAccount {
   role         String
   masjidId     Int?
   masjid       Masjid?   @relation(fields: [masjidId], references: [id])
-  isActive     Boolean   @default(true)
-  createdAt    DateTime  @default(now())
+  isActive                   Boolean   @default(true)
+  emailVerified              Boolean   @default(true)
+  emailVerificationCodeHash  String?
+  emailVerificationExpiresAt DateTime?
+  createdAt                  DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
   lastLoginAt  DateTime?
   sessions     AdminSession[]

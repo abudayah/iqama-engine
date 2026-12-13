@@ -18,6 +18,7 @@ const prisma_service_1 = require("../prisma/prisma.service");
 const auth_crypto_1 = require("../auth/auth.crypto");
 const iqama_rules_seed_1 = require("../iqama-rules/iqama-rules.seed");
 const schedule_builder_service_1 = require("../schedule-builder/schedule-builder.service");
+const mail_service_1 = require("../mail/mail.service");
 function validateTimezone(timezone) {
     try {
         new Intl.DateTimeFormat('en-US', { timeZone: timezone }).format();
@@ -34,9 +35,11 @@ function isUniqueConstraintError(error) {
 let PlatformService = class PlatformService {
     prisma;
     scheduleBuilder;
-    constructor(prisma, scheduleBuilder) {
+    mail;
+    constructor(prisma, scheduleBuilder, mail) {
         this.prisma = prisma;
         this.scheduleBuilder = scheduleBuilder;
+        this.mail = mail;
     }
     async provision(dto, actorId) {
         validateTimezone(dto.timezone);
@@ -168,6 +171,21 @@ let PlatformService = class PlatformService {
                 afterJson: JSON.stringify(updated),
             },
         });
+        if (before.status === 'PENDING_APPROVAL' &&
+            updated.status === 'ACTIVE' &&
+            this.mail) {
+            const admins = (await this.prisma.adminAccount?.findMany?.({
+                where: { masjidId: id, isActive: true },
+                select: { email: true, displayName: true },
+            })) ?? [];
+            for (const admin of admins) {
+                await this.mail.sendApprovalEmail({
+                    to: admin.email,
+                    displayName: admin.displayName,
+                    masjidName: updated.name,
+                });
+            }
+        }
         const { logoKey: _logoKey, ...safeUpdated } = updated;
         return safeUpdated;
     }
@@ -423,7 +441,7 @@ let PlatformService = class PlatformService {
         }));
     }
     async approveAccessRequest(requestId, dto, actorId) {
-        return this.prisma.$transaction(async (tx) => {
+        const result = await this.prisma.$transaction(async (tx) => {
             const request = await tx.accessRequest.findUnique({
                 where: { id: requestId },
                 include: {
@@ -534,6 +552,14 @@ let PlatformService = class PlatformService {
                 applicant: updatedRequest.adminAccount,
             };
         });
+        await this.mail?.sendApprovalEmail({
+            to: result.applicant.email,
+            displayName: result.applicant.displayName,
+            masjidName: result.requestedMasjid?.name ??
+                result.requestedMasjidName ??
+                'Iqama Platform',
+        });
+        return result;
     }
     async rejectAccessRequest(requestId, dto, actorId) {
         return this.prisma.$transaction(async (tx) => {
@@ -605,6 +631,7 @@ exports.PlatformService = PlatformService;
 exports.PlatformService = PlatformService = __decorate([
     (0, common_1.Injectable)(),
     __param(1, (0, common_1.Optional)()),
-    __metadata("design:paramtypes", [prisma_service_1.PrismaService, schedule_builder_service_1.ScheduleBuilderService])
+    __param(2, (0, common_1.Optional)()),
+    __metadata("design:paramtypes", [prisma_service_1.PrismaService, schedule_builder_service_1.ScheduleBuilderService, mail_service_1.MailService])
 ], PlatformService);
 //# sourceMappingURL=platform.service.js.map

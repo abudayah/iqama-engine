@@ -14,12 +14,15 @@ var __param = (this && this.__param) || function (paramIndex, decorator) {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.OnboardingController = void 0;
 const common_1 = require("@nestjs/common");
+const platform_express_1 = require("@nestjs/platform-express");
+const memoryStorage = require('multer').memoryStorage;
 const class_validator_1 = require("class-validator");
 const admin_session_guard_1 = require("../auth/admin-session.guard");
 const prisma_service_1 = require("../prisma/prisma.service");
 const throttler_1 = require("@nestjs/throttler");
 const iqama_rules_seed_1 = require("../iqama-rules/iqama-rules.seed");
 const notifications_service_1 = require("../platform/notifications.service");
+const masjid_logo_service_1 = require("../storage/masjid-logo.service");
 class CreateMasjidOnboardingDto {
     name;
     slug;
@@ -92,15 +95,20 @@ __decorate([
 let OnboardingController = class OnboardingController {
     prisma;
     notifications;
-    constructor(prisma, notifications) {
+    logos;
+    constructor(prisma, notifications, logos) {
         this.prisma = prisma;
         this.notifications = notifications;
+        this.logos = logos;
     }
     assertPendingUser(principal) {
         if (!principal ||
             principal.role !== 'PENDING_USER' ||
             principal.masjidId !== null) {
             throw new common_1.BadRequestException('Only users without a masjid can complete onboarding');
+        }
+        if (principal.emailVerified === false) {
+            throw new common_1.ForbiddenException('Please verify your email address before continuing');
         }
         return principal;
     }
@@ -201,6 +209,9 @@ let OnboardingController = class OnboardingController {
         if (principal.role !== 'PENDING_USER' || principal.masjidId !== null) {
             throw new common_1.BadRequestException('Only users without a masjid can complete onboarding');
         }
+        if (principal.emailVerified === false) {
+            throw new common_1.ForbiddenException('Please verify your email address before continuing');
+        }
         try {
             new Intl.DateTimeFormat('en-US', { timeZone: dto.timezone }).format();
         }
@@ -265,10 +276,76 @@ let OnboardingController = class OnboardingController {
         }
         catch (error) {
             if (error?.code === 'P2002') {
-                throw new common_1.BadRequestException('That masjid name or slug is already registered');
+                throw new common_1.ConflictException('That masjid slug is already registered');
             }
             throw error;
         }
+    }
+    async uploadPendingMasjidLogo(file, req) {
+        const principal = req.principal;
+        if ((principal.role !== 'MASJID_OWNER' &&
+            principal.role !== 'PENDING_USER') ||
+            !principal.masjidId) {
+            throw new common_1.ForbiddenException('Only users with a pending masjid can upload an onboarding logo');
+        }
+        const masjid = await this.prisma.masjid.findUnique({
+            where: { id: principal.masjidId },
+        });
+        if (!masjid) {
+            throw new common_1.NotFoundException('Masjid not found');
+        }
+        if (!masjid.isActive || masjid.status !== 'PENDING_APPROVAL') {
+            throw new common_1.ForbiddenException('Logo can only be uploaded here while the masjid is pending approval');
+        }
+        if (!file?.buffer?.length) {
+            throw new common_1.BadRequestException('An image file is required');
+        }
+        if (!this.logos) {
+            throw new common_1.BadRequestException('Logo storage service is unavailable');
+        }
+        let saved;
+        try {
+            saved = await this.logos.save(masjid.id, file.buffer);
+        }
+        catch {
+            throw new common_1.BadRequestException('Upload must be a valid PNG, JPEG or WebP image');
+        }
+        const updatedAt = new Date();
+        const logoUrl = `/api/v1/masjids/${masjid.slug}/logo?v=${updatedAt.getTime()}`;
+        try {
+            await this.prisma.$transaction([
+                this.prisma.masjid.update({
+                    where: { id: masjid.id },
+                    data: {
+                        logoKey: saved.key,
+                        logoUrl,
+                        logoMimeType: saved.mimeType,
+                        logoUpdatedAt: updatedAt,
+                    },
+                }),
+                this.prisma.auditLog.create({
+                    data: {
+                        actorId: principal.actorId,
+                        actorRole: principal.role,
+                        masjidId: masjid.id,
+                        action: 'MASJID_LOGO_UPDATED',
+                        resourceType: 'Masjid',
+                        resourceId: String(masjid.id),
+                        beforeJson: JSON.stringify({ logoKey: masjid.logoKey }),
+                        afterJson: JSON.stringify({
+                            logoKey: saved.key,
+                            bytes: saved.bytes,
+                        }),
+                    },
+                }),
+            ]);
+        }
+        catch (error) {
+            await this.logos.delete(saved.key);
+            throw error;
+        }
+        await this.logos.delete(masjid.logoKey);
+        return { logoUrl, logoUpdatedAt: updatedAt };
     }
 };
 exports.OnboardingController = OnboardingController;
@@ -304,9 +381,24 @@ __decorate([
     __metadata("design:paramtypes", [CreateMasjidOnboardingDto, Object]),
     __metadata("design:returntype", Promise)
 ], OnboardingController.prototype, "createMasjid", null);
+__decorate([
+    (0, common_1.Post)('masjid/logo'),
+    (0, common_1.HttpCode)(common_1.HttpStatus.OK),
+    (0, throttler_1.Throttle)({ admin: { limit: 10, ttl: 60_000 } }),
+    (0, common_1.UseInterceptors)((0, platform_express_1.FileInterceptor)('file', {
+        storage: memoryStorage(),
+        limits: { fileSize: 2 * 1024 * 1024, files: 1 },
+    })),
+    __param(0, (0, common_1.UploadedFile)()),
+    __param(1, (0, common_1.Req)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object, Object]),
+    __metadata("design:returntype", Promise)
+], OnboardingController.prototype, "uploadPendingMasjidLogo", null);
 exports.OnboardingController = OnboardingController = __decorate([
     (0, common_1.Controller)('api/v1/onboarding'),
     (0, common_1.UseGuards)(admin_session_guard_1.AdminSessionGuard),
-    __metadata("design:paramtypes", [prisma_service_1.PrismaService, notifications_service_1.NotificationsService])
+    __param(2, (0, common_1.Optional)()),
+    __metadata("design:paramtypes", [prisma_service_1.PrismaService, notifications_service_1.NotificationsService, masjid_logo_service_1.MasjidLogoService])
 ], OnboardingController);
 //# sourceMappingURL=onboarding.controller.js.map

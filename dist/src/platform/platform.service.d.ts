@@ -1,9 +1,11 @@
 import { PrismaService } from '../prisma/prisma.service';
 import { ScheduleBuilderService } from '../schedule-builder/schedule-builder.service';
+import { MailService } from '../mail/mail.service';
 export declare class PlatformService {
     private readonly prisma;
     private readonly scheduleBuilder?;
-    constructor(prisma: PrismaService, scheduleBuilder?: ScheduleBuilderService | undefined);
+    private readonly mail?;
+    constructor(prisma: PrismaService, scheduleBuilder?: ScheduleBuilderService | undefined, mail?: MailService | undefined);
     provision(dto: {
         name: string;
         slug: string;

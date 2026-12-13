@@ -9,6 +9,7 @@ export interface AuthPrincipal {
     role: AdminRole;
     masjidId: number | null;
     masjidStatus?: MasjidStatus | null;
+    emailVerified?: boolean;
     authType: 'session' | 'api-key';
     scopes: string[];
     permissions?: Permission[];

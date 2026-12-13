@@ -1,6 +1,7 @@
 import type { AuthenticatedRequest } from '../auth/auth.types';
 import { PrismaService } from '../prisma/prisma.service';
 import { NotificationsService } from '../platform/notifications.service';
+import { MasjidLogoService } from '../storage/masjid-logo.service';
 declare class CreateMasjidOnboardingDto {
     name: string;
     slug: string;
@@ -18,7 +19,8 @@ declare class CreateAccessRequestDto {
 export declare class OnboardingController {
     private readonly prisma;
     private readonly notifications;
-    constructor(prisma: PrismaService, notifications: NotificationsService);
+    private readonly logos?;
+    constructor(prisma: PrismaService, notifications: NotificationsService, logos?: MasjidLogoService | undefined);
     private assertPendingUser;
     listAvailableMasjids(req: AuthenticatedRequest): Promise<{
         address: string | null;
@@ -89,6 +91,12 @@ export declare class OnboardingController {
         };
         status: string;
         approvalRequired: boolean;
+    }>;
+    uploadPendingMasjidLogo(file: {
+        buffer: Buffer;
+    } | undefined, req: AuthenticatedRequest): Promise<{
+        logoUrl: string;
+        logoUpdatedAt: Date;
     }>;
 }
 export {};
