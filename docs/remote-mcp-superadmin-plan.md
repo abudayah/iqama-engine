@@ -4,7 +4,7 @@
 
 Expose a **Remote MCP** endpoint inside `iqama-engine` for **superadmin (`PLATFORM_ADMIN` / Masjid al-Hidayah)** use with **Claude**, restricted strictly to **non-destructive / reversible schedule and rule operations** (reading schedules and configs, dry-run previewing and appending `IqamaRuleVersion` records, submitting Hijri moon-sighting overrides, setting Qiyam/Eid times, creating/updating prayer overrides, and single-ID `soft_delete_override`).
 
-- **Tenant scope:** Read and dry-run preview tools accept an optional `masjidId` (defaulting to `1`, the primary masjid) alongside a read-only `list_masjids` tool. **All write tools are strictly pinned to `masjidId = 1`** (except `CalendarOverride`, which is platform-wide by design).
+- **Tenant scope:** Read, dry-run preview, and write tools accept an optional `masjidId` (defaulting to `1`, the primary masjid) alongside a read-only `list_masjids` tool. Preview tokens are bound to their masjid, and suspended masjids are blocked from writes (`CalendarOverride` remains platform-wide by design).
 
 ---
 

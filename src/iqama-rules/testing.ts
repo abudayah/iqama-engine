@@ -112,23 +112,30 @@ export async function makeStack(opts: {
   const adhan = opts.adhanConfig
     ? defaultAdhanConfig(opts.unified2027)
     : { versions: [], periods: [] };
-  const rows = opts.rows ?? [versionRow(1, TEST_V1_DATE)];
+  const rows: (IqamaRuleVersionRecord & { masjidId?: number })[] =
+    opts.rows ?? [versionRow(1, TEST_V1_DATE)];
   const cfg: Record<string, unknown> = {
     'app.masjidLatitude': 49.2652047,
     'app.masjidLongitude': -122.7878735,
     'app.masjidTimezone': opts.tz ?? TEST_TZ,
   };
   const iqamaRuleVersion = {
-    findMany: vi.fn(() =>
-      Promise.resolve(
-        [...rows].sort(
-          (a, b) =>
-            a.effectiveFrom.localeCompare(b.effectiveFrom) || a.id - b.id,
-        ),
-      ),
-    ),
-    findFirst: vi.fn(() => {
-      const latest = [...rows].sort((a, b) => b.id - a.id)[0];
+    findMany: vi.fn((args?: { where?: { masjidId?: number } }) => {
+      const targetMasjidId = args?.where?.masjidId ?? 1;
+      return Promise.resolve(
+        [...rows]
+          .filter((r) => (r.masjidId ?? 1) === targetMasjidId)
+          .sort(
+            (a, b) =>
+              a.effectiveFrom.localeCompare(b.effectiveFrom) || a.id - b.id,
+          ),
+      );
+    }),
+    findFirst: vi.fn((args?: { where?: { masjidId?: number } }) => {
+      const targetMasjidId = args?.where?.masjidId ?? 1;
+      const latest = [...rows]
+        .filter((r) => (r.masjidId ?? 1) === targetMasjidId)
+        .sort((a, b) => b.id - a.id)[0];
       return Promise.resolve(latest ? { id: latest.id } : null);
     }),
     create: vi.fn(
@@ -136,13 +143,19 @@ export async function makeStack(opts: {
         data,
       }: {
         data: {
+          masjidId?: number;
           effectiveFrom: string;
           settings: string;
           createdBy: string;
           reason?: string | null;
         };
       }) => {
-        const row = { id: rows.length + 1, createdAt: new Date(), ...data };
+        const row = {
+          id: rows.length + 1,
+          createdAt: new Date(),
+          masjidId: data.masjidId ?? 1,
+          ...data,
+        };
         rows.push(row);
         return Promise.resolve(row);
       },
