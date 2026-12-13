@@ -151,7 +151,7 @@ describe('McpController', () => {
     });
     expect(r1.getStatus()).toBe(200);
     expect(r2.getStatus()).toBe(200);
-    expect(r1.getBody().result.instructions).toContain('Masjid al-Hidayah');
+    expect(r1.getBody().result.instructions).toContain('Platform Superadmin');
     expect(r2.getBody().result.tools).toHaveLength(15);
   });
 
