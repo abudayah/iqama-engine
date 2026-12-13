@@ -98,13 +98,26 @@ async function makeStack(opts) {
         'app.masjidTimezone': opts.tz ?? exports.TEST_TZ,
     };
     const iqamaRuleVersion = {
-        findMany: vi.fn(() => Promise.resolve([...rows].sort((a, b) => a.effectiveFrom.localeCompare(b.effectiveFrom) || a.id - b.id))),
-        findFirst: vi.fn(() => {
-            const latest = [...rows].sort((a, b) => b.id - a.id)[0];
+        findMany: vi.fn((args) => {
+            const targetMasjidId = args?.where?.masjidId ?? 1;
+            return Promise.resolve([...rows]
+                .filter((r) => (r.masjidId ?? 1) === targetMasjidId)
+                .sort((a, b) => a.effectiveFrom.localeCompare(b.effectiveFrom) || a.id - b.id));
+        }),
+        findFirst: vi.fn((args) => {
+            const targetMasjidId = args?.where?.masjidId ?? 1;
+            const latest = [...rows]
+                .filter((r) => (r.masjidId ?? 1) === targetMasjidId)
+                .sort((a, b) => b.id - a.id)[0];
             return Promise.resolve(latest ? { id: latest.id } : null);
         }),
         create: vi.fn(({ data, }) => {
-            const row = { id: rows.length + 1, createdAt: new Date(), ...data };
+            const row = {
+                id: rows.length + 1,
+                createdAt: new Date(),
+                masjidId: data.masjidId ?? 1,
+                ...data,
+            };
             rows.push(row);
             return Promise.resolve(row);
         }),

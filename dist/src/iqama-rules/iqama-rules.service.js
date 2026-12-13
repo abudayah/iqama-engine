@@ -103,7 +103,7 @@ let IqamaRulesService = class IqamaRulesService {
             throw fail('IQAMA_PREVIEW_INVALID', 'Preview token not found, expired or already used. Please run the preview again.');
         }
         if (token.masjidId !== masjidId) {
-            throw fail('IQAMA_PREVIEW_MISMATCH', 'Preview token belongs to another masjid.');
+            throw fail('IQAMA_PREVIEW_MISMATCH', `Preview token belongs to masjid #${token.masjidId}, not masjid #${masjidId}. Please run the preview for masjid #${masjidId} and try again.`);
         }
         if (token.requestHash !== requestHash) {
             throw fail('IQAMA_PREVIEW_MISMATCH', 'The rules or effective date differ from the ones that were previewed. Please run the preview again.');
@@ -347,6 +347,15 @@ let IqamaRulesService = class IqamaRulesService {
         };
     }
     async createVersion(dto, actor, masjidId = 1) {
+        const previewToken = this.previewTokens.get(dto.previewId);
+        if (previewToken &&
+            previewToken.expiresAt >= Date.now() &&
+            previewToken.masjidId !== masjidId) {
+            throw new common_1.UnprocessableEntityException({
+                code: 'IQAMA_PREVIEW_MISMATCH',
+                message: `Preview token belongs to masjid #${previewToken.masjidId}, not masjid #${masjidId}. Please run the preview for masjid #${masjidId} and try again.`,
+            });
+        }
         const currentRevision = await this.latestVersionId(masjidId);
         if (dto.expectedRevision !== currentRevision) {
             throw new common_1.ConflictException(`Rules changed since you opened this page (expected revision ${dto.expectedRevision}, current is ${currentRevision}). Please reload and review the latest values.`);

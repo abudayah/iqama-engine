@@ -45,12 +45,23 @@ export declare function makeStack(opts: {
             findMany: import("vitest", { with: { "resolution-mode": "import" } }).Mock<import("../../node_modules/vitest/dist/chunks/config.d.BpJq6tRA.js", { with: { "resolution-mode": "import" } }).w>;
         };
         iqamaRuleVersion: {
-            findMany: import("vitest", { with: { "resolution-mode": "import" } }).Mock<() => Promise<IqamaRuleVersionRecord[]>>;
-            findFirst: import("vitest", { with: { "resolution-mode": "import" } }).Mock<() => Promise<{
+            findMany: import("vitest", { with: { "resolution-mode": "import" } }).Mock<(args?: {
+                where?: {
+                    masjidId?: number;
+                };
+            }) => Promise<(IqamaRuleVersionRecord & {
+                masjidId?: number;
+            })[]>>;
+            findFirst: import("vitest", { with: { "resolution-mode": "import" } }).Mock<(args?: {
+                where?: {
+                    masjidId?: number;
+                };
+            }) => Promise<{
                 id: number;
             } | null>>;
             create: import("vitest", { with: { "resolution-mode": "import" } }).Mock<({ data, }: {
                 data: {
+                    masjidId?: number;
                     effectiveFrom: string;
                     settings: string;
                     createdBy: string;
@@ -63,9 +74,12 @@ export declare function makeStack(opts: {
                 reason?: string | null;
                 id: number;
                 createdAt: Date;
+                masjidId: number;
             }>>;
         };
     };
-    rows: IqamaRuleVersionRecord[];
+    rows: (IqamaRuleVersionRecord & {
+        masjidId?: number;
+    })[];
 }>;
 export declare function freezeDate(iso: string): void;

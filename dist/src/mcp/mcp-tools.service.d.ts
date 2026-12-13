@@ -20,6 +20,7 @@ export declare class McpToolsService {
     constructor(prisma: PrismaService, platformService: PlatformService, scheduleService: ScheduleService, scheduleBuilder: ScheduleBuilderService, iqamaRulesService: IqamaRulesService, calendarOverrideService: CalendarOverrideService, qiyamConfigService: QiyamConfigService, overrideService: OverrideService);
     private requireMasjid;
     private requireMasjidFull;
+    private requireWritableMasjid;
     private writeAuditLog;
     private fetchLiveScheduleSlice;
     private validateOverrideFields;
