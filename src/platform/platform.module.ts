@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { PrismaModule } from '../prisma/prisma.module';
 import { AuthModule } from '../auth/auth.module';
 import { PlatformController } from './platform.controller';
+import { PlatformUsersController } from './platform-users.controller';
 import { PlatformService } from './platform.service';
 import { PartnerAdminController } from './partner-admin.controller';
 import { PartnerReadController } from './partner-read.controller';
@@ -35,6 +36,7 @@ import { MailModule } from '../mail/mail.module';
   ],
   controllers: [
     PlatformController,
+    PlatformUsersController,
     PartnerAdminController,
     PartnerReadController,
     MasjidLogoController,

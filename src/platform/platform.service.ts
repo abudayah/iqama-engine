@@ -10,6 +10,7 @@ import { hashPasswordAsync, generateApiKey } from '../auth/auth.crypto';
 import { DEFAULT_RULE_SET } from '../iqama-rules/iqama-rules.seed';
 import { ScheduleBuilderService } from '../schedule-builder/schedule-builder.service';
 import { MailService } from '../mail/mail.service';
+import { MasjidLogoService } from '../storage/masjid-logo.service';
 
 function validateTimezone(timezone: string): void {
   try {
@@ -33,6 +34,7 @@ export class PlatformService {
     private readonly prisma: PrismaService,
     @Optional() private readonly scheduleBuilder?: ScheduleBuilderService,
     @Optional() private readonly mail?: MailService,
+    @Optional() private readonly logos?: MasjidLogoService,
   ) {}
 
   async provision(
@@ -738,5 +740,146 @@ export class PlatformService {
         applicant: updatedRequest.adminAccount,
       };
     });
+  }
+
+  async deleteMasjid(id: number, actorId: number) {
+    const masjid = await this.prisma.masjid.findUnique({ where: { id } });
+    if (!masjid) {
+      throw new NotFoundException(`Masjid ${id} not found`);
+    }
+
+    const totalMasjids = await this.prisma.masjid.count();
+    if (totalMasjids <= 1) {
+      throw new BadRequestException('Cannot delete the last remaining masjid');
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.auditLog.deleteMany({ where: { masjidId: id } });
+      await tx.masjid.delete({ where: { id } });
+      await tx.auditLog.create({
+        data: {
+          actorId,
+          actorRole: 'PLATFORM_ADMIN',
+          action: 'MASJID_DELETED',
+          resourceType: 'Masjid',
+          resourceId: String(id),
+          beforeJson: JSON.stringify({
+            id: masjid.id,
+            slug: masjid.slug,
+            name: masjid.name,
+            status: masjid.status,
+          }),
+        },
+      });
+    });
+
+    if (masjid.logoUrl) {
+      await this.logos?.delete(masjid.logoUrl);
+    }
+
+    return {
+      deleted: true,
+      id: masjid.id,
+      slug: masjid.slug,
+      name: masjid.name,
+    };
+  }
+
+  async listAllUsers() {
+    return this.prisma.adminAccount.findMany({
+      orderBy: [{ createdAt: 'desc' }, { email: 'asc' }],
+      select: {
+        id: true,
+        email: true,
+        displayName: true,
+        role: true,
+        isActive: true,
+        masjidId: true,
+        lastLoginAt: true,
+        createdAt: true,
+        masjid: {
+          select: {
+            id: true,
+            slug: true,
+            name: true,
+          },
+        },
+      },
+    });
+  }
+
+  async deleteUser(userId: number, actorId: number, expectedMasjidId?: number) {
+    if (userId === actorId) {
+      throw new BadRequestException('Cannot delete your own account');
+    }
+
+    const existing = await this.prisma.adminAccount.findUnique({
+      where: { id: userId },
+      select: {
+        id: true,
+        email: true,
+        displayName: true,
+        role: true,
+        isActive: true,
+        masjidId: true,
+      },
+    });
+
+    if (!existing) {
+      throw new NotFoundException(`Admin user ${userId} not found`);
+    }
+
+    if (
+      expectedMasjidId !== undefined &&
+      existing.masjidId !== expectedMasjidId
+    ) {
+      throw new NotFoundException(
+        `Admin user ${userId} not found for masjid ${expectedMasjidId}`,
+      );
+    }
+
+    if (existing.role === 'PLATFORM_ADMIN' && existing.isActive) {
+      const activePlatformAdmins = await this.prisma.adminAccount.count({
+        where: { role: 'PLATFORM_ADMIN', isActive: true },
+      });
+      if (activePlatformAdmins <= 1) {
+        throw new BadRequestException(
+          'Cannot delete the last active platform administrator',
+        );
+      }
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.masjidInvite.deleteMany({ where: { invitedBy: userId } });
+      await tx.auditLog.updateMany({
+        where: { actorId: userId },
+        data: { actorId: null },
+      });
+      await tx.adminAccount.delete({ where: { id: userId } });
+      await tx.auditLog.create({
+        data: {
+          actorId,
+          actorRole: 'PLATFORM_ADMIN',
+          masjidId: existing.masjidId,
+          action: 'ADMIN_USER_DELETED',
+          resourceType: 'AdminAccount',
+          resourceId: String(userId),
+          beforeJson: JSON.stringify({
+            id: existing.id,
+            email: existing.email,
+            displayName: existing.displayName,
+            role: existing.role,
+            isActive: existing.isActive,
+            masjidId: existing.masjidId,
+          }),
+        },
+      });
+    });
+
+    return {
+      deleted: true,
+      id: existing.id,
+      email: existing.email,
+    };
   }
 }

@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   ParseIntPipe,
@@ -119,6 +120,23 @@ export class PlatformController {
     @Req() req: AuthenticatedRequest,
   ) {
     return this.platform.update(id, dto, req.principal!.actorId);
+  }
+
+  @Delete(':id')
+  deleteMasjid(
+    @Param('id', ParseIntPipe) id: number,
+    @Req() req: AuthenticatedRequest,
+  ) {
+    return this.platform.deleteMasjid(id, req.principal!.actorId);
+  }
+
+  @Delete(':id/admins/:adminId')
+  deleteMasjidAdmin(
+    @Param('id', ParseIntPipe) id: number,
+    @Param('adminId', ParseIntPipe) adminId: number,
+    @Req() req: AuthenticatedRequest,
+  ) {
+    return this.platform.deleteUser(adminId, req.principal!.actorId, id);
   }
   @Get(':id/admins')
   listAdmins(@Param('id', ParseIntPipe) id: number) {
