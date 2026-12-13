@@ -221,6 +221,12 @@ let PlatformController = class PlatformController {
     update(id, dto, req) {
         return this.platform.update(id, dto, req.principal.actorId);
     }
+    deleteMasjid(id, req) {
+        return this.platform.deleteMasjid(id, req.principal.actorId);
+    }
+    deleteMasjidAdmin(id, adminId, req) {
+        return this.platform.deleteUser(adminId, req.principal.actorId, id);
+    }
     listAdmins(id) {
         return this.platform.listAdmins(id);
     }
@@ -266,6 +272,23 @@ __decorate([
     __metadata("design:paramtypes", [Number, UpdateMasjidDto, Object]),
     __metadata("design:returntype", void 0)
 ], PlatformController.prototype, "update", null);
+__decorate([
+    (0, common_1.Delete)(':id'),
+    __param(0, (0, common_1.Param)('id', common_1.ParseIntPipe)),
+    __param(1, (0, common_2.Req)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Number, Object]),
+    __metadata("design:returntype", void 0)
+], PlatformController.prototype, "deleteMasjid", null);
+__decorate([
+    (0, common_1.Delete)(':id/admins/:adminId'),
+    __param(0, (0, common_1.Param)('id', common_1.ParseIntPipe)),
+    __param(1, (0, common_1.Param)('adminId', common_1.ParseIntPipe)),
+    __param(2, (0, common_2.Req)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Number, Number, Object]),
+    __metadata("design:returntype", void 0)
+], PlatformController.prototype, "deleteMasjidAdmin", null);
 __decorate([
     (0, common_1.Get)(':id/admins'),
     __param(0, (0, common_1.Param)('id', common_1.ParseIntPipe)),

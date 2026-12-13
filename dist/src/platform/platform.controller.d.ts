@@ -108,6 +108,17 @@ export declare class PlatformController {
         createdAt: Date;
         updatedAt: Date;
     }>;
+    deleteMasjid(id: number, req: AuthenticatedRequest): Promise<{
+        deleted: boolean;
+        id: number;
+        slug: string;
+        name: string;
+    }>;
+    deleteMasjidAdmin(id: number, adminId: number, req: AuthenticatedRequest): Promise<{
+        deleted: boolean;
+        id: number;
+        email: string;
+    }>;
     listAdmins(id: number): Promise<{
         createdAt: Date;
         displayName: string | null;

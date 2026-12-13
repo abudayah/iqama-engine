@@ -1,11 +1,13 @@
 import { PrismaService } from '../prisma/prisma.service';
 import { ScheduleBuilderService } from '../schedule-builder/schedule-builder.service';
 import { MailService } from '../mail/mail.service';
+import { MasjidLogoService } from '../storage/masjid-logo.service';
 export declare class PlatformService {
     private readonly prisma;
     private readonly scheduleBuilder?;
     private readonly mail?;
-    constructor(prisma: PrismaService, scheduleBuilder?: ScheduleBuilderService | undefined, mail?: MailService | undefined);
+    private readonly logos?;
+    constructor(prisma: PrismaService, scheduleBuilder?: ScheduleBuilderService | undefined, mail?: MailService | undefined, logos?: MasjidLogoService | undefined);
     provision(dto: {
         name: string;
         slug: string;
@@ -219,5 +221,31 @@ export declare class PlatformService {
             masjidId: number | null;
             role: string;
         };
+    }>;
+    deleteMasjid(id: number, actorId: number): Promise<{
+        deleted: boolean;
+        id: number;
+        slug: string;
+        name: string;
+    }>;
+    listAllUsers(): Promise<{
+        createdAt: Date;
+        displayName: string | null;
+        email: string;
+        id: number;
+        isActive: boolean;
+        lastLoginAt: Date | null;
+        masjid: {
+            id: number;
+            name: string;
+            slug: string;
+        } | null;
+        masjidId: number | null;
+        role: string;
+    }[]>;
+    deleteUser(userId: number, actorId: number, expectedMasjidId?: number): Promise<{
+        deleted: boolean;
+        id: number;
+        email: string;
     }>;
 }

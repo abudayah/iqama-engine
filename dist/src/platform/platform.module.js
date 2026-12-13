@@ -11,6 +11,7 @@ const common_1 = require("@nestjs/common");
 const prisma_module_1 = require("../prisma/prisma.module");
 const auth_module_1 = require("../auth/auth.module");
 const platform_controller_1 = require("./platform.controller");
+const platform_users_controller_1 = require("./platform-users.controller");
 const platform_service_1 = require("./platform.service");
 const partner_admin_controller_1 = require("./partner-admin.controller");
 const partner_read_controller_1 = require("./partner-read.controller");
@@ -44,6 +45,7 @@ exports.PlatformModule = PlatformModule = __decorate([
         ],
         controllers: [
             platform_controller_1.PlatformController,
+            platform_users_controller_1.PlatformUsersController,
             partner_admin_controller_1.PartnerAdminController,
             partner_read_controller_1.PartnerReadController,
             masjid_logo_controller_1.MasjidLogoController,

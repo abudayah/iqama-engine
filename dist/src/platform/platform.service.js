@@ -19,6 +19,7 @@ const auth_crypto_1 = require("../auth/auth.crypto");
 const iqama_rules_seed_1 = require("../iqama-rules/iqama-rules.seed");
 const schedule_builder_service_1 = require("../schedule-builder/schedule-builder.service");
 const mail_service_1 = require("../mail/mail.service");
+const masjid_logo_service_1 = require("../storage/masjid-logo.service");
 function validateTimezone(timezone) {
     try {
         new Intl.DateTimeFormat('en-US', { timeZone: timezone }).format();
@@ -36,10 +37,12 @@ let PlatformService = class PlatformService {
     prisma;
     scheduleBuilder;
     mail;
-    constructor(prisma, scheduleBuilder, mail) {
+    logos;
+    constructor(prisma, scheduleBuilder, mail, logos) {
         this.prisma = prisma;
         this.scheduleBuilder = scheduleBuilder;
         this.mail = mail;
+        this.logos = logos;
     }
     async provision(dto, actorId) {
         validateTimezone(dto.timezone);
@@ -626,12 +629,135 @@ let PlatformService = class PlatformService {
             };
         });
     }
+    async deleteMasjid(id, actorId) {
+        const masjid = await this.prisma.masjid.findUnique({ where: { id } });
+        if (!masjid) {
+            throw new common_1.NotFoundException(`Masjid ${id} not found`);
+        }
+        const totalMasjids = await this.prisma.masjid.count();
+        if (totalMasjids <= 1) {
+            throw new common_1.BadRequestException('Cannot delete the last remaining masjid');
+        }
+        await this.prisma.$transaction(async (tx) => {
+            await tx.auditLog.deleteMany({ where: { masjidId: id } });
+            await tx.masjid.delete({ where: { id } });
+            await tx.auditLog.create({
+                data: {
+                    actorId,
+                    actorRole: 'PLATFORM_ADMIN',
+                    action: 'MASJID_DELETED',
+                    resourceType: 'Masjid',
+                    resourceId: String(id),
+                    beforeJson: JSON.stringify({
+                        id: masjid.id,
+                        slug: masjid.slug,
+                        name: masjid.name,
+                        status: masjid.status,
+                    }),
+                },
+            });
+        });
+        if (masjid.logoUrl) {
+            await this.logos?.delete(masjid.logoUrl);
+        }
+        return {
+            deleted: true,
+            id: masjid.id,
+            slug: masjid.slug,
+            name: masjid.name,
+        };
+    }
+    async listAllUsers() {
+        return this.prisma.adminAccount.findMany({
+            orderBy: [{ createdAt: 'desc' }, { email: 'asc' }],
+            select: {
+                id: true,
+                email: true,
+                displayName: true,
+                role: true,
+                isActive: true,
+                masjidId: true,
+                lastLoginAt: true,
+                createdAt: true,
+                masjid: {
+                    select: {
+                        id: true,
+                        slug: true,
+                        name: true,
+                    },
+                },
+            },
+        });
+    }
+    async deleteUser(userId, actorId, expectedMasjidId) {
+        if (userId === actorId) {
+            throw new common_1.BadRequestException('Cannot delete your own account');
+        }
+        const existing = await this.prisma.adminAccount.findUnique({
+            where: { id: userId },
+            select: {
+                id: true,
+                email: true,
+                displayName: true,
+                role: true,
+                isActive: true,
+                masjidId: true,
+            },
+        });
+        if (!existing) {
+            throw new common_1.NotFoundException(`Admin user ${userId} not found`);
+        }
+        if (expectedMasjidId !== undefined &&
+            existing.masjidId !== expectedMasjidId) {
+            throw new common_1.NotFoundException(`Admin user ${userId} not found for masjid ${expectedMasjidId}`);
+        }
+        if (existing.role === 'PLATFORM_ADMIN' && existing.isActive) {
+            const activePlatformAdmins = await this.prisma.adminAccount.count({
+                where: { role: 'PLATFORM_ADMIN', isActive: true },
+            });
+            if (activePlatformAdmins <= 1) {
+                throw new common_1.BadRequestException('Cannot delete the last active platform administrator');
+            }
+        }
+        await this.prisma.$transaction(async (tx) => {
+            await tx.masjidInvite.deleteMany({ where: { invitedBy: userId } });
+            await tx.auditLog.updateMany({
+                where: { actorId: userId },
+                data: { actorId: null },
+            });
+            await tx.adminAccount.delete({ where: { id: userId } });
+            await tx.auditLog.create({
+                data: {
+                    actorId,
+                    actorRole: 'PLATFORM_ADMIN',
+                    masjidId: existing.masjidId,
+                    action: 'ADMIN_USER_DELETED',
+                    resourceType: 'AdminAccount',
+                    resourceId: String(userId),
+                    beforeJson: JSON.stringify({
+                        id: existing.id,
+                        email: existing.email,
+                        displayName: existing.displayName,
+                        role: existing.role,
+                        isActive: existing.isActive,
+                        masjidId: existing.masjidId,
+                    }),
+                },
+            });
+        });
+        return {
+            deleted: true,
+            id: existing.id,
+            email: existing.email,
+        };
+    }
 };
 exports.PlatformService = PlatformService;
 exports.PlatformService = PlatformService = __decorate([
     (0, common_1.Injectable)(),
     __param(1, (0, common_1.Optional)()),
     __param(2, (0, common_1.Optional)()),
-    __metadata("design:paramtypes", [prisma_service_1.PrismaService, schedule_builder_service_1.ScheduleBuilderService, mail_service_1.MailService])
+    __param(3, (0, common_1.Optional)()),
+    __metadata("design:paramtypes", [prisma_service_1.PrismaService, schedule_builder_service_1.ScheduleBuilderService, mail_service_1.MailService, masjid_logo_service_1.MasjidLogoService])
 ], PlatformService);
 //# sourceMappingURL=platform.service.js.map
