@@ -169,6 +169,9 @@ let PartnerAdminController = class PartnerAdminController {
     tenant(req, header) {
         if (['MASJID_OWNER', 'MASJID_ADMIN', 'MASJID_EDITOR'].includes(req.principal?.role ?? '') &&
             req.principal?.masjidId) {
+            if (req.principal.masjidStatus === 'PENDING_APPROVAL') {
+                throw new common_1.ForbiddenException('Your masjid is pending platform administrator approval');
+            }
             return req.principal.masjidId;
         }
         if (req.principal?.role === 'PLATFORM_ADMIN' &&
@@ -228,6 +231,10 @@ let PartnerAdminController = class PartnerAdminController {
     async publishMasjid(req, id) {
         const masjidId = this.tenant(req, id);
         const masjid = await this.requireMasjid(masjidId);
+        if (masjid.status === 'PENDING_APPROVAL' &&
+            req.principal?.role !== 'PLATFORM_ADMIN') {
+            throw new common_1.ForbiddenException('Only a platform administrator can approve and publish a pending masjid');
+        }
         if (!masjid.isActive || masjid.status === 'SUSPENDED') {
             throw new common_1.ForbiddenException('Suspended or inactive masjids cannot be published');
         }
