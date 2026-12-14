@@ -146,13 +146,21 @@ jobs:
           DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
           PROD_ENV_FILE: ${{ secrets.PROD_ENV_FILE }}
+          GOOGLE_PLACES_API_KEY: ${{ secrets.GOOGLE_PLACES_API_KEY }}
         run: |
           mkdir -p ~/.ssh
           chmod 700 ~/.ssh
           printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/id_ed25519
           chmod 600 ~/.ssh/id_ed25519
           ssh-keyscan -p "$DEPLOY_PORT" -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts
-          printf '%s\n' "$PROD_ENV_FILE" | ssh -i ~/.ssh/id_ed25519 -p "$DEPLOY_PORT" "$DEPLOY_USER@$DEPLOY_HOST" '
+          {
+            if [ -n "${GOOGLE_PLACES_API_KEY:-}" ]; then
+              printf '%s\n' "$PROD_ENV_FILE" | grep -v '^GOOGLE_PLACES_API_KEY=' || true
+              printf 'GOOGLE_PLACES_API_KEY=%s\n' "$GOOGLE_PLACES_API_KEY"
+            else
+              printf '%s\n' "$PROD_ENV_FILE"
+            fi
+          } | ssh -i ~/.ssh/id_ed25519 -p "$DEPLOY_PORT" "$DEPLOY_USER@$DEPLOY_HOST" '
             set -euo pipefail
             export PATH=/opt/cpanel/ea-nodejs22/bin:$PATH
             cd /home2/theisbcc/iqama.theisbc.ca/api
