@@ -90,7 +90,12 @@ describe('PlatformService', () => {
       1,
     );
     expect(result.masjid.id).toBe(4);
-    expect(result.admin.email).toBe('east-admin@example.com');
+    expect(tx.masjid.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ status: 'PENDING_APPROVAL' }),
+      }),
+    );
+    expect(result.admin?.email).toBe('east-admin@example.com');
     expect(result.apiCredential.key).toMatch(/^iqm_/);
     expect(tx.iqamaRuleVersion.create).toHaveBeenCalledWith(
       expect.objectContaining({
