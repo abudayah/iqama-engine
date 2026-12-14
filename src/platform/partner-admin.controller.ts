@@ -142,6 +142,11 @@ export class PartnerAdminController {
       ) &&
       req.principal?.masjidId
     ) {
+      if (req.principal.masjidStatus === 'PENDING_APPROVAL') {
+        throw new ForbiddenException(
+          'Your masjid is pending platform administrator approval',
+        );
+      }
       return req.principal.masjidId;
     }
     if (
@@ -223,6 +228,14 @@ export class PartnerAdminController {
   ) {
     const masjidId = this.tenant(req, id);
     const masjid = await this.requireMasjid(masjidId);
+    if (
+      masjid.status === 'PENDING_APPROVAL' &&
+      req.principal?.role !== 'PLATFORM_ADMIN'
+    ) {
+      throw new ForbiddenException(
+        'Only a platform administrator can approve and publish a pending masjid',
+      );
+    }
     if (!masjid.isActive || masjid.status === 'SUSPENDED') {
       throw new ForbiddenException(
         'Suspended or inactive masjids cannot be published',
