@@ -35,11 +35,13 @@ import { Throttle } from '@nestjs/throttler';
 import { DEFAULT_RULE_SET } from '../iqama-rules/iqama-rules.seed';
 import { NotificationsService } from '../platform/notifications.service';
 import { MasjidLogoService } from '../storage/masjid-logo.service';
+import { normalizeOptionalWebsiteUrl } from '../common/website-url';
 
 class CreateMasjidOnboardingDto {
   @IsString() @MinLength(2) name!: string;
   @IsString() @Matches(/^[a-z0-9]+(?:-[a-z0-9]+)*$/) slug!: string;
   @IsOptional() @IsString() address?: string;
+  @IsOptional() @IsString() @MaxLength(500) websiteUrl?: string;
   @IsNumber() @Min(-90) @Max(90) latitude!: number;
   @IsNumber() @Min(-180) @Max(180) longitude!: number;
   @IsString() timezone!: string;
@@ -233,6 +235,7 @@ export class OnboardingController {
     } catch {
       throw new BadRequestException('timezone must be a valid IANA timezone');
     }
+    const websiteUrl = normalizeOptionalWebsiteUrl(dto.websiteUrl);
     const status =
       process.env.AUTO_APPROVE_SIGNUPS === 'true'
         ? 'ACTIVE'
@@ -244,6 +247,7 @@ export class OnboardingController {
             name: dto.name.trim(),
             slug: dto.slug,
             address: dto.address,
+            ...(websiteUrl ? { websiteUrl } : {}),
             latitude: dto.latitude,
             longitude: dto.longitude,
             timezone: dto.timezone,
