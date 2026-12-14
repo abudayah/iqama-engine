@@ -53,8 +53,16 @@ class ProvisionMasjidDto {
     message: 'themeColor must be a 6-digit hex color (e.g. #465fff)',
   })
   themeColor?: string;
-  @IsEmail() adminEmail!: string;
-  @IsString() @MinLength(11) @MaxLength(128) adminPassword!: string;
+  @IsOptional()
+  @ValidateIf((_, v) => v !== '' && v !== null)
+  @IsEmail()
+  adminEmail?: string;
+  @IsOptional()
+  @ValidateIf((_, v) => v !== '' && v !== null)
+  @IsString()
+  @MinLength(11)
+  @MaxLength(128)
+  adminPassword?: string;
   @IsOptional() @IsString() apiKeyName?: string;
 }
 class CreateAdminDto {
