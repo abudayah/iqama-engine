@@ -17,8 +17,8 @@ export declare class PlatformService {
         longitude: number;
         timezone: string;
         themeColor?: string;
-        adminEmail: string;
-        adminPassword: string;
+        adminEmail?: string;
+        adminPassword?: string;
         apiKeyName?: string;
     }, actorId: number): Promise<{
         masjid: {
@@ -40,10 +40,10 @@ export declare class PlatformService {
             createdAt: Date;
             updatedAt: Date;
         };
-        admin: {
+        admin?: {
             id: number;
             email: string;
-        };
+        } | undefined;
         apiCredential: {
             id: number;
             name: string;

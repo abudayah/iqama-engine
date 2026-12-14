@@ -83,10 +83,14 @@ __decorate([
     __metadata("design:type", String)
 ], ProvisionMasjidDto.prototype, "themeColor", void 0);
 __decorate([
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.ValidateIf)((_, v) => v !== '' && v !== null),
     (0, class_validator_1.IsEmail)(),
     __metadata("design:type", String)
 ], ProvisionMasjidDto.prototype, "adminEmail", void 0);
 __decorate([
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.ValidateIf)((_, v) => v !== '' && v !== null),
     (0, class_validator_1.IsString)(),
     (0, class_validator_1.MinLength)(11),
     (0, class_validator_1.MaxLength)(128),
