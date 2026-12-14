@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import {
@@ -374,10 +378,29 @@ describe('PartnerAdminController tenant isolation', () => {
       logoUpdatedAt: new Date('2026-12-12T18:00:00.000Z'),
     });
 
-    const ownerReq: any = {
+    const pendingOwnerReq: any = {
+      principal: {
+        actorId: 7,
+        role: 'MASJID_OWNER',
+        masjidId: 4,
+        masjidStatus: 'PENDING_APPROVAL',
+      },
+    };
+    await expect(controller.publishMasjid(pendingOwnerReq)).rejects.toThrow(
+      ForbiddenException,
+    );
+
+    const ownerWithoutStatusReq: any = {
       principal: { actorId: 7, role: 'MASJID_OWNER', masjidId: 4 },
     };
-    const published = await controller.publishMasjid(ownerReq);
+    await expect(
+      controller.publishMasjid(ownerWithoutStatusReq),
+    ).rejects.toThrow(ForbiddenException);
+
+    const platformReq: any = {
+      principal: { actorId: 1, role: 'PLATFORM_ADMIN', masjidId: null },
+    };
+    const published = await controller.publishMasjid(platformReq, '4');
     expect(published.status).toBe('ACTIVE');
     expect(published.slug).toBe('masjid-al-sahaba');
     expect(schedule.invalidateCache).toHaveBeenCalledWith(
@@ -387,7 +410,7 @@ describe('PartnerAdminController tenant isolation', () => {
     );
 
     prisma.iqamaRuleVersion.count.mockResolvedValueOnce(0);
-    await expect(controller.publishMasjid(ownerReq)).rejects.toThrow(
+    await expect(controller.publishMasjid(platformReq, '4')).rejects.toThrow(
       BadRequestException,
     );
   });
