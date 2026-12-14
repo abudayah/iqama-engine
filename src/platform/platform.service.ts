@@ -48,21 +48,31 @@ export class PlatformService {
       longitude: number;
       timezone: string;
       themeColor?: string;
-      adminEmail: string;
-      adminPassword: string;
+      adminEmail?: string;
+      adminPassword?: string;
       apiKeyName?: string;
     },
     actorId: number,
   ) {
     validateTimezone(dto.timezone);
     const websiteUrl = normalizeOptionalWebsiteUrl(dto.websiteUrl);
-    if (dto.adminPassword.length < 11) {
+    const trimmedAdminEmail = dto.adminEmail?.trim().toLowerCase() ?? '';
+    const hasEmail = Boolean(trimmedAdminEmail);
+    const hasPassword = Boolean(dto.adminPassword);
+    if (hasEmail !== hasPassword) {
+      throw new BadRequestException(
+        'Both adminEmail and adminPassword are required when adding an initial administrator',
+      );
+    }
+    if (hasPassword && dto.adminPassword!.length < 11) {
       throw new BadRequestException(
         'adminPassword must be at least 11 characters',
       );
     }
     const key = generateApiKey();
-    const passwordHash = await hashPasswordAsync(dto.adminPassword);
+    const passwordHash = hasPassword
+      ? await hashPasswordAsync(dto.adminPassword!)
+      : null;
     try {
       return await this.prisma.$transaction(async (tx) => {
         const masjid = await tx.masjid.create({
@@ -77,14 +87,17 @@ export class PlatformService {
             ...(dto.themeColor ? { themeColor: dto.themeColor } : {}),
           },
         });
-        const admin = await tx.adminAccount.create({
-          data: {
-            email: dto.adminEmail.trim().toLowerCase(),
-            passwordHash,
-            role: 'MASJID_OWNER',
-            masjidId: masjid.id,
-          },
-        });
+        const admin =
+          hasEmail && passwordHash
+            ? await tx.adminAccount.create({
+                data: {
+                  email: trimmedAdminEmail,
+                  passwordHash,
+                  role: 'MASJID_OWNER',
+                  masjidId: masjid.id,
+                },
+              })
+            : null;
         await tx.iqamaRuleVersion.create({
           data: {
             masjidId: masjid.id,
@@ -114,14 +127,14 @@ export class PlatformService {
             resourceId: String(masjid.id),
             afterJson: JSON.stringify({
               slug: masjid.slug,
-              adminId: admin.id,
+              adminId: admin?.id ?? null,
               credentialId: credential.id,
             }),
           },
         });
         return {
           masjid,
-          admin: { id: admin.id, email: admin.email },
+          ...(admin ? { admin: { id: admin.id, email: admin.email } } : {}),
           apiCredential: {
             id: credential.id,
             name: credential.name,
