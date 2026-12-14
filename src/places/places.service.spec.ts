@@ -8,14 +8,20 @@ import { PlacesService } from './places.service';
 
 describe('PlacesService', () => {
   const originalKey = process.env.GOOGLE_PLACES_API_KEY;
+  const originalRegions = process.env.GOOGLE_PLACES_REGION_CODES;
+  const originalBounds = process.env.GOOGLE_PLACES_BOUNDS;
   const originalFetch = globalThis.fetch;
 
   beforeEach(() => {
     process.env.GOOGLE_PLACES_API_KEY = 'test-google-places-key';
+    delete process.env.GOOGLE_PLACES_REGION_CODES;
+    delete process.env.GOOGLE_PLACES_BOUNDS;
   });
 
   afterEach(() => {
     process.env.GOOGLE_PLACES_API_KEY = originalKey;
+    process.env.GOOGLE_PLACES_REGION_CODES = originalRegions;
+    process.env.GOOGLE_PLACES_BOUNDS = originalBounds;
     globalThis.fetch = originalFetch;
     vi.restoreAllMocks();
   });
@@ -67,6 +73,13 @@ describe('PlacesService', () => {
         body: JSON.stringify({
           input: 'Masjid al-Hidayah',
           sessionToken: 'sess-1',
+          includedRegionCodes: ['ca'],
+          locationRestriction: {
+            rectangle: {
+              low: { latitude: 48.3, longitude: -139.06 },
+              high: { latitude: 60.0, longitude: -114.05 },
+            },
+          },
         }),
       }),
     );
@@ -128,6 +141,30 @@ describe('PlacesService', () => {
     const service = new PlacesService();
     await expect(service.autocomplete('Masjid')).rejects.toBeInstanceOf(
       ServiceUnavailableException,
+    );
+  });
+
+  it('omits region and bounds when GOOGLE_PLACES_REGION_CODES and GOOGLE_PLACES_BOUNDS are none', async () => {
+    process.env.GOOGLE_PLACES_REGION_CODES = 'none';
+    process.env.GOOGLE_PLACES_BOUNDS = 'none';
+
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ suggestions: [] }),
+    });
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+    const service = new PlacesService();
+    await service.autocomplete('Masjid', 'sess-2');
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      'https://places.googleapis.com/v1/places:autocomplete',
+      expect.objectContaining({
+        body: JSON.stringify({
+          input: 'Masjid',
+          sessionToken: 'sess-2',
+        }),
+      }),
     );
   });
 });
