@@ -11,6 +11,42 @@ const common_1 = require("@nestjs/common");
 const PLACES_AUTOCOMPLETE_URL = 'https://places.googleapis.com/v1/places:autocomplete';
 const PLACES_DETAILS_BASE_URL = 'https://places.googleapis.com/v1/places/';
 const PLACE_ID_RE = /^[A-Za-z0-9_-]{3,256}$/;
+const DEFAULT_REGION_CODES = ['ca'];
+const DEFAULT_BC_RECTANGLE = {
+    low: { latitude: 48.3, longitude: -139.06 },
+    high: { latitude: 60.0, longitude: -114.05 },
+};
+function resolveRegionCodes() {
+    const raw = process.env.GOOGLE_PLACES_REGION_CODES?.trim();
+    if (!raw)
+        return DEFAULT_REGION_CODES;
+    if (raw.toLowerCase() === 'none' || raw.toLowerCase() === 'all') {
+        return undefined;
+    }
+    const codes = raw
+        .split(',')
+        .map((c) => c.trim().toLowerCase())
+        .filter((c) => /^[a-z]{2}$/.test(c))
+        .slice(0, 5);
+    return codes.length > 0 ? codes : DEFAULT_REGION_CODES;
+}
+function resolveBoundsRectangle() {
+    const raw = process.env.GOOGLE_PLACES_BOUNDS?.trim();
+    if (!raw)
+        return DEFAULT_BC_RECTANGLE;
+    if (raw.toLowerCase() === 'none' || raw.toLowerCase() === 'all') {
+        return undefined;
+    }
+    const parts = raw.split(',').map((p) => Number(p.trim()));
+    if (parts.length !== 4 || parts.some((n) => !Number.isFinite(n))) {
+        return DEFAULT_BC_RECTANGLE;
+    }
+    const [lowLat, lowLng, highLat, highLng] = parts;
+    return {
+        low: { latitude: lowLat, longitude: lowLng },
+        high: { latitude: highLat, longitude: highLng },
+    };
+}
 let PlacesService = class PlacesService {
     requireApiKey() {
         const key = process.env.GOOGLE_PLACES_API_KEY?.trim();
@@ -34,6 +70,8 @@ let PlacesService = class PlacesService {
         if (trimmed.length < 3) {
             return { predictions: [] };
         }
+        const includedRegionCodes = resolveRegionCodes();
+        const rectangle = resolveBoundsRectangle();
         const res = await fetch(PLACES_AUTOCOMPLETE_URL, {
             method: 'POST',
             headers: {
@@ -44,6 +82,8 @@ let PlacesService = class PlacesService {
             body: JSON.stringify({
                 input: trimmed,
                 ...(sessionToken?.trim() ? { sessionToken: sessionToken.trim() } : {}),
+                ...(includedRegionCodes ? { includedRegionCodes } : {}),
+                ...(rectangle ? { locationRestriction: { rectangle } } : {}),
             }),
             signal: AbortSignal.timeout(8000),
         });
