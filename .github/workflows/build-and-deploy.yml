@@ -137,6 +137,9 @@ jobs:
     needs: deploy-to-branch
     runs-on: ubuntu-latest
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    concurrency:
+      group: deploy-prod-api
+      cancel-in-progress: false
 
     steps:
       - name: Deploy API, sync .env, run migrations, and restart Passenger via SSH
@@ -163,6 +166,8 @@ jobs:
           } | ssh -i ~/.ssh/id_ed25519 -p "$DEPLOY_PORT" "$DEPLOY_USER@$DEPLOY_HOST" '
             set -euo pipefail
             export PATH=/opt/cpanel/ea-nodejs22/bin:$PATH
+            export GOMAXPROCS=1
+            export UV_THREADPOOL_SIZE=2
             cd /home2/theisbcc/iqama.theisbc.ca/api
             cat > .env.tmp
             if [ -s .env.tmp ]; then
