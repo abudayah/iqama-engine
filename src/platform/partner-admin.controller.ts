@@ -29,8 +29,10 @@ import {
   IsString,
   Matches,
   Max,
+  MaxLength,
   Min,
   MinLength,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
 import { Type } from 'class-transformer';
@@ -59,6 +61,7 @@ import {
 } from '../adhan-config/dto';
 import { SubmitOverrideDto } from '../hijri-calendar/dto/submit-override.dto';
 import { getHijriComponents } from '../hijri-calendar/hijri-utils';
+import { normalizeOptionalWebsiteUrl } from '../common/website-url';
 import dayjs from '../dayjs';
 
 class MasjidLocationDto {
@@ -67,6 +70,11 @@ class MasjidLocationDto {
   @IsOptional() @IsString() timezone?: string;
   @IsOptional() @IsString() name?: string;
   @IsOptional() @IsString() address?: string;
+  @IsOptional()
+  @ValidateIf((_, v) => v !== null)
+  @IsString()
+  @MaxLength(500)
+  websiteUrl?: string | null;
   @IsOptional()
   @IsString()
   @Matches(/^#[0-9a-fA-F]{6}$/, {
@@ -182,6 +190,9 @@ export class PartnerAdminController {
       } catch {
         throw new BadRequestException('Invalid IANA timezone');
       }
+    }
+    if (dto.websiteUrl !== undefined) {
+      dto.websiteUrl = normalizeOptionalWebsiteUrl(dto.websiteUrl) ?? null;
     }
     const updated = await this.prisma.masjid.update({
       where: { id: masjidId },

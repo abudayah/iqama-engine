@@ -11,6 +11,7 @@ import { DEFAULT_RULE_SET } from '../iqama-rules/iqama-rules.seed';
 import { ScheduleBuilderService } from '../schedule-builder/schedule-builder.service';
 import { MailService } from '../mail/mail.service';
 import { MasjidLogoService } from '../storage/masjid-logo.service';
+import { normalizeOptionalWebsiteUrl } from '../common/website-url';
 
 function validateTimezone(timezone: string): void {
   try {
@@ -42,6 +43,7 @@ export class PlatformService {
       name: string;
       slug: string;
       address?: string;
+      websiteUrl?: string | null;
       latitude: number;
       longitude: number;
       timezone: string;
@@ -53,6 +55,7 @@ export class PlatformService {
     actorId: number,
   ) {
     validateTimezone(dto.timezone);
+    const websiteUrl = normalizeOptionalWebsiteUrl(dto.websiteUrl);
     if (dto.adminPassword.length < 11) {
       throw new BadRequestException(
         'adminPassword must be at least 11 characters',
@@ -67,6 +70,7 @@ export class PlatformService {
             name: dto.name.trim(),
             slug: dto.slug,
             address: dto.address,
+            ...(websiteUrl !== undefined ? { websiteUrl } : {}),
             latitude: dto.latitude,
             longitude: dto.longitude,
             timezone: dto.timezone,
@@ -144,6 +148,7 @@ export class PlatformService {
         slug: true,
         name: true,
         address: true,
+        websiteUrl: true,
         latitude: true,
         longitude: true,
         timezone: true,
@@ -164,6 +169,7 @@ export class PlatformService {
     dto: {
       name?: string;
       address?: string;
+      websiteUrl?: string | null;
       latitude?: number;
       longitude?: number;
       timezone?: string;
@@ -176,13 +182,17 @@ export class PlatformService {
     const before = await this.prisma.masjid.findUnique({ where: { id } });
     if (!before) throw new NotFoundException('Masjid not found');
     if (dto.timezone) validateTimezone(dto.timezone);
+    const data = {
+      ...dto,
+      ...(dto.websiteUrl !== undefined
+        ? { websiteUrl: normalizeOptionalWebsiteUrl(dto.websiteUrl) ?? null }
+        : {}),
+      ...(dto.status === 'SUSPENDED' ? { isActive: false } : {}),
+      ...(dto.status === 'ACTIVE' ? { isActive: true } : {}),
+    };
     const updated = await this.prisma.masjid.update({
       where: { id },
-      data: {
-        ...dto,
-        ...(dto.status === 'SUSPENDED' ? { isActive: false } : {}),
-        ...(dto.status === 'ACTIVE' ? { isActive: true } : {}),
-      },
+      data,
     });
     await this.scheduleBuilder?.invalidateCache(undefined, undefined, id);
     await this.prisma.auditLog.create({

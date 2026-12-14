@@ -23,6 +23,7 @@ import {
   MaxLength,
   Min,
   MinLength,
+  ValidateIf,
 } from 'class-validator';
 import { AdminSessionGuard } from '../auth/admin-session.guard';
 import { RolesGuard } from '../auth/roles.guard';
@@ -38,6 +39,11 @@ class ProvisionMasjidDto {
   @IsString() @MinLength(2) name!: string;
   @IsString() @Matches(/^[a-z0-9]+(?:-[a-z0-9]+)*$/) slug!: string;
   @IsOptional() @IsString() address?: string;
+  @IsOptional()
+  @ValidateIf((_, v) => v !== null)
+  @IsString()
+  @MaxLength(500)
+  websiteUrl?: string | null;
   @IsNumber() @Min(-90) @Max(90) latitude!: number;
   @IsNumber() @Min(-180) @Max(180) longitude!: number;
   @IsString() timezone!: string;
@@ -82,6 +88,11 @@ class UpdateAdminDto {
 class UpdateMasjidDto {
   @IsOptional() @IsString() @MinLength(2) name?: string;
   @IsOptional() @IsString() address?: string;
+  @IsOptional()
+  @ValidateIf((_, v) => v !== null)
+  @IsString()
+  @MaxLength(500)
+  websiteUrl?: string | null;
   @IsOptional() @IsNumber() @Min(-90) @Max(90) latitude?: number;
   @IsOptional() @IsNumber() @Min(-180) @Max(180) longitude?: number;
   @IsOptional() @IsString() timezone?: string;
