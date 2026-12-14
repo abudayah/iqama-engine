@@ -13,5 +13,6 @@ export declare class PublicMasjidsController {
         slug: string;
         themeColor: string | null;
         timezone: string;
+        websiteUrl: string | null;
     }[]>;
 }

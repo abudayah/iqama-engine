@@ -23,10 +23,12 @@ const throttler_1 = require("@nestjs/throttler");
 const iqama_rules_seed_1 = require("../iqama-rules/iqama-rules.seed");
 const notifications_service_1 = require("../platform/notifications.service");
 const masjid_logo_service_1 = require("../storage/masjid-logo.service");
+const website_url_1 = require("../common/website-url");
 class CreateMasjidOnboardingDto {
     name;
     slug;
     address;
+    websiteUrl;
     latitude;
     longitude;
     timezone;
@@ -47,6 +49,12 @@ __decorate([
     (0, class_validator_1.IsString)(),
     __metadata("design:type", String)
 ], CreateMasjidOnboardingDto.prototype, "address", void 0);
+__decorate([
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsString)(),
+    (0, class_validator_1.MaxLength)(500),
+    __metadata("design:type", String)
+], CreateMasjidOnboardingDto.prototype, "websiteUrl", void 0);
 __decorate([
     (0, class_validator_1.IsNumber)(),
     (0, class_validator_1.Min)(-90),
@@ -218,6 +226,7 @@ let OnboardingController = class OnboardingController {
         catch {
             throw new common_1.BadRequestException('timezone must be a valid IANA timezone');
         }
+        const websiteUrl = (0, website_url_1.normalizeOptionalWebsiteUrl)(dto.websiteUrl);
         const status = process.env.AUTO_APPROVE_SIGNUPS === 'true'
             ? 'ACTIVE'
             : 'PENDING_APPROVAL';
@@ -228,6 +237,7 @@ let OnboardingController = class OnboardingController {
                         name: dto.name.trim(),
                         slug: dto.slug,
                         address: dto.address,
+                        ...(websiteUrl ? { websiteUrl } : {}),
                         latitude: dto.latitude,
                         longitude: dto.longitude,
                         timezone: dto.timezone,

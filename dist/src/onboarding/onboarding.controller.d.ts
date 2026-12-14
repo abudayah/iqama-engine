@@ -6,6 +6,7 @@ declare class CreateMasjidOnboardingDto {
     name: string;
     slug: string;
     address?: string;
+    websiteUrl?: string;
     latitude: number;
     longitude: number;
     timezone: string;
@@ -76,6 +77,7 @@ export declare class OnboardingController {
             slug: string;
             name: string;
             address: string | null;
+            websiteUrl: string | null;
             latitude: number;
             longitude: number;
             timezone: string;

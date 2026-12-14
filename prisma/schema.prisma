@@ -11,6 +11,7 @@ model Masjid {
   slug               String            @unique
   name               String
   address            String?
+  websiteUrl         String?
   latitude           Float
   longitude          Float
   timezone           String

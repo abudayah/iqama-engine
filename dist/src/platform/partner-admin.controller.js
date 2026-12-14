@@ -38,6 +38,7 @@ const create_iqama_rules_version_dto_1 = require("../iqama-rules/dto/create-iqam
 const dto_1 = require("../adhan-config/dto");
 const submit_override_dto_1 = require("../hijri-calendar/dto/submit-override.dto");
 const hijri_utils_1 = require("../hijri-calendar/hijri-utils");
+const website_url_1 = require("../common/website-url");
 const dayjs_1 = __importDefault(require("../dayjs"));
 class MasjidLocationDto {
     latitude;
@@ -45,6 +46,7 @@ class MasjidLocationDto {
     timezone;
     name;
     address;
+    websiteUrl;
     themeColor;
 }
 __decorate([
@@ -76,6 +78,13 @@ __decorate([
     (0, class_validator_1.IsString)(),
     __metadata("design:type", String)
 ], MasjidLocationDto.prototype, "address", void 0);
+__decorate([
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.ValidateIf)((_, v) => v !== null),
+    (0, class_validator_1.IsString)(),
+    (0, class_validator_1.MaxLength)(500),
+    __metadata("design:type", Object)
+], MasjidLocationDto.prototype, "websiteUrl", void 0);
 __decorate([
     (0, class_validator_1.IsOptional)(),
     (0, class_validator_1.IsString)(),
@@ -193,6 +202,9 @@ let PartnerAdminController = class PartnerAdminController {
             catch {
                 throw new common_1.BadRequestException('Invalid IANA timezone');
             }
+        }
+        if (dto.websiteUrl !== undefined) {
+            dto.websiteUrl = (0, website_url_1.normalizeOptionalWebsiteUrl)(dto.websiteUrl) ?? null;
         }
         const updated = await this.prisma.masjid.update({
             where: { id: masjidId },

@@ -20,6 +20,7 @@ const iqama_rules_seed_1 = require("../iqama-rules/iqama-rules.seed");
 const schedule_builder_service_1 = require("../schedule-builder/schedule-builder.service");
 const mail_service_1 = require("../mail/mail.service");
 const masjid_logo_service_1 = require("../storage/masjid-logo.service");
+const website_url_1 = require("../common/website-url");
 function validateTimezone(timezone) {
     try {
         new Intl.DateTimeFormat('en-US', { timeZone: timezone }).format();
@@ -46,6 +47,7 @@ let PlatformService = class PlatformService {
     }
     async provision(dto, actorId) {
         validateTimezone(dto.timezone);
+        const websiteUrl = (0, website_url_1.normalizeOptionalWebsiteUrl)(dto.websiteUrl);
         if (dto.adminPassword.length < 11) {
             throw new common_1.BadRequestException('adminPassword must be at least 11 characters');
         }
@@ -58,6 +60,7 @@ let PlatformService = class PlatformService {
                         name: dto.name.trim(),
                         slug: dto.slug,
                         address: dto.address,
+                        ...(websiteUrl !== undefined ? { websiteUrl } : {}),
                         latitude: dto.latitude,
                         longitude: dto.longitude,
                         timezone: dto.timezone,
@@ -133,6 +136,7 @@ let PlatformService = class PlatformService {
                 slug: true,
                 name: true,
                 address: true,
+                websiteUrl: true,
                 latitude: true,
                 longitude: true,
                 timezone: true,
@@ -153,13 +157,17 @@ let PlatformService = class PlatformService {
             throw new common_1.NotFoundException('Masjid not found');
         if (dto.timezone)
             validateTimezone(dto.timezone);
+        const data = {
+            ...dto,
+            ...(dto.websiteUrl !== undefined
+                ? { websiteUrl: (0, website_url_1.normalizeOptionalWebsiteUrl)(dto.websiteUrl) ?? null }
+                : {}),
+            ...(dto.status === 'SUSPENDED' ? { isActive: false } : {}),
+            ...(dto.status === 'ACTIVE' ? { isActive: true } : {}),
+        };
         const updated = await this.prisma.masjid.update({
             where: { id },
-            data: {
-                ...dto,
-                ...(dto.status === 'SUSPENDED' ? { isActive: false } : {}),
-                ...(dto.status === 'ACTIVE' ? { isActive: true } : {}),
-            },
+            data,
         });
         await this.scheduleBuilder?.invalidateCache(undefined, undefined, id);
         await this.prisma.auditLog.create({

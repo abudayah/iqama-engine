@@ -27,6 +27,7 @@ class ProvisionMasjidDto {
     name;
     slug;
     address;
+    websiteUrl;
     latitude;
     longitude;
     timezone;
@@ -50,6 +51,13 @@ __decorate([
     (0, class_validator_1.IsString)(),
     __metadata("design:type", String)
 ], ProvisionMasjidDto.prototype, "address", void 0);
+__decorate([
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.ValidateIf)((_, v) => v !== null),
+    (0, class_validator_1.IsString)(),
+    (0, class_validator_1.MaxLength)(500),
+    __metadata("design:type", Object)
+], ProvisionMasjidDto.prototype, "websiteUrl", void 0);
 __decorate([
     (0, class_validator_1.IsNumber)(),
     (0, class_validator_1.Min)(-90),
@@ -150,6 +158,7 @@ __decorate([
 class UpdateMasjidDto {
     name;
     address;
+    websiteUrl;
     latitude;
     longitude;
     timezone;
@@ -168,6 +177,13 @@ __decorate([
     (0, class_validator_1.IsString)(),
     __metadata("design:type", String)
 ], UpdateMasjidDto.prototype, "address", void 0);
+__decorate([
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.ValidateIf)((_, v) => v !== null),
+    (0, class_validator_1.IsString)(),
+    (0, class_validator_1.MaxLength)(500),
+    __metadata("design:type", Object)
+], UpdateMasjidDto.prototype, "websiteUrl", void 0);
 __decorate([
     (0, class_validator_1.IsOptional)(),
     (0, class_validator_1.IsNumber)(),

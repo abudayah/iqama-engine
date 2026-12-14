@@ -25,6 +25,7 @@ let PublicMasjidsController = class PublicMasjidsController {
                 name: true,
                 slug: true,
                 address: true,
+                websiteUrl: true,
                 latitude: true,
                 longitude: true,
                 timezone: true,

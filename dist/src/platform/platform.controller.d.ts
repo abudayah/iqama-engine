@@ -5,6 +5,7 @@ declare class ProvisionMasjidDto {
     name: string;
     slug: string;
     address?: string;
+    websiteUrl?: string | null;
     latitude: number;
     longitude: number;
     timezone: string;
@@ -30,6 +31,7 @@ declare class UpdateAdminDto {
 declare class UpdateMasjidDto {
     name?: string;
     address?: string;
+    websiteUrl?: string | null;
     latitude?: number;
     longitude?: number;
     timezone?: string;
@@ -47,6 +49,7 @@ export declare class PlatformController {
             slug: string;
             name: string;
             address: string | null;
+            websiteUrl: string | null;
             latitude: number;
             longitude: number;
             timezone: string;
@@ -90,12 +93,14 @@ export declare class PlatformController {
         themeColor: string | null;
         timezone: string;
         updatedAt: Date;
+        websiteUrl: string | null;
     }[]>;
     update(id: number, dto: UpdateMasjidDto, req: AuthenticatedRequest): Promise<{
         id: number;
         slug: string;
         name: string;
         address: string | null;
+        websiteUrl: string | null;
         latitude: number;
         longitude: number;
         timezone: string;

@@ -18,6 +18,7 @@ declare class MasjidLocationDto {
     timezone?: string;
     name?: string;
     address?: string;
+    websiteUrl?: string | null;
     themeColor?: string;
 }
 export declare class EidSlotDto {
@@ -50,6 +51,7 @@ export declare class PartnerAdminController {
         slug: string;
         name: string;
         address: string | null;
+        websiteUrl: string | null;
         latitude: number;
         longitude: number;
         timezone: string;
@@ -67,6 +69,7 @@ export declare class PartnerAdminController {
         slug: string;
         name: string;
         address: string | null;
+        websiteUrl: string | null;
         latitude: number;
         longitude: number;
         timezone: string;

@@ -12,6 +12,7 @@ export declare class PlatformService {
         name: string;
         slug: string;
         address?: string;
+        websiteUrl?: string | null;
         latitude: number;
         longitude: number;
         timezone: string;
@@ -25,6 +26,7 @@ export declare class PlatformService {
             slug: string;
             name: string;
             address: string | null;
+            websiteUrl: string | null;
             latitude: number;
             longitude: number;
             timezone: string;
@@ -68,10 +70,12 @@ export declare class PlatformService {
         themeColor: string | null;
         timezone: string;
         updatedAt: Date;
+        websiteUrl: string | null;
     }[]>;
     update(id: number, dto: {
         name?: string;
         address?: string;
+        websiteUrl?: string | null;
         latitude?: number;
         longitude?: number;
         timezone?: string;
@@ -83,6 +87,7 @@ export declare class PlatformService {
         slug: string;
         name: string;
         address: string | null;
+        websiteUrl: string | null;
         latitude: number;
         longitude: number;
         timezone: string;
