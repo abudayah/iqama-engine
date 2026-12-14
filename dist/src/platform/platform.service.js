@@ -72,6 +72,7 @@ let PlatformService = class PlatformService {
                         latitude: dto.latitude,
                         longitude: dto.longitude,
                         timezone: dto.timezone,
+                        status: 'PENDING_APPROVAL',
                         ...(dto.themeColor ? { themeColor: dto.themeColor } : {}),
                     },
                 });
