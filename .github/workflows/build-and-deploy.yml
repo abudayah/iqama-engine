@@ -181,7 +181,12 @@ jobs:
             npm ci
             npx prisma generate
             npx prisma migrate deploy
-            npm run build
+            # Build into dist.next with --singleThreaded to avoid tsgo exceeding cPanel ulimit -u,
+            # and swap into dist only after a successful build so failures do not wipe the running app.
+            rm -rf dist.next
+            npx tsc -p tsconfig.build.json --singleThreaded --incremental false --outDir dist.next
+            rm -rf dist
+            mv dist.next dist
             mkdir -p tmp
             touch tmp/restart.txt
           '
